@@ -72,6 +72,7 @@ __all__ = [
     "NativeEvidenceError",
     "NativeFileEntry",
     "NativeFileDescriptor",
+    "native_file_entry",
     "NativeIndex",
     "NativeJsonDescriptor",
     "NativeOutputDescriptor",
@@ -261,6 +262,15 @@ class NativeFileEntry(DomainModel):
     path: NativeFileName
     size_bytes: Annotated[int, Field(ge=0)]
     sha256: Sha256Hex
+
+
+def native_file_entry(path: str, content: bytes) -> NativeFileEntry:
+    """The index entry of one file a worker wrote."""
+    return NativeFileEntry(
+        path=path,
+        size_bytes=len(content),
+        sha256=hashlib.sha256(content).hexdigest(),
+    )
 
 
 class NativeIndex(DomainModel):

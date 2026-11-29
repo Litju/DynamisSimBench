@@ -260,6 +260,13 @@ SQUAT_SAMPLE_COLUMNS: Final = (
     "body.foot_r.quaternion.x",
     "body.foot_r.quaternion.y",
     "body.foot_r.quaternion.z",
+    "body.barbell.position.x",
+    "body.barbell.position.y",
+    "body.barbell.position.z",
+    "body.barbell.quaternion.w",
+    "body.barbell.quaternion.x",
+    "body.barbell.quaternion.y",
+    "body.barbell.quaternion.z",
     "com.position.x",
     "com.position.y",
     "com.position.z",
@@ -519,20 +526,27 @@ SQUAT_DESCRIPTOR: Final = NativeOutputDescriptor(
         NativeParquetDescriptor(
             name="samples.parquet",
             columns=SQUAT_SAMPLE_COLUMNS,
-            rows=851,
+            rows=551,
             time_column="t",
             role="synchronized native samples",
         ),
         NativeParquetDescriptor(
             name="state.parquet",
             columns=SQUAT_STATE_COLUMNS,
-            rows=851,
+            rows=551,
             time_column="t",
             role="raw MuJoCo state",
         ),
     ),
 )
-"""The first approved descriptor: four payload files, 851 rows, 304/114 columns."""
+"""The first descriptor: four payload files, 551 nominal rows, 311/114 columns.
+
+The recovered worker's nominal five-phase plan is 5.5 s at the nominal 1 ms timestep, which
+yields 551 samples at the canonical 10 ms period. The earlier candidate attachment's 851-row
+figure was an 8.5 s scenario-horizon assumption, not a measured nominal run; it is retained
+only as the policy's upper bound. The sampled body set includes the barbell, so the sample
+table has 311 columns rather than the candidate's 304.
+"""
 
 
 SQUAT_POLICY: Final = NativeOutputPolicy(

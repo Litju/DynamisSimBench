@@ -412,8 +412,8 @@ def test_a_second_descriptor_is_supported_without_core_changes(tmp_path: Path) -
     assert {entry.path for entry in verification.payload} == {"meta.json", "telemetry.parquet"}
 
 
-def test_the_real_squat_descriptor_is_exactly_304_and_114_columns() -> None:
-    assert len(SQUAT_SAMPLE_COLUMNS) == 304
+def test_the_real_squat_descriptor_is_exactly_311_and_114_columns() -> None:
+    assert len(SQUAT_SAMPLE_COLUMNS) == 311
     assert len(SQUAT_STATE_COLUMNS) == 114
     assert SQUAT_DESCRIPTOR.names == (
         "model.json",
@@ -438,8 +438,8 @@ def test_the_real_squat_fixture_validates(tmp_path: Path) -> None:
     root.mkdir()
     _write_json(root / "record.json", record)
     _write_json(root / "model.json", model)
-    _write_parquet(root / "samples.parquet", SQUAT_SAMPLE_COLUMNS, 851, seed=1)
-    _write_parquet(root / "state.parquet", SQUAT_STATE_COLUMNS, 851, seed=2)
+    _write_parquet(root / "samples.parquet", SQUAT_SAMPLE_COLUMNS, 551, seed=1)
+    _write_parquet(root / "state.parquet", SQUAT_STATE_COLUMNS, 551, seed=2)
     _rebuild_index(
         root,
         SQUAT_DESCRIPTOR,
