@@ -47,6 +47,7 @@ from dynamisbench.identity import (
     semantic_sha256,
 )
 from dynamisbench.planning.runspec import ExecutionFingerprint
+from dynamisbench.transport.columnar import columnar_stack
 
 __all__ = [
     "MAX_NATIVE_BATCH_BYTES",
@@ -460,9 +461,10 @@ def _validate_parquet_file(
     policy: NativeOutputPolicy,
 ) -> None:
     """Validate metadata before decode, then stream batches; never read_table/to_pandas."""
-    import numpy as np
-    import pyarrow as pa
-    import pyarrow.parquet as pq
+    stack = columnar_stack()
+    np: Any = stack.numpy
+    pa: Any = stack.pyarrow
+    pq: Any = stack.parquet
 
     if len(descriptor.columns) > policy.max_columns:
         _reject(f"{descriptor.name} declares more than {policy.max_columns} columns")
