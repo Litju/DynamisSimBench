@@ -1,0 +1,143 @@
+"""Harvest/publication checks for the non-activating native evidence path."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from dynamisbench.evidence.bundle import RunOutcome
+from dynamisbench.evidence.staging import create_staging_bundle, finalize_bundle
+from dynamisbench.execution.native_contract import NativeEvidenceError
+from dynamisbench.execution.native_harvest import (
+    NativeHarvestRequest,
+    harvest_native_output,
+)
+from dynamisbench.workspace import initialize_workspace
+from tests.execution.test_native_contract import (
+    ADAPTER,
+    FINGERPRINT,
+    RUN_ID,
+    _test_descriptor,
+    _test_policy,
+    _write_set,
+)
+
+
+def _request():
+    descriptor = _test_descriptor()
+    return NativeHarvestRequest(
+        policy=_test_policy(),
+        descriptor=descriptor,
+        run_id=RUN_ID,
+        execution_fingerprint=FINGERPRINT,
+        adapter=ADAPTER,
+        admission_binding_digest="b" * 64,
+        input_view_digest="c" * 64,
+        runtime_closure_digest="d" * 64,
+    )
+
+
+@pytest.fixture
+def workspace(tmp_path: Path):
+    return initialize_workspace(tmp_path / "source", tmp_path / "evidence")
+
+
+def test_a_valid_native_set_is_copied_validated_and_published(tmp_path: Path, workspace) -> None:
+    scratch = tmp_path / "scratch"
+    _write_set(scratch / "native", _test_descriptor())
+    bundle = create_staging_bundle(workspace, RUN_ID)
+    verification = harvest_native_output(
+        scratch,
+        bundle,
+        _request(),
+        process_tree_empty=True,
+        stdin_delivered=True,
+    )
+    assert verification.outcome == "verified"
+    native = bundle.path / "native"
+    assert {path.name for path in native.iterdir()} == {
+        "index.json",
+        "record.json",
+        "samples.parquet",
+        "verification.json",
+    }
+    sealed = finalize_bundle(bundle, RunOutcome.SUCCEEDED)
+    assert "native/verification.json" in {entry.relative_path for entry in sealed.manifest.files}
+
+
+def test_an_invalid_native_set_publishes_nothing(tmp_path: Path, workspace) -> None:
+    scratch = tmp_path / "scratch"
+    source = scratch / "native"
+    _write_set(source, _test_descriptor())
+    (source / "index.json").write_bytes(b"{}")
+    bundle = create_staging_bundle(workspace, RUN_ID)
+    with pytest.raises(NativeEvidenceError):
+        harvest_native_output(
+            scratch,
+            bundle,
+            _request(),
+            process_tree_empty=True,
+            stdin_delivered=True,
+        )
+    assert not (bundle.path / "native").exists()
+
+
+def test_a_source_mutation_during_copy_publishes_nothing(
+    tmp_path: Path, workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scratch = tmp_path / "scratch"
+    source = scratch / "native"
+    _write_set(source, _test_descriptor())
+    bundle = create_staging_bundle(workspace, RUN_ID)
+    import dynamisbench.execution.native_harvest as harvest
+
+    original = harvest._copy_tree
+
+    def _mutating_copy(source_root, destination, descriptor, policy) -> None:
+        original(source_root, destination, descriptor, policy)
+        (source_root / "record.json").write_bytes((source_root / "record.json").read_bytes() + b" ")
+
+    monkeypatch.setattr(harvest, "_copy_tree", _mutating_copy)
+    with pytest.raises(NativeEvidenceError, match="changed during the copy"):
+        harvest_native_output(
+            scratch,
+            bundle,
+            _request(),
+            process_tree_empty=True,
+            stdin_delivered=True,
+        )
+    assert not (bundle.path / "native").exists()
+
+
+def test_a_preexisting_native_directory_is_not_overwritten(tmp_path: Path, workspace) -> None:
+    scratch = tmp_path / "scratch"
+    _write_set(scratch / "native", _test_descriptor())
+    bundle = create_staging_bundle(workspace, RUN_ID)
+    existing = bundle.path / "native"
+    existing.mkdir()
+    (existing / "sentinel.txt").write_text("keep", encoding="utf-8")
+    with pytest.raises(NativeEvidenceError, match="already has a native directory"):
+        harvest_native_output(
+            scratch,
+            bundle,
+            _request(),
+            process_tree_empty=True,
+            stdin_delivered=True,
+        )
+    assert (existing / "sentinel.txt").read_text(encoding="utf-8") == "keep"
+
+
+def test_an_unproven_process_tree_refuses(tmp_path: Path, workspace) -> None:
+    scratch = tmp_path / "scratch"
+    _write_set(scratch / "native", _test_descriptor())
+    bundle = create_staging_bundle(workspace, RUN_ID)
+    with pytest.raises(NativeEvidenceError, match="process tree"):
+        harvest_native_output(
+            scratch,
+            bundle,
+            _request(),
+            process_tree_empty=False,
+            stdin_delivered=True,
+        )
+    assert not (bundle.path / "native").exists()
