@@ -141,3 +141,72 @@ def test_an_unproven_process_tree_refuses(tmp_path: Path, workspace) -> None:
             stdin_delivered=True,
         )
     assert not (bundle.path / "native").exists()
+
+
+def test_an_unreaped_worker_refuses_before_reading_scratch(tmp_path: Path, workspace) -> None:
+    """No untrusted source inspection may precede proof of process-tree emptiness."""
+    bundle = create_staging_bundle(workspace, RUN_ID)
+    with pytest.raises(NativeEvidenceError, match="process tree"):
+        harvest_native_output(
+            tmp_path / "scratch-does-not-exist",
+            bundle,
+            _request(),
+            process_tree_empty=False,
+            stdin_delivered=True,
+        )
+    assert not (bundle.path / "native").exists()
+
+
+def test_an_undelivered_request_refuses_before_reading_scratch(tmp_path: Path, workspace) -> None:
+    bundle = create_staging_bundle(workspace, RUN_ID)
+    with pytest.raises(NativeEvidenceError, match="fully delivered"):
+        harvest_native_output(
+            tmp_path / "scratch-does-not-exist",
+            bundle,
+            _request(),
+            process_tree_empty=True,
+            stdin_delivered=False,
+        )
+
+
+def test_a_closed_staging_bundle_refuses_before_inspecting_worker_output(
+    tmp_path: Path, workspace
+) -> None:
+    bundle = create_staging_bundle(workspace, RUN_ID)
+    bundle.close_for_payload()
+    with pytest.raises(NativeEvidenceError, match="closed"):
+        harvest_native_output(
+            tmp_path / "scratch-does-not-exist",
+            bundle,
+            _request(),
+            process_tree_empty=True,
+            stdin_delivered=True,
+        )
+
+
+def test_supervisor_private_copy_never_resides_in_worker_scratch(
+    tmp_path: Path, workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import dynamisbench.execution.native_harvest as harvest
+
+    scratch = tmp_path / "scratch"
+    _write_set(scratch / "native", _test_descriptor())
+    bundle = create_staging_bundle(workspace, RUN_ID)
+    observed: list[Path] = []
+    original = harvest._copy_tree
+
+    def inspected_copy(source, destination, descriptor, policy) -> None:
+        observed.append(destination.parent)
+        original(source, destination, descriptor, policy)
+
+    monkeypatch.setattr(harvest, "_copy_tree", inspected_copy)
+    harvest_native_output(
+        scratch,
+        bundle,
+        _request(),
+        process_tree_empty=True,
+        stdin_delivered=True,
+    )
+    assert observed == [bundle.path]
+    assert not list(scratch.glob(".native-copy-*"))
+    assert not list(bundle.path.glob(".native-copy-*"))

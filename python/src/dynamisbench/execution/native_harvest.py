@@ -171,20 +171,33 @@ def harvest_native_output(
 ) -> NativeVerification:
     """Copy, validate, and publish a native set into staging, or publish nothing.
 
-    ``scratch`` is the supervisor-created worker working directory. The function copies
-    from ``scratch/native`` into a private directory, validates the copy, publishes the
+    ``scratch`` is the supervisor-created worker working directory. Only after a
+    proven process-tree exit does the function copy from ``scratch/native`` into
+    the supervisor-owned staging root, validate the copy, and publish the
     complete set with a directory rename, and writes ``native/verification.json`` last.
     A failure removes the private copies and leaves no ``native/`` success set.
 
     :raises NativeEvidenceError: on any source, copy, validation or publication refusal.
     """
+    # Observe lifecycle authority before looking at worker-controlled output: even
+    # copying untrusted bytes is not permitted while the worker tree is still alive.
+    if not process_tree_empty:
+        raise NativeEvidenceError("the worker process tree was not proven empty before harvest")
+    if not stdin_delivered:
+        raise NativeEvidenceError("the worker request was not fully delivered before harvest")
+    if not bundle.accepts_payload:
+        raise NativeEvidenceError("the staging bundle is closed for native publication")
+
     source = scratch / NATIVE_DIRECTORY
     before = _source_names(source, request.descriptor)
     destination = bundle.path / NATIVE_DIRECTORY
     if destination.exists() or destination.is_symlink():
         raise NativeEvidenceError("the staging bundle already has a native directory")
 
-    private_root = Path(tempfile.mkdtemp(prefix=".native-copy-", dir=scratch))
+    # The worker may write anywhere under scratch; a 'private' copy created there
+    # is not supervisor-private. Keep both temporary trees under staging, which the
+    # protected worker cannot access under the adopted launch allowlist/DACL.
+    private_root = Path(tempfile.mkdtemp(prefix=".native-copy-", dir=bundle.path))
     publish_root = Path(tempfile.mkdtemp(prefix=".native-publish-", dir=bundle.path))
     try:
         _copy_tree(source, private_root, request.descriptor, request.policy)
