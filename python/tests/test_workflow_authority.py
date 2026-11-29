@@ -48,6 +48,7 @@ ADDITIONAL_NON_GATE_JOBS = (
     "mujoco-receipt-comparison",
     "res555-gate-b2-comparison",
     "res555-protected-supervisor",
+    "res555-protected-squat-native",
 )
 
 # Pinned images, deliberately never ``-latest``: a qualification result has to be
@@ -241,6 +242,30 @@ def test_the_protected_supervisor_executes_the_fail_closed_route() -> None:
     assert not execution.get("continue-on-error")
 
 
+def test_the_protected_squat_native_run_is_an_additional_non_gate_job() -> None:
+    """The real protected squat-native execution is Linux evidence, not a ninth gate.
+
+    It exercises the same adopted Linux mechanism as the protected-reference job but with
+    the RES-595 native producer. The hosted Windows runner is elevated, so Windows cannot
+    execute this route and the non-elevated Windows qualification is retained separately.
+    """
+    job = _gates()["res555-protected-squat-native"]
+    assert job["name"] == "res555-protected-squat-native"
+    assert set(_resolved_images(job)) == {"ubuntu-24.04"}
+    assert "res555-protected-squat-native" in ADDITIONAL_NON_GATE_JOBS
+    assert "res555-protected-squat-native" not in REQUIRED_ADR025_GATES
+
+    steps = {str(step.get("name", "")): step for step in job["steps"]}
+    execution = steps.get("Run the protected RES-595 squat-native qualification")
+    assert execution is not None, "the job must execute the protected squat-native test"
+    run = str(execution.get("run", ""))
+    assert "tests/execution/mujoco_squat/test_protected_squat_native.py" in run
+    env = execution.get("env") or {}
+    assert env.get("DYNAMISBENCH_PROTECTED_ROUTE") == "1"
+    assert env.get("DYNAMISBENCH_REQUIRE_PROTECTED_ROUTE") == "1"
+    assert not execution.get("continue-on-error")
+
+
 PYTHON_VERSION_FILE = REPO_ROOT / "python" / ".python-version"
 SETUP_UV = "astral-sh/setup-uv"
 # The inputs a setup action would have to be given to name a Python, none of which belongs here:
@@ -415,6 +440,14 @@ EXPECTED_ARTIFACTS: dict[str, tuple[dict[str, object], ...]] = {
         {
             "name": "res555-protected-supervisor-linux-x64",
             "path": "python/evidence/res555-protected-supervisor/",
+            "if-no-files-found": "error",
+            "retention-days": 90,
+        },
+    ),
+    "res555-protected-squat-native": (
+        {
+            "name": "res555-protected-squat-native-linux-x64",
+            "path": "python/evidence/res555-protected-squat-native/",
             "if-no-files-found": "error",
             "retention-days": 90,
         },
