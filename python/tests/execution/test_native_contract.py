@@ -6,6 +6,7 @@ They validate a supervisor-owned copy, exactly as the C2 integration will call i
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -16,6 +17,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+import dynamisbench.execution.native_contract as native_contract
 from dynamisbench.evidence.bundle import RunId
 from dynamisbench.execution.contracts import WorkerAdapterIdentity
 from dynamisbench.execution.native_contract import (
@@ -34,7 +36,7 @@ from dynamisbench.execution.native_descriptors import (
     SQUAT_SAMPLE_COLUMNS,
     SQUAT_STATE_COLUMNS,
 )
-from dynamisbench.identity import asset_sha256, canonical_semantic_bytes
+from dynamisbench.identity import asset_sha256, canonical_semantic_bytes, semantic_sha256
 from dynamisbench.planning.runspec import ExecutionFingerprint
 
 RUN_ID: Final[RunId] = "run-1"
@@ -467,3 +469,15 @@ def test_the_generic_validator_imports_no_simulator() -> None:
     assert "import mujoco" not in text
     assert "from dynamisbench.adapters" not in text
     assert "qpos" not in text
+
+
+def test_validator_identity_binds_the_actual_source_closure(native_set) -> None:
+    """E1: the verification identifies validator code, not a fixed label."""
+    root, descriptor, policy = native_set
+    verification = _validate(root, policy=policy, descriptor=descriptor)
+    source_root = Path(native_contract.__file__).resolve().parent
+    closure = {
+        name: hashlib.sha256((source_root / name).read_bytes()).hexdigest()
+        for name in ("native_contract.py", "native_descriptors.py", "native_harvest.py")
+    }
+    assert verification.validator.implementation_digest == semantic_sha256(closure).hex

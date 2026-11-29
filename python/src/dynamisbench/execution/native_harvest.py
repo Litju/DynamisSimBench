@@ -6,14 +6,19 @@ publishes the validated bytes into a staging bundle create-if-absent. Verificati
 written last. It does not launch a worker, decide a run outcome, seal evidence, or expose
 a route.
 
-The source scratch is untrusted. A link, a hardlink, a non-regular file, a name outside
-the descriptor, a size change during the copy, or a changed source after the copy refuses
-the whole set. No partial ``native/`` directory is published.
+The source scratch is untrusted. The exact descriptor files are opened once with an
+anchored, no-follow handle; the copy is read from those held handles, so a pathname swap
+after enumeration cannot change the bytes. POSIX uses an opened parent directory plus
+``dir_fd``; Windows uses ``CreateFileW`` with ``FILE_FLAG_OPEN_REPARSE_POINT``. A link, a
+hardlink, a non-regular file, a name outside the descriptor, a size change during the copy,
+or a changed source after the copy refuses the whole set. No partial ``native/`` directory
+is published.
 """
 
 from __future__ import annotations
 
 import ctypes
+import importlib
 import os
 import shutil
 import stat
@@ -34,6 +39,7 @@ from dynamisbench.execution.native_contract import (
     NativeOutputDescriptor,
     NativeOutputPolicy,
     NativeVerification,
+    safe_native_detail,
     validate_native_set,
 )
 from dynamisbench.identity import canonical_semantic_bytes
@@ -42,6 +48,8 @@ from dynamisbench.planning.runspec import ExecutionFingerprint
 __all__ = ["NativeHarvestRequest", "harvest_native_output"]
 
 READ_CHUNK_BYTES: Final = 1024 * 1024
+_FILE_ATTRIBUTE_REPARSE_POINT: Final = 0x400
+_INVALID_HANDLE_VALUE: Final = ctypes.c_void_p(-1).value
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,105 +70,241 @@ class NativeHarvestRequest:
     runtime_closure_digest: str
 
 
-def _source_names(source: Path, descriptor: NativeOutputDescriptor) -> dict[str, int]:
-    """Enumerate the untrusted source directory and return its exact name/size set."""
+@dataclass(frozen=True, slots=True)
+class _OpenedSource:
+    """One held source handle and the size observed on it."""
+
+    name: str
+    descriptor: int
+    size_bytes: int
+
+
+def _list_names(source: Path, directory_fd: int | None) -> list[str]:
+    """List the source names, preferably from the already-opened directory."""
+    if directory_fd is not None:
+        return os.listdir(directory_fd)
+    return [entry.name for entry in os.scandir(source)]
+
+
+def _open_source_directory(source: Path) -> int | None:
+    """Open the source directory itself, anchored where the platform supports it."""
+    if sys.platform == "win32":
+        return None
+    flags = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0)
     try:
-        info = source.lstat()
+        return os.open(source, flags)
     except OSError as error:
         raise NativeEvidenceError(
-            f"the worker's native directory could not be read: {error}"
+            "the worker's native directory could not be opened as a plain directory "
+            f"({safe_native_detail(error)})"
         ) from error
-    if is_link_or_reparse_point(source) or not stat.S_ISDIR(info.st_mode):
-        raise NativeEvidenceError("the worker's native output is not a plain directory")
-    sizes: dict[str, int] = {}
+
+
+def _open_windows_no_follow(path: Path) -> int:
+    """Open one final path component with reparse-point semantics on Windows.
+
+    ``os.O_NOFOLLOW`` does not exist on Windows. ``CreateFileW`` with
+    ``FILE_FLAG_OPEN_REPARSE_POINT`` opens the directory entry itself rather than following a
+    symlink/junction target; the opened handle is then rejected if its attributes still show a
+    reparse point. The handle becomes a normal file descriptor through ``msvcrt``.
+    """
+    msvcrt = importlib.import_module("msvcrt")
+    win_dll = ctypes.__dict__["WinDLL"]
+    kernel32 = win_dll("kernel32", use_last_error=True)
+    create_file = kernel32.CreateFileW
+    create_file.argtypes = (
+        ctypes.c_wchar_p,
+        ctypes.c_uint32,
+        ctypes.c_uint32,
+        ctypes.c_void_p,
+        ctypes.c_uint32,
+        ctypes.c_uint32,
+        ctypes.c_void_p,
+    )
+    create_file.restype = ctypes.c_void_p
+    close_handle = kernel32.CloseHandle
+    close_handle.argtypes = (ctypes.c_void_p,)
+    close_handle.restype = ctypes.c_int
+    handle = create_file(
+        str(path),
+        0x80000000,  # GENERIC_READ
+        0x00000001 | 0x00000002 | 0x00000004,  # FILE_SHARE_READ/WRITE/DELETE
+        None,
+        3,  # OPEN_EXISTING
+        0x00200000 | 0x00000080,  # FILE_FLAG_OPEN_REPARSE_POINT | FILE_ATTRIBUTE_NORMAL
+        None,
+    )
+    if handle is None or int(handle) == _INVALID_HANDLE_VALUE:
+        raise OSError(ctypes.get_last_error(), "CreateFileW refused the native entry")
     try:
-        entries = sorted(os.scandir(source), key=lambda entry: entry.name)
+        return msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
+    except OSError:
+        close_handle(handle)
+        raise
+
+
+def _open_regular(
+    source: Path,
+    name: str,
+    directory_fd: int | None,
+    limit: int,
+) -> _OpenedSource:
+    """Open one expected regular file with a held, no-follow handle."""
+    try:
+        if directory_fd is not None:
+            descriptor = os.open(
+                name,
+                os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0),
+                dir_fd=directory_fd,
+            )
+        elif sys.platform == "win32":
+            descriptor = _open_windows_no_follow(source / name)
+        else:
+            descriptor = os.open(
+                source / name,
+                os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0),
+            )
     except OSError as error:
         raise NativeEvidenceError(
-            f"the worker's native directory could not be listed: {error}"
+            f"a native file could not be opened ({safe_native_detail(error)})"
         ) from error
-    for entry in entries:
-        path = Path(entry.path)
-        try:
-            entry_info = path.lstat()
-        except OSError as error:
-            raise NativeEvidenceError(
-                f"a native entry disappeared while it was inspected: {error}"
-            ) from error
+    try:
+        info = os.fstat(descriptor)
         if (
-            is_link_or_reparse_point(path)
-            or not stat.S_ISREG(entry_info.st_mode)
-            or entry_info.st_nlink != 1
+            not stat.S_ISREG(info.st_mode)
+            or info.st_nlink != 1
+            or getattr(info, "st_file_attributes", 0) & _FILE_ATTRIBUTE_REPARSE_POINT
         ):
             raise NativeEvidenceError(
                 "the worker's native output contains a link, hardlink, or non-regular file"
             )
-        sizes[entry.name] = entry_info.st_size
-    expected = {NATIVE_INDEX_FILE, *descriptor.names}
-    if set(sizes) != expected:
-        raise NativeEvidenceError(
-            "the worker's native output is not the exact descriptor file set "
-            f"(missing {sorted(expected - set(sizes))}, extra {sorted(set(sizes) - expected)})"
-        )
-    return sizes
-
-
-def _copy_regular(source: Path, destination: Path, limit: int) -> None:
-    """Copy one regular, singly-linked, no-follow file in bounded memory."""
-    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
-    try:
-        descriptor = os.open(source, flags)
-    except OSError as error:
-        raise NativeEvidenceError(f"a native file could not be opened: {error}") from error
-    try:
-        info = os.fstat(descriptor)
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-            raise NativeEvidenceError("a native entry is not one regular, singly-linked file")
         if info.st_size > limit:
             raise NativeEvidenceError(f"a native file is larger than the {limit}-byte bound")
+        return _OpenedSource(name=name, descriptor=descriptor, size_bytes=info.st_size)
+    except BaseException:
+        os.close(descriptor)
+        raise
+
+
+def _open_source_set(
+    source: Path,
+    descriptor: NativeOutputDescriptor,
+    policy: NativeOutputPolicy,
+) -> dict[str, _OpenedSource]:
+    """Open the exact descriptor files once, and hold those handles through the copy."""
+    try:
+        info = source.lstat()
+    except OSError as error:
+        raise NativeEvidenceError(
+            f"the worker's native directory could not be read ({safe_native_detail(error)})"
+        ) from error
+    if is_link_or_reparse_point(source) or not stat.S_ISDIR(info.st_mode):
+        raise NativeEvidenceError("the worker's native output is not a plain directory")
+
+    directory_fd = _open_source_directory(source)
+    expected = {NATIVE_INDEX_FILE, *descriptor.names}
+    opened: dict[str, _OpenedSource] = {}
+    try:
+        try:
+            names = set(_list_names(source, directory_fd))
+        except OSError as error:
+            raise NativeEvidenceError(
+                f"the worker's native directory could not be listed ({safe_native_detail(error)})"
+            ) from error
+        if names != expected:
+            raise NativeEvidenceError(
+                "the worker's native output is not the exact descriptor file set "
+                f"(missing {sorted(expected - names)}, extra {sorted(names - expected)})"
+            )
+        for name in sorted(expected):
+            limit = (
+                min(policy.max_json_bytes, MAX_NATIVE_JSON_BYTES)
+                if name == NATIVE_INDEX_FILE
+                else policy.max_file_bytes
+            )
+            opened[name] = _open_regular(source, name, directory_fd, limit)
+        # The exact set is rechecked after the handles are held. A file added after this
+        # point cannot enter the copy; a file removed or replaced at a path does not change
+        # the bytes read through the held handle.
+        try:
+            names_after = set(_list_names(source, directory_fd))
+        except OSError as error:
+            raise NativeEvidenceError(
+                "the worker's native directory changed while it was opened "
+                f"({safe_native_detail(error)})"
+            ) from error
+        if names_after != expected:
+            raise NativeEvidenceError("the worker's native file set changed while it was opened")
+        return opened
+    except BaseException:
+        for item in opened.values():
+            os.close(item.descriptor)
+        raise
+    finally:
+        if directory_fd is not None:
+            os.close(directory_fd)
+
+
+def _copy_from_handle(descriptor: int, destination: Path, limit: int) -> None:
+    """Copy one held source handle into a private destination, bounded and rewindable."""
+    try:
+        os.lseek(descriptor, 0, os.SEEK_SET)
         with destination.open("wb") as handle:
-            remaining = limit + 1
-            while remaining > 0:
-                chunk = os.read(descriptor, min(READ_CHUNK_BYTES, remaining))
+            total = 0
+            while True:
+                chunk = os.read(descriptor, min(READ_CHUNK_BYTES, limit + 1 - total))
                 if not chunk:
                     break
+                total += len(chunk)
+                if total > limit:
+                    raise NativeEvidenceError(
+                        f"a native file is larger than the {limit}-byte bound"
+                    )
                 handle.write(chunk)
-                remaining -= len(chunk)
-    finally:
-        os.close(descriptor)
+    except OSError as error:
+        raise NativeEvidenceError(
+            f"a native file could not be copied ({safe_native_detail(error)})"
+        ) from error
 
 
-def _copy_tree(
-    source: Path,
+def _copy_opened_sources(
+    opened: dict[str, _OpenedSource],
     destination: Path,
     descriptor: NativeOutputDescriptor,
     policy: NativeOutputPolicy,
 ) -> None:
-    """Copy the exact descriptor files from the untrusted source into a private tree."""
-    for name in sorted({NATIVE_INDEX_FILE, *descriptor.names}):
+    """Copy the held descriptor files into the private supervisor-owned tree."""
+    for name in sorted(opened):
         limit = (
             min(policy.max_json_bytes, MAX_NATIVE_JSON_BYTES)
             if name == NATIVE_INDEX_FILE
             else policy.max_file_bytes
         )
-        _copy_regular(source / name, destination / name, limit)
+        _copy_from_handle(opened[name].descriptor, destination / name, limit)
 
 
-def _source_sizes(source: Path, descriptor: NativeOutputDescriptor) -> dict[str, int] | None:
-    """Re-enumerate the source after the copy; a change refuses the harvest."""
+def _source_unchanged(source: Path, opened: dict[str, _OpenedSource]) -> bool:
+    """Detect a source pathname/size change after the held-handle copy.
+
+    This is detection only. The authoritative bytes are the ones already read from the
+    held handles; this check refuses a set whose pathname set or size changed while it was
+    being harvested.
+    """
     try:
         current = {entry.name: Path(entry.path).lstat() for entry in os.scandir(source)}
     except OSError:
-        return None
-    expected = {NATIVE_INDEX_FILE, *descriptor.names}
-    if set(current) != expected:
-        return None
-    sizes: dict[str, int] = {}
+        return False
+    if set(current) != set(opened):
+        return False
     for name, info in current.items():
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
-            return None
-        sizes[name] = info.st_size
-    return sizes
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_nlink != 1
+            or getattr(info, "st_file_attributes", 0) & _FILE_ATTRIBUTE_REPARSE_POINT
+            or info.st_size != opened[name].size_bytes
+        ):
+            return False
+    return True
 
 
 def _publish_directory_noreplace(source: Path, destination: Path) -> None:
@@ -175,7 +319,8 @@ def _publish_directory_noreplace(source: Path, destination: Path) -> None:
             os.rename(source, destination)
         except OSError as error:
             raise NativeEvidenceError(
-                f"the native output could not be published without replacement: {error}"
+                "the native output could not be published without replacement "
+                f"({safe_native_detail(error)})"
             ) from error
         return
     if sys.platform != "linux":
@@ -210,8 +355,9 @@ def _publish_directory_noreplace(source: Path, destination: Path) -> None:
     ):
         error_number = ctypes.get_errno()
         raise NativeEvidenceError(
-            "the native output could not be published without replacement: "
-            f"{OSError(error_number, os.strerror(error_number))}"
+            "the native output could not be published without replacement "
+            f"({type(OSError(error_number, os.strerror(error_number))).__name__}"
+            f"(errno={error_number}))"
         )
 
 
@@ -225,13 +371,11 @@ def harvest_native_output(
 ) -> NativeVerification:
     """Copy, validate, and publish a native set into staging, or publish nothing.
 
-    ``scratch`` is the supervisor-created worker working directory. Only after a
-    proven process-tree exit does the function copy from ``scratch/native`` into
-    the supervisor-owned staging root, validate the copy, and publish the
-    complete set with a directory rename, and writes ``native/verification.json`` last.
-    A failure removes the private copies and leaves no ``native/`` success set.
-
-    :raises NativeEvidenceError: on any source, copy, validation or publication refusal.
+    ``scratch`` is the supervisor-created worker working directory. Only after a proven
+    process-tree exit does the function open ``scratch/native``, hold the exact source
+    handles, copy from them into the supervisor-owned staging root, validate the copy, and
+    publish the complete set with a directory rename. Verification is written last. A
+    failure removes the private copies and leaves no ``native/`` success set.
     """
     # Observe lifecycle authority before looking at worker-controlled output: even
     # copying untrusted bytes is not permitted while the worker tree is still alive.
@@ -243,18 +387,17 @@ def harvest_native_output(
         raise NativeEvidenceError("the staging bundle is closed for native publication")
 
     source = scratch / NATIVE_DIRECTORY
-    before = _source_names(source, request.descriptor)
     destination = bundle.path / NATIVE_DIRECTORY
     if destination.exists() or destination.is_symlink():
         raise NativeEvidenceError("the staging bundle already has a native directory")
 
-    # The worker may write anywhere under scratch; a 'private' copy created there
-    # is not supervisor-private. Keep both temporary trees under staging, which the
-    # protected worker cannot access under the adopted launch allowlist/DACL.
+    opened = _open_source_set(source, request.descriptor, request.policy)
+    # Keep the private tree in staging; the protected worker cannot access it under the
+    # adopted launch allowlist/DACL.
     private_root = Path(tempfile.mkdtemp(prefix=".native-copy-", dir=bundle.path))
     try:
-        _copy_tree(source, private_root, request.descriptor, request.policy)
-        if _source_sizes(source, request.descriptor) != before:
+        _copy_opened_sources(opened, private_root, request.descriptor, request.policy)
+        if not _source_unchanged(source, opened):
             raise NativeEvidenceError("the worker's native output changed during the copy")
         verification = validate_native_set(
             private_root,
@@ -282,4 +425,6 @@ def harvest_native_output(
             raise
         return verification
     finally:
+        for item in opened.values():
+            os.close(item.descriptor)
         shutil.rmtree(private_root, ignore_errors=True)

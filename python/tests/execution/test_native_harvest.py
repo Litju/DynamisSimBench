@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -92,13 +93,13 @@ def test_a_source_mutation_during_copy_publishes_nothing(
     bundle = create_staging_bundle(workspace, RUN_ID)
     import dynamisbench.execution.native_harvest as harvest
 
-    original = harvest._copy_tree
+    original = harvest._copy_opened_sources
 
-    def _mutating_copy(source_root, destination, descriptor, policy) -> None:
-        original(source_root, destination, descriptor, policy)
-        (source_root / "record.json").write_bytes((source_root / "record.json").read_bytes() + b" ")
+    def _mutating_copy(opened, destination, descriptor, policy) -> None:
+        original(opened, destination, descriptor, policy)
+        (source / "record.json").write_bytes((source / "record.json").read_bytes() + b" ")
 
-    monkeypatch.setattr(harvest, "_copy_tree", _mutating_copy)
+    monkeypatch.setattr(harvest, "_copy_opened_sources", _mutating_copy)
     with pytest.raises(NativeEvidenceError, match="changed during the copy"):
         harvest_native_output(
             scratch,
@@ -193,13 +194,13 @@ def test_supervisor_private_copy_never_resides_in_worker_scratch(
     _write_set(scratch / "native", _test_descriptor())
     bundle = create_staging_bundle(workspace, RUN_ID)
     observed: list[Path] = []
-    original = harvest._copy_tree
+    original = harvest._copy_opened_sources
 
-    def inspected_copy(source, destination, descriptor, policy) -> None:
+    def inspected_copy(opened, destination, descriptor, policy) -> None:
         observed.append(destination.parent)
-        original(source, destination, descriptor, policy)
+        original(opened, destination, descriptor, policy)
 
-    monkeypatch.setattr(harvest, "_copy_tree", inspected_copy)
+    monkeypatch.setattr(harvest, "_copy_opened_sources", inspected_copy)
     harvest_native_output(
         scratch,
         bundle,
@@ -290,3 +291,64 @@ def test_verification_write_failure_rolls_back_published_native_directory(
         )
     assert not (bundle.path / "native").exists()
     assert not list(bundle.path.glob(".native-copy-*"))
+
+
+def test_a_source_symlink_at_an_expected_name_is_refused(tmp_path: Path, workspace) -> None:
+    """S1: a path swapped to a link is not followed into the native copy."""
+    scratch = tmp_path / "scratch"
+    source = scratch / "native"
+    _write_set(source, _test_descriptor())
+    target = source / "record.json"
+    link = source / "samples.parquet"
+    link.unlink()
+    try:
+        link.symlink_to(target)
+    except OSError as error:
+        if getattr(error, "winerror", None) == 1314:
+            pytest.skip("host symlink privilege is unavailable")
+        raise
+    bundle = create_staging_bundle(workspace, RUN_ID)
+    with pytest.raises(NativeEvidenceError, match="link|could not be opened"):
+        harvest_native_output(
+            scratch,
+            bundle,
+            _request(),
+            process_tree_empty=True,
+            stdin_delivered=True,
+        )
+    assert not (bundle.path / "native").exists()
+
+
+def test_a_source_hardlink_at_an_expected_name_is_refused(tmp_path: Path, workspace) -> None:
+    """S1: a hardlinked entry has a second pathname and is not self-contained."""
+    scratch = tmp_path / "scratch"
+    source = scratch / "native"
+    _write_set(source, _test_descriptor())
+    link = source / "samples.parquet"
+    link.unlink()
+    os.link(source / "record.json", link)
+    bundle = create_staging_bundle(workspace, RUN_ID)
+    with pytest.raises(NativeEvidenceError, match="link"):
+        harvest_native_output(
+            scratch,
+            bundle,
+            _request(),
+            process_tree_empty=True,
+            stdin_delivered=True,
+        )
+    assert not (bundle.path / "native").exists()
+
+
+def test_a_refusal_does_not_disclose_the_absolute_source_path(tmp_path: Path, workspace) -> None:
+    """S2: operator-visible refusals carry no absolute worker/host path."""
+    bundle = create_staging_bundle(workspace, RUN_ID)
+    with pytest.raises(NativeEvidenceError) as raised:
+        harvest_native_output(
+            tmp_path / "missing-scratch",
+            bundle,
+            _request(),
+            process_tree_empty=True,
+            stdin_delivered=True,
+        )
+    assert str(tmp_path) not in str(raised.value)
+    assert str(tmp_path) not in raised.value.as_refusal().message

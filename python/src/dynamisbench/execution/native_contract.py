@@ -17,6 +17,7 @@ field in ``WorkerRequest`` or ``WorkerResponse``.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import platform
@@ -313,6 +314,18 @@ class NativeVerification(DomainModel):
     created_by: Literal["supervisor"] = "supervisor"
 
 
+def safe_native_detail(error: BaseException) -> str:
+    """A bounded, path-free description of an internal failure.
+
+    Raw ``OSError`` strings include the pathname that failed, which can disclose an
+    absolute worker or host path through a refusal. The errno and exception type are
+    enough to classify the failure without carrying that path.
+    """
+    if isinstance(error, OSError) and error.errno is not None:
+        return f"{type(error).__name__}(errno={error.errno})"
+    return type(error).__name__
+
+
 def _reject(message: str) -> NoReturn:
     raise NativeEvidenceError(message)
 
@@ -323,7 +336,7 @@ def _read_bounded(path: Path, limit: int) -> bytes:
     try:
         descriptor = os.open(path, flags)
     except OSError as error:
-        _reject(f"a native file could not be opened: {error}")
+        _reject(f"a native file could not be opened ({safe_native_detail(error)})")
     try:
         info = os.fstat(descriptor)
         if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
@@ -366,7 +379,7 @@ def _canonical_json(raw: bytes, name: str, limit: int) -> dict[str, Any]:
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError as error:
-        _reject(f"{name} is not valid UTF-8: {error}")
+        _reject(f"{name} is not valid UTF-8 ({safe_native_detail(error)})")
     try:
         parsed = json.loads(
             text,
@@ -374,13 +387,13 @@ def _canonical_json(raw: bytes, name: str, limit: int) -> dict[str, Any]:
             parse_constant=_reject_json_constant,
         )
     except ValueError as error:
-        _reject(f"{name} is not valid canonical JSON: {error}")
+        _reject(f"{name} is not valid canonical JSON ({safe_native_detail(error)})")
     if not isinstance(parsed, dict):
         _reject(f"{name} is not a JSON object")
     try:
         canonical = canonical_semantic_bytes(parsed)
     except CanonicalizationError as error:
-        _reject(f"{name} has no canonical form: {error}")
+        _reject(f"{name} has no canonical form ({safe_native_detail(error)})")
     if canonical != raw:
         _reject(f"{name} is not in canonical RFC 8785 byte form")
     return parsed
@@ -393,13 +406,13 @@ def _enumerate_native(
     try:
         info = root.lstat()
     except OSError as error:
-        _reject(f"the native directory could not be read: {error}")
+        _reject(f"the native directory could not be read ({safe_native_detail(error)})")
     if is_link_or_reparse_point(root) or not stat.S_ISDIR(info.st_mode):
         _reject("the native output is not a plain directory")
     try:
         entries = sorted(os.scandir(root), key=lambda entry: entry.name)
     except OSError as error:
-        _reject(f"the native directory could not be listed: {error}")
+        _reject(f"the native directory could not be listed ({safe_native_detail(error)})")
     if len(entries) > policy.max_files + 1:
         _reject(
             f"the native output has {len(entries)} entries, more than the "
@@ -411,7 +424,9 @@ def _enumerate_native(
         try:
             entry_info = path.lstat()
         except OSError as error:
-            _reject(f"a native entry disappeared while it was inspected: {error}")
+            _reject(
+                f"a native entry disappeared while it was inspected ({safe_native_detail(error)})"
+            )
         if (
             is_link_or_reparse_point(path)
             or not stat.S_ISREG(entry_info.st_mode)
@@ -472,7 +487,7 @@ def _validate_parquet_file(
         parquet = pq.ParquetFile(path)
         metadata = parquet.metadata
     except (OSError, ValueError, pa.ArrowException) as error:
-        _reject(f"{descriptor.name} is not a readable Parquet file: {error}")
+        _reject(f"{descriptor.name} is not a readable Parquet file ({safe_native_detail(error)})")
     if metadata is None:
         _reject(f"{descriptor.name} has no Parquet metadata")
     if metadata.num_rows != descriptor.rows:
@@ -566,9 +581,32 @@ def _validate_parquet_file(
                 _reject(f"{descriptor.name} time is not strictly increasing")
             last_time = float(times[-1])
     except (OSError, ValueError, pa.ArrowException) as error:
-        _reject(f"{descriptor.name} could not be decoded within its bounds: {error}")
+        _reject(
+            f"{descriptor.name} could not be decoded within its bounds "
+            f"({safe_native_detail(error)})"
+        )
     if rows != descriptor.rows:
         _reject(f"{descriptor.name} decoded {rows} rows, not the declared {descriptor.rows}")
+
+
+def _implementation_closure_digest() -> str:
+    """Digest the actual validator/harvest source closure, not a version label.
+
+    The verification record identifies the code that produced it. A fixed version string
+    has no source identity; these three modules are the validator's executable closure in
+    this package. Any change to their bytes changes the digest.
+    """
+    root = Path(__file__).resolve().parent
+    closure: dict[str, str] = {}
+    for name in ("native_contract.py", "native_descriptors.py", "native_harvest.py"):
+        try:
+            content = (root / name).read_bytes()
+        except OSError as error:
+            raise NativeEvidenceError(
+                f"the validator source closure could not be read ({safe_native_detail(error)})"
+            ) from error
+        closure[name] = hashlib.sha256(content).hexdigest()
+    return semantic_sha256(closure).hex
 
 
 def _validator_identity() -> NativeValidatorIdentity:
@@ -577,7 +615,7 @@ def _validator_identity() -> NativeValidatorIdentity:
     except Exception:  # pragma: no cover - the locked runtime always provides pyarrow
         pyarrow_version = "unavailable"
     return NativeValidatorIdentity(
-        implementation_digest=semantic_sha256({"version": NATIVE_VALIDATOR_VERSION}).hex,
+        implementation_digest=_implementation_closure_digest(),
         runtime_digest=semantic_sha256(
             {"python": platform.python_version(), "pyarrow": pyarrow_version}
         ).hex,
@@ -633,7 +671,10 @@ def validate_native_set(
     try:
         index = NativeIndex.model_validate(index_parsed)
     except PydanticValidationError as error:
-        _reject(f"the native index is not a valid dynamisbench.native-index/1 document: {error}")
+        _reject(
+            "the native index is not a valid dynamisbench.native-index/1 document "
+            f"({safe_native_detail(error)})"
+        )
     if index.run_id != run_id:
         _reject("the native index names another run")
     if index.execution_fingerprint != execution_fingerprint:
