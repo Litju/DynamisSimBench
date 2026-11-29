@@ -39,6 +39,8 @@ from dynamisbench.execution import (
     execute_preflighted,
     refusal,
 )
+from dynamisbench.execution.native_harvest import NativeHarvestRequest
+from dynamisbench.execution.preflight import PreflightedRun
 from dynamisbench.identity import canonical_semantic_bytes
 from dynamisbench.workspace import PersistenceClass
 from tests.execution.support import (
@@ -54,10 +56,55 @@ from tests.execution.support import (
     worker_manifest,
     write_source_asset,
 )
+from tests.execution.test_native_contract import (
+    _test_descriptor,
+    _test_policy,
+    _write_set,
+)
+
+NATIVE_WORKER = Path(__file__).resolve().parent / "workers" / "native_worker.py"
 
 
 def _staging_root(fixture: ExecutionFixture) -> Path:
     return fixture.workspace.location(PersistenceClass.STAGING).path / fixture.run_id
+
+
+def _native_descriptor(admission: PreflightedRun):
+    request = admission.request
+    assert request is not None
+    return _test_descriptor().model_copy(
+        update={
+            "adapter_id": request.adapter.adapter_id,
+            "adapter_version": request.adapter.adapter_version,
+        }
+    )
+
+
+def _native_request(admission: PreflightedRun) -> NativeHarvestRequest:
+    request = admission.request
+    assert request is not None
+    return NativeHarvestRequest(
+        policy=_test_policy(),
+        descriptor=_native_descriptor(admission),
+        run_id=request.run_id,
+        execution_fingerprint=request.execution_fingerprint,
+        adapter=request.adapter,
+        admission_binding_digest="b" * 64,
+        input_view_digest="c" * 64,
+        runtime_closure_digest="d" * 64,
+    )
+
+
+def _write_native_source(source: Path, admission: PreflightedRun) -> None:
+    request = admission.request
+    assert request is not None
+    _write_set(
+        source,
+        _native_descriptor(admission),
+        run_id=request.run_id,
+        fingerprint=request.execution_fingerprint,
+        adapter=request.adapter,
+    )
 
 
 def _sealed_root(fixture: ExecutionFixture) -> Path:
@@ -1268,3 +1315,98 @@ def test_the_execution_import_graph_loads_no_simulator() -> None:
         "dm_control",
     }
     assert not set(loaded) & forbidden
+
+
+def test_a_completed_native_run_harvests_and_seals_verified_bytes(tmp_path: Path) -> None:
+    fixture = build_fixture(tmp_path)
+    native_source = tmp_path / "native-ready"
+    manifest = worker_manifest(
+        fixture,
+        script=NATIVE_WORKER,
+        arguments=(str(native_source),),
+    )
+    admission = preflight(fixture, manifest)
+    _write_native_source(native_source, admission)
+
+    supervised = execute_preflighted(admission, native_output=_native_request(admission))
+
+    assert supervised.result.state is RunLifecycleState.COMPLETED
+    staged = _staging_root(fixture) / "native"
+    assert (staged / "verification.json").is_file()
+    sealed = supervised.finalize()
+    assert sealed.manifest.outcome is RunOutcome.SUCCEEDED
+    verification = verify_sealed_bundle(fixture.workspace, fixture.run_id)
+    assert verification.is_valid
+    assert verification.bundle is not None
+    assert "native/verification.json" in {
+        entry.relative_path for entry in verification.bundle.manifest.files
+    }
+
+
+def test_a_completed_run_without_native_bytes_fails_and_seals_failed(tmp_path: Path) -> None:
+    fixture = build_fixture(tmp_path)
+    admission = preflight(fixture)
+    supervised = execute_preflighted(admission, native_output=_native_request(admission))
+
+    result = supervised.result
+    assert result.state is RunLifecycleState.FAILED
+    assert any(item.code is RefusalCode.NATIVE_OUTPUT_REJECTED for item in result.refusals)
+    assert not (_staging_root(fixture) / "native").exists()
+    with pytest.raises(ExecutionSealError):
+        supervised.finalize(RunOutcome.SUCCEEDED)
+    sealed = supervised.finalize()
+    assert sealed.manifest.outcome is RunOutcome.FAILED
+
+
+def test_a_failed_worker_with_native_bytes_is_never_harvested(tmp_path: Path) -> None:
+    fixture = build_fixture(tmp_path)
+    native_source = tmp_path / "native-ready"
+    manifest = worker_manifest(
+        fixture,
+        script=NATIVE_WORKER,
+        arguments=(str(native_source), "fail"),
+    )
+    admission = preflight(fixture, manifest)
+    _write_native_source(native_source, admission)
+
+    supervised = execute_preflighted(admission, native_output=_native_request(admission))
+
+    result = supervised.result
+    assert result.state is RunLifecycleState.FAILED
+    assert any(item.code is RefusalCode.WORKER_ABNORMAL_EXIT for item in result.refusals)
+    assert not (_staging_root(fixture) / "native").exists()
+    sealed = supervised.finalize()
+    assert sealed.manifest.outcome is RunOutcome.FAILED
+
+
+def test_native_harvest_must_bind_the_admitted_run(tmp_path: Path) -> None:
+    fixture = build_fixture(tmp_path)
+    admission = preflight(fixture)
+    wrong = replace(_native_request(admission), run_id="run-9999")
+
+    supervised = execute_preflighted(admission, native_output=wrong)
+
+    assert supervised.result.state is RunLifecycleState.REFUSED
+    assert any(
+        item.code is RefusalCode.NATIVE_OUTPUT_REJECTED for item in supervised.result.refusals
+    )
+    assert not _staging_root(fixture).exists()
+
+
+def test_tampered_native_verification_cannot_seal_success(tmp_path: Path) -> None:
+    fixture = build_fixture(tmp_path)
+    native_source = tmp_path / "native-ready"
+    manifest = worker_manifest(
+        fixture,
+        script=NATIVE_WORKER,
+        arguments=(str(native_source),),
+    )
+    admission = preflight(fixture, manifest)
+    _write_native_source(native_source, admission)
+    supervised = execute_preflighted(admission, native_output=_native_request(admission))
+    assert supervised.result.state is RunLifecycleState.COMPLETED
+
+    (_staging_root(fixture) / "native" / "verification.json").write_bytes(b"{}")
+
+    with pytest.raises(ExecutionSealError, match="does not agree"):
+        supervised.finalize()
