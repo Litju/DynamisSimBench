@@ -65,9 +65,25 @@ class NativeHarvestRequest:
     run_id: RunId
     execution_fingerprint: ExecutionFingerprint
     adapter: WorkerAdapterIdentity
-    admission_binding_digest: str
-    input_view_digest: str
-    runtime_closure_digest: str
+    admission_binding_digest: str | None = None
+    input_view_digest: str | None = None
+    runtime_closure_digest: str | None = None
+
+    def is_bound(self) -> bool:
+        """Whether the caller supplied all three supervisor provenance digests.
+
+        A protected caller leaves them unset: the supervisor derives them from the measured
+        attempt. An unprotected caller must supply them, because no other authority binds the
+        harvest to the run.
+        """
+        return all(
+            value is not None
+            for value in (
+                self.admission_binding_digest,
+                self.input_view_digest,
+                self.runtime_closure_digest,
+            )
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -391,6 +407,16 @@ def harvest_native_output(
         raise NativeEvidenceError("the worker request was not fully delivered before harvest")
     if not bundle.accepts_payload:
         raise NativeEvidenceError("the staging bundle is closed for native publication")
+    if not request.is_bound():
+        raise NativeEvidenceError(
+            "the native harvest request has no supervisor-acquired provenance digests"
+        )
+    admission_binding_digest = request.admission_binding_digest
+    input_view_digest = request.input_view_digest
+    runtime_closure_digest = request.runtime_closure_digest
+    assert admission_binding_digest is not None
+    assert input_view_digest is not None
+    assert runtime_closure_digest is not None
 
     source = scratch / NATIVE_DIRECTORY
     destination = bundle.path / NATIVE_DIRECTORY
@@ -412,9 +438,9 @@ def harvest_native_output(
             run_id=request.run_id,
             execution_fingerprint=request.execution_fingerprint,
             adapter=request.adapter,
-            admission_binding_digest=request.admission_binding_digest,
-            input_view_digest=request.input_view_digest,
-            runtime_closure_digest=request.runtime_closure_digest,
+            admission_binding_digest=admission_binding_digest,
+            input_view_digest=input_view_digest,
+            runtime_closure_digest=runtime_closure_digest,
             process_tree_empty=process_tree_empty,
             stdin_delivered=stdin_delivered,
         )
