@@ -210,3 +210,83 @@ def test_supervisor_private_copy_never_resides_in_worker_scratch(
     assert observed == [bundle.path]
     assert not list(scratch.glob(".native-copy-*"))
     assert not list(bundle.path.glob(".native-copy-*"))
+
+
+def test_published_native_bytes_are_the_validated_private_copy(
+    tmp_path: Path, workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The publication path must not re-copy bytes after their verification."""
+    import dynamisbench.execution.native_harvest as harvest
+
+    scratch = tmp_path / "scratch"
+    _write_set(scratch / "native", _test_descriptor())
+    bundle = create_staging_bundle(workspace, RUN_ID)
+
+    def forbid_copy(*_args, **_kwargs) -> None:
+        raise AssertionError("a validated native set must be renamed, not copied again")
+
+    monkeypatch.setattr(harvest.shutil, "copyfile", forbid_copy)
+    verification = harvest_native_output(
+        scratch,
+        bundle,
+        _request(),
+        process_tree_empty=True,
+        stdin_delivered=True,
+    )
+    assert verification.outcome == "verified"
+    assert (bundle.path / "native" / "verification.json").is_file()
+
+
+def test_concurrent_native_destination_cannot_replace_an_existing_directory(
+    tmp_path: Path, workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The final publish must refuse even when a destination appears after admission."""
+    import dynamisbench.execution.native_harvest as harvest
+
+    scratch = tmp_path / "scratch"
+    _write_set(scratch / "native", _test_descriptor())
+    bundle = create_staging_bundle(workspace, RUN_ID)
+    original = harvest._publish_directory_noreplace
+
+    def raced_publish(source: Path, destination: Path) -> None:
+        destination.mkdir()
+        (destination / "sentinel.txt").write_text("keep", encoding="utf-8")
+        original(source, destination)
+
+    monkeypatch.setattr(harvest, "_publish_directory_noreplace", raced_publish)
+    with pytest.raises(NativeEvidenceError, match="without replacement"):
+        harvest_native_output(
+            scratch,
+            bundle,
+            _request(),
+            process_tree_empty=True,
+            stdin_delivered=True,
+        )
+    assert (bundle.path / "native" / "sentinel.txt").read_text(encoding="utf-8") == "keep"
+    assert not list(bundle.path.glob(".native-copy-*"))
+
+
+def test_verification_write_failure_rolls_back_published_native_directory(
+    tmp_path: Path, workspace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No native success directory survives a failed last-write verification record."""
+    from dynamisbench.evidence.staging import StagingBundle
+
+    scratch = tmp_path / "scratch"
+    _write_set(scratch / "native", _test_descriptor())
+    bundle = create_staging_bundle(workspace, RUN_ID)
+
+    def fail_verification(self, relative_path, data) -> None:
+        raise OSError("injected supervisor staging write failure")
+
+    monkeypatch.setattr(StagingBundle, "write_payload", fail_verification)
+    with pytest.raises(OSError, match="injected supervisor"):
+        harvest_native_output(
+            scratch,
+            bundle,
+            _request(),
+            process_tree_empty=True,
+            stdin_delivered=True,
+        )
+    assert not (bundle.path / "native").exists()
+    assert not list(bundle.path.glob(".native-copy-*"))

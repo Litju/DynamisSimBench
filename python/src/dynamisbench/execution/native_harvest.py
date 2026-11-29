@@ -13,9 +13,11 @@ the whole set. No partial ``native/`` directory is published.
 
 from __future__ import annotations
 
+import ctypes
 import os
 import shutil
 import stat
+import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -161,6 +163,58 @@ def _source_sizes(source: Path, descriptor: NativeOutputDescriptor) -> dict[str,
     return sizes
 
 
+def _publish_directory_noreplace(source: Path, destination: Path) -> None:
+    """Atomically publish a validated staging directory without replacing a competitor.
+
+    Both paths live under the same supervisor-controlled staging bundle. Linux requires
+    renameat2(RENAME_NOREPLACE); Windows os.rename refuses an existing destination.
+    Do not fall back to os.replace or a racy check-then-rename on another platform.
+    """
+    if sys.platform == "win32":
+        try:
+            os.rename(source, destination)
+        except OSError as error:
+            raise NativeEvidenceError(
+                f"the native output could not be published without replacement: {error}"
+            ) from error
+        return
+    if sys.platform != "linux":
+        raise NativeEvidenceError("atomic native publication is unsupported on this platform")
+
+    try:
+        library = ctypes.CDLL(None, use_errno=True)
+        renameat2 = library.renameat2
+    except (OSError, AttributeError) as error:
+        raise NativeEvidenceError(
+            "atomic native publication requires Linux renameat2(RENAME_NOREPLACE)"
+        ) from error
+    renameat2.argtypes = (
+        ctypes.c_int,
+        ctypes.c_char_p,
+        ctypes.c_int,
+        ctypes.c_char_p,
+        ctypes.c_uint,
+    )
+    renameat2.restype = ctypes.c_int
+    at_fdcwd = -100
+    rename_noreplace = 1
+    if (
+        renameat2(
+            at_fdcwd,
+            os.fsencode(source),
+            at_fdcwd,
+            os.fsencode(destination),
+            rename_noreplace,
+        )
+        != 0
+    ):
+        error_number = ctypes.get_errno()
+        raise NativeEvidenceError(
+            "the native output could not be published without replacement: "
+            f"{OSError(error_number, os.strerror(error_number))}"
+        )
+
+
 def harvest_native_output(
     scratch: Path,
     bundle: StagingBundle,
@@ -198,7 +252,6 @@ def harvest_native_output(
     # is not supervisor-private. Keep both temporary trees under staging, which the
     # protected worker cannot access under the adopted launch allowlist/DACL.
     private_root = Path(tempfile.mkdtemp(prefix=".native-copy-", dir=bundle.path))
-    publish_root = Path(tempfile.mkdtemp(prefix=".native-publish-", dir=bundle.path))
     try:
         _copy_tree(source, private_root, request.descriptor, request.policy)
         if _source_sizes(source, request.descriptor) != before:
@@ -216,15 +269,9 @@ def harvest_native_output(
             process_tree_empty=process_tree_empty,
             stdin_delivered=stdin_delivered,
         )
-        for entry in private_root.iterdir():
-            if entry.is_file():
-                shutil.copyfile(entry, publish_root / entry.name)
-        try:
-            os.replace(publish_root, destination)
-        except OSError as error:
-            raise NativeEvidenceError(
-                f"the native set could not be published atomically: {error}"
-            ) from error
+        # Publish the exact validated inode tree, without a second post-verification
+        # copy. A concurrent destination cannot be replaced on either platform.
+        _publish_directory_noreplace(private_root, destination)
         try:
             bundle.write_payload(
                 f"{NATIVE_DIRECTORY}/verification.json",
@@ -236,4 +283,3 @@ def harvest_native_output(
         return verification
     finally:
         shutil.rmtree(private_root, ignore_errors=True)
-        shutil.rmtree(publish_root, ignore_errors=True)
