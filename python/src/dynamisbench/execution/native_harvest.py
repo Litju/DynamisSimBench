@@ -135,9 +135,15 @@ def _open_windows_no_follow(path: Path) -> int:
         None,
     )
     if handle is None or int(handle) == _INVALID_HANDLE_VALUE:
-        raise OSError(ctypes.get_last_error(), "CreateFileW refused the native entry")
+        raise OSError(
+            ctypes.__dict__["get_last_error"](),
+            "CreateFileW refused the native entry",
+        )
     try:
-        return msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
+        return msvcrt.open_osfhandle(
+            handle,
+            os.O_RDONLY | getattr(os, "O_BINARY", 0),
+        )
     except OSError:
         close_handle(handle)
         raise
