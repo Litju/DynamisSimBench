@@ -63,6 +63,7 @@ canonical quantities and assessments is a later normalization/evaluation respons
 from __future__ import annotations
 
 import dataclasses
+import json
 import os
 import queue
 import shutil
@@ -323,6 +324,125 @@ def _diagnostic_disagreements(
     return tuple(name for name, agrees in comparisons if not agrees)
 
 
+def _revalidate_published_native_set(bundle: StagingBundle, request: NativeHarvestRequest) -> None:
+    """Re-validate the exact published ``native/`` set before it is sealed.
+
+    A file removed, replaced or truncated after the harvest would otherwise be promoted
+    with a verification record that describes bytes no longer on disk. The descriptor,
+    index, payload hashes, Parquet structure and completed record are checked again from
+    the staging tree, and any refusal blocks the seal.
+    """
+    from dynamisbench.execution.native_contract import validate_native_set
+
+    if not request.is_bound():
+        raise ExecutionSealError(
+            f"run {bundle.run_id!r} has no bound native provenance to re-validate"
+        )
+    admission_binding_digest = request.admission_binding_digest
+    input_view_digest = request.input_view_digest
+    runtime_closure_digest = request.runtime_closure_digest
+    assert admission_binding_digest is not None
+    assert input_view_digest is not None
+    assert runtime_closure_digest is not None
+    try:
+        validate_native_set(
+            bundle.path / NATIVE_DIRECTORY,
+            policy=request.policy,
+            descriptor=request.descriptor,
+            run_id=request.run_id,
+            execution_fingerprint=request.execution_fingerprint,
+            adapter=request.adapter,
+            admission_binding_digest=admission_binding_digest,
+            input_view_digest=input_view_digest,
+            runtime_closure_digest=runtime_closure_digest,
+            process_tree_empty=True,
+            stdin_delivered=True,
+            allow_verification_file=True,
+        )
+    except NativeEvidenceError as error:
+        raise ExecutionSealError(
+            f"run {bundle.run_id!r} has a published native set that is no longer valid: {error}"
+        ) from error
+
+
+def _verify_sealed_input_view(bundle: StagingBundle, verification: NativeVerification) -> None:
+    """Require the sealed ``inputs/`` payload to be the view native verification bound.
+
+    ADR-026 D9-A makes the sealed bundle independent of the disposable cache. This check
+    reconstructs the protected view digest from the exact files that will be promoted and
+    refuses a seal whose inputs are missing, altered or extra.
+    """
+    from dynamisbench.adapters.mujoco.protected_contracts import read_bounded_regular
+    from dynamisbench.execution.protected_launch import protected_input_view_digest_values
+    from dynamisbench.identity import asset_sha256
+
+    root = bundle.path / "inputs"
+    try:
+        info = root.lstat()
+    except OSError as error:
+        raise ExecutionSealError(
+            f"run {bundle.run_id!r} has no sealed input view to match its native evidence"
+        ) from error
+    if is_link_or_reparse_point(root) or not stat.S_ISDIR(info.st_mode):
+        raise ExecutionSealError(f"run {bundle.run_id!r} has a linked sealed input view")
+    try:
+        top = {entry.name for entry in root.iterdir()}
+    except OSError as error:
+        raise ExecutionSealError(
+            f"run {bundle.run_id!r} has an unreadable sealed input view"
+        ) from error
+    if top != {"binding.json", "manifest.json", "definitions", "assets"}:
+        raise ExecutionSealError(f"run {bundle.run_id!r} has an unexpected sealed input-view entry")
+    for name in ("definitions", "assets"):
+        path = root / name
+        if is_link_or_reparse_point(path) or not stat.S_ISDIR(path.lstat().st_mode):
+            raise ExecutionSealError(
+                f"run {bundle.run_id!r} has a linked sealed input-view directory"
+            )
+    try:
+        binding_bytes = read_bounded_regular(root / "binding.json", limit=1024 * 1024)
+        manifest_bytes = read_bounded_regular(root / "manifest.json", limit=1024 * 1024)
+        files: list[tuple[str, int, str]] = []
+        for directory in ("definitions", "assets"):
+            base = root / directory
+            for current, directories, names in os.walk(base):
+                for name in list(directories):
+                    if is_link_or_reparse_point(Path(current) / name):
+                        raise ExecutionSealError(
+                            f"run {bundle.run_id!r} has a linked sealed input-view directory"
+                        )
+                for name in sorted(names):
+                    path = Path(current) / name
+                    entry_info = path.lstat()
+                    if is_link_or_reparse_point(path) or not stat.S_ISREG(entry_info.st_mode):
+                        raise ExecutionSealError(
+                            f"run {bundle.run_id!r} has a linked sealed input-view file"
+                        )
+                    data = read_bounded_regular(path, limit=1024 * 1024)
+                    files.append(
+                        (
+                            path.relative_to(root).as_posix(),
+                            len(data),
+                            asset_sha256(data).hex,
+                        )
+                    )
+        digest = protected_input_view_digest_values(
+            asset_sha256(binding_bytes).hex,
+            asset_sha256(manifest_bytes).hex,
+            tuple(files),
+        )
+    except ExecutionSealError:
+        raise
+    except Exception as error:  # noqa: BLE001 - an unreadable input view cannot seal
+        raise ExecutionSealError(
+            f"run {bundle.run_id!r} has an unreadable sealed input view"
+        ) from error
+    if digest != verification.input_view_digest:
+        raise ExecutionSealError(
+            f"run {bundle.run_id!r} has a sealed input view that is not the verified view"
+        )
+
+
 @final
 class SupervisedExecution:
     """One supervisor-authored execution result bound to the bundle it may seal.
@@ -344,7 +464,13 @@ class SupervisedExecution:
     in-memory secret could make a stronger claim honestly.
     """
 
-    __slots__ = ("_bundle", "_native_output", "_native_verification", "_result")
+    __slots__ = (
+        "_bundle",
+        "_native_output",
+        "_native_verification",
+        "_protected_native",
+        "_result",
+    )
 
     def __init__(self, *args: object, **kwargs: object) -> None:
         raise TypeError(
@@ -465,6 +591,9 @@ class SupervisedExecution:
                 raise ExecutionSealError(
                     f"run {self._result.run_id!r} has native evidence for another admission"
                 )
+            _revalidate_published_native_set(self._bundle, self._native_output)
+            if self._protected_native:
+                _verify_sealed_input_view(self._bundle, self._native_verification)
         return finalize_bundle(self._bundle, admissible)
 
 
@@ -474,6 +603,7 @@ def _supervised_execution(
     *,
     native_output: NativeHarvestRequest | None = None,
     native_verification: NativeVerification | None = None,
+    protected_native: bool = False,
 ) -> SupervisedExecution:
     """Create the one sealable handle for a supervisor-authored observation.
 
@@ -486,6 +616,7 @@ def _supervised_execution(
     object.__setattr__(handle, "_bundle", bundle)
     object.__setattr__(handle, "_native_output", native_output)
     object.__setattr__(handle, "_native_verification", native_verification)
+    object.__setattr__(handle, "_protected_native", protected_native)
     return handle
 
 
@@ -713,6 +844,7 @@ def _finish(
     observer: _LifecycleObserverDispatcher | None,
     native_output: NativeHarvestRequest | None = None,
     native_verification: NativeVerification | None = None,
+    protected_native: bool = False,
 ) -> SupervisedExecution:
     """Write the bounded diagnostic payload, close staging, and bind the sealable handle.
 
@@ -816,6 +948,7 @@ def _finish(
         bundle,
         native_output=native_output,
         native_verification=native_verification,
+        protected_native=protected_native,
     )
 
 
@@ -1587,9 +1720,35 @@ def _execute_preflighted(
                         process_tree_empty=process_tree_cleaned,
                         stdin_delivered=stdin_delivered,
                     )
-                except NativeEvidenceError as error:
-                    refusals.append(error.as_refusal())
+                    record_path = bundle.path / NATIVE_DIRECTORY / "record.json"
+                    try:
+                        producer_record = json.loads(record_path.read_bytes())
+                    except (OSError, ValueError):
+                        raise NativeEvidenceError(
+                            "the harvested native set has no readable producer record"
+                        ) from None
+                    if not isinstance(producer_record, dict):
+                        raise NativeEvidenceError(
+                            "the harvested producer record is not a JSON object"
+                        )
+                    mismatches = protected_attempt.route.profile.native_record_refusals(
+                        producer_record, request
+                    )
+                    if mismatches:
+                        raise NativeEvidenceError(
+                            "the producer record is not this profile's authority: "
+                            + ", ".join(mismatches)
+                        )
+                    protected_attempt.persist_input_view(bundle)
+                    protected_attempt.record_native_verification(native_verification)
+                except (NativeEvidenceError, ProtectedLaunchError) as error:
+                    if isinstance(error, NativeEvidenceError):
+                        refusals.append(error.as_refusal())
+                    else:
+                        refusals.append(refusal(error.code, error.message))
                     state = RunLifecycleState.FAILED
+                    native_verification = None
+                    shutil.rmtree(bundle.path / NATIVE_DIRECTORY, ignore_errors=True)
             if bundle is not None and protected_attempt.record is not None:
                 try:
                     protected_attempt.persist(
@@ -1709,4 +1868,5 @@ def _execute_preflighted(
         observer=observer,
         native_output=native_bound if native_bound is not None else native_output,
         native_verification=native_verification,
+        protected_native=native_bound is not None,
     )

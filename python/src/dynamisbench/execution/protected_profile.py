@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import hashlib
 from pathlib import Path
-from typing import Final, Literal, cast
+from typing import Any, Final, Literal, cast
 
 from pydantic import Field
 
@@ -156,6 +156,32 @@ class PinnedReferenceProfile(DomainModel):
     max_processes: int = Field(gt=0)
     require_dedicated_scratch_linux: bool
     require_non_elevated_windows: bool
+
+    @property
+    def evidence_mode(self) -> Literal["receipt", "native"]:
+        """The reference route writes its bounded consumption receipt."""
+        return "receipt"
+
+    @property
+    def model_asset_relative(self) -> str:
+        """The package model asset removed from the measured runtime snapshot."""
+        return "assets/reference_pendulum.xml"
+
+    @property
+    def model_source_relative(self) -> str:
+        """The source-relative model file removed from the measured runtime snapshot."""
+        return f"dynamisbench/adapters/mujoco/{self.model_asset_relative}"
+
+    def admits_native_output(self, native: Any) -> bool:
+        """The pinned reference route does not admit a native output policy."""
+        return False
+
+    def native_record_refusals(
+        self, record: dict[str, Any], request: WorkerRequest
+    ) -> tuple[str, ...]:
+        """The reference profile has no native producer record to correlate."""
+        del record, request
+        return ("the protected reference profile does not admit native output",)
 
     def digest(self) -> str:
         """The canonical profile digest committed by the supervisor."""

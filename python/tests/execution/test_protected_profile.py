@@ -69,6 +69,20 @@ def test_the_canonical_reference_request_matches_the_profile(platform: str) -> N
     assert profile.require_dedicated_scratch_linux is True
 
 
+def test_the_reference_profile_keeps_its_receipt_and_does_not_admit_native_output() -> None:
+    profile = build_protected_profile("windows-x86-64")
+
+    assert profile.evidence_mode == "receipt"
+    assert profile.admits_native_output(object()) is False
+    assert profile.model_asset_relative == "assets/reference_pendulum.xml"
+    assert profile.model_source_relative == (
+        "dynamisbench/adapters/mujoco/assets/reference_pendulum.xml"
+    )
+    assert profile.native_record_refusals({}, _request("windows-x86-64")) == (
+        "the protected reference profile does not admit native output",
+    )
+
+
 @pytest.mark.parametrize("platform", _PLATFORMS)
 def test_every_pinned_identity_is_separate_per_platform(platform: str) -> None:
     profile = build_protected_profile(platform)

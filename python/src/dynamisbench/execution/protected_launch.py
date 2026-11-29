@@ -134,6 +134,7 @@ __all__ = [
     "correlate_receipt",
     "prepare_protected_route",
     "protected_input_view_digest",
+    "protected_input_view_digest_values",
     "write_protected_input_view",
 ]
 
@@ -144,6 +145,7 @@ _MODEL_ASSET_RELATIVE: Final = "assets/reference_pendulum.xml"
 _WORKER_ENTRY_RELATIVE: Final = "dynamisbench/adapters/mujoco/protected_worker.py"
 _TIME_TOLERANCE_S: Final = 1e-9
 _MAX_SANDBOX_READY_BYTES: Final = 64 * 1024
+_MAX_PROBE_BYTES: Final = 64 * 1024
 _MAX_SMALL_FILE_BYTES: Final = 256 * 1024
 _POLL_SECONDS: Final = 0.02
 
@@ -229,7 +231,7 @@ class ProtectedConsumptionRecord(DomainModel):
     profile_sha256: Sha256Hex
     adapter_implementation_sha256: Sha256Hex
     model_sha256: Sha256Hex
-    reference_trajectory_sha256: Sha256Hex
+    reference_trajectory_sha256: Sha256Hex | None
     binding_sha256: Sha256Hex
     request_sha256: Sha256Hex
     preflight_sha256: Sha256Hex
@@ -249,6 +251,8 @@ class ProtectedConsumptionRecord(DomainModel):
     view_before_digest: Sha256Hex
     view_after_digest: Sha256Hex | None
     view_files: tuple[dict[str, object], ...]
+    native_verification_sha256: Sha256Hex | None = None
+    native_outcome: Literal["verified"] | None = None
     receipt_present: bool
     receipt_canonical: bool
     receipt_sha256: Sha256Hex | None
@@ -330,17 +334,30 @@ def _read_cas_object(path: Path, expected_sha256: str, *, limit: int) -> bytes:
     return data
 
 
-def _view_digest(view: VerifiedWorkerInputs) -> str:
+def protected_input_view_digest_values(
+    binding_sha256: str,
+    input_manifest_sha256: str,
+    files: list[tuple[str, int, str]] | tuple[tuple[str, int, str], ...],
+) -> str:
+    """Digest one verified view from its binding, manifest and exact file identities."""
     payload = {
         "schema": "dynamisbench.protected.input-view-observation/1",
-        "binding_sha256": view.binding_sha256,
-        "input_manifest_sha256": view.input_manifest_sha256,
+        "binding_sha256": binding_sha256,
+        "input_manifest_sha256": input_manifest_sha256,
         "files": [
-            {"path": item.path, "size_bytes": item.size_bytes, "sha256": item.sha256}
-            for item in view.files
+            {"path": path, "size_bytes": size_bytes, "sha256": sha256}
+            for path, size_bytes, sha256 in sorted(files)
         ],
     }
     return sha256_bytes(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode())
+
+
+def _view_digest(view: VerifiedWorkerInputs) -> str:
+    return protected_input_view_digest_values(
+        view.binding_sha256,
+        view.input_manifest_sha256,
+        [(item.path, item.size_bytes, item.sha256) for item in view.files],
+    )
 
 
 def protected_input_view_digest(view: VerifiedWorkerInputs) -> str:
@@ -963,14 +980,30 @@ class ProtectedRun:
 
 
 def _verify_production_identity(profile: PinnedReferenceProfile, source_root: Path) -> str:
-    """Independently bind all 13 approved production files before any worker can run.
+    """Independently bind the executed production entry before any worker can run.
 
-    The historical protocol-v1 request/worker still checks its ten-file adapter identity.
-    The owner-approved schema-2 identity is an additional, mandatory supervisor check of
-    the exact worker, contract and bootstrap bytes in the measured execution snapshot.
-    Keeping the two checks separate preserves WorkerRequest/WorkerResponse v1 without
-    rewriting the files whose SHA-256 values were approved on 2026-11-26.
+    The pinned reference profile uses the owner-accepted 13-file schema-2 identity. A
+    different profile owns its own check: it must reconstruct the identity from the measured
+    snapshot and the bytes that profile pins, and it may not fall back to the reference pin.
+    The historical protocol-v1 request/worker still checks its adapter identity separately.
     """
+    verifier = getattr(profile, "verify_production_identity", None)
+    if verifier is not None:
+        try:
+            return str(verifier(source_root))
+        except ProtectedLaunchError:
+            raise
+        except Exception as error:  # noqa: BLE001 - a malformed source is a closed refusal
+            raise ProtectedLaunchError(
+                RefusalCode.ADAPTER_ENGINE_MISMATCH,
+                "the protected production source identity cannot be reconstructed: "
+                f"{type(error).__name__}",
+            ) from error
+    if not isinstance(profile, PinnedReferenceProfile):
+        raise ProtectedLaunchError(
+            RefusalCode.ADAPTER_ENGINE_MISMATCH,
+            "the protected profile has no production identity check",
+        )
     try:
         digest, _payload = expanded_implementation_identity(
             source_root=source_root,
@@ -1000,6 +1033,7 @@ def prepare_protected_route(
     workspace: Workspace | None = None,
     platform_tag: str | None = None,
     bootstrap_path: Path | None = None,
+    profile: PinnedReferenceProfile | None = None,
     sandbox_parent: Path | None = None,
     scratch_root: Path | None = None,
     cgroup_root: Path | None = None,
@@ -1014,7 +1048,13 @@ def prepare_protected_route(
     installed bytes. A refusal leaves no route and therefore no reachable launch.
     """
     tag = platform_tag or reference.platform_tag()
-    profile = build_protected_profile(tag, bootstrap_path=bootstrap_path)
+    if profile is None:
+        profile = build_protected_profile(tag, bootstrap_path=bootstrap_path)
+    elif profile.platform != tag:
+        raise ProtectedLaunchError(
+            RefusalCode.WORKER_START_FAILED,
+            "the selected protected profile is for a different platform",
+        )
     platform = ProtectedPlatform(
         profile=profile,
         sandbox_parent=sandbox_parent,
@@ -1107,6 +1147,66 @@ class RuntimeExpectation:
     base_digest: str
     site_packages_digest: str
     source_digest: str
+
+
+def _verify_probe_set(
+    probes: tuple[ProbeObservation, ...],
+    expected_probes: dict[str, str],
+    windows: bool,
+    *,
+    label: str,
+    checks: list[dict[str, object]],
+    refusals: list[Refusal],
+) -> None:
+    """Require the exact probe set the supervisor requested, at its expected outcomes.
+
+    The worker authors the observations. A worker cannot omit a failing probe, relabel one
+    or duplicate a passing one: the name-to-expectation map must equal the supervisor's.
+    """
+    observed_expectations: dict[str, str] = {}
+    duplicate_probes: list[str] = []
+    for probe in probes:
+        if probe.name in observed_expectations:
+            duplicate_probes.append(probe.name)
+        observed_expectations[probe.name] = probe.expectation
+    set_matches = observed_expectations == expected_probes and not duplicate_probes
+    checks.append(
+        _check(
+            f"{label}_probe_set",
+            set_matches,
+            {"probes": len(probes), "duplicates": sorted(duplicate_probes)},
+            {"probes": len(expected_probes), "duplicates": []},
+        )
+    )
+    if not set_matches:
+        refusals.append(
+            refusal(
+                RefusalCode.WORKER_FAILED,
+                f"the protected {label} does not report exactly the probes the supervisor "
+                "requested",
+            )
+        )
+    gating_failures = [
+        probe
+        for probe in probes
+        if not probe.passed and not (windows and probe.name in _NON_GATING_PROBES_WINDOWS)
+    ]
+    probes_hold = bool(probes) and not gating_failures
+    checks.append(
+        _check(
+            f"{label}_probes",
+            probes_hold,
+            [probe.name for probe in gating_failures],
+            "every gating probe observed its expected outcome",
+        )
+    )
+    if not probes_hold:
+        refusals.append(
+            refusal(
+                RefusalCode.WORKER_FAILED,
+                "an inside-worker isolation probe did not observe the adopted denial",
+            )
+        )
 
 
 def correlate_receipt(
@@ -1265,49 +1365,14 @@ def correlate_receipt(
                 "a scientific import resolved outside the worker's measured runtime",
             )
         )
-    observed_expectations: dict[str, str] = {}
-    duplicate_probes: list[str] = []
-    for probe in receipt.probes:
-        if probe.name in observed_expectations:
-            duplicate_probes.append(probe.name)
-        observed_expectations[probe.name] = probe.expectation
-    set_matches = observed_expectations == expected_probes and not duplicate_probes
-    checks.append(
-        _check(
-            "receipt_probe_set",
-            set_matches,
-            {"probes": len(receipt.probes), "duplicates": sorted(duplicate_probes)},
-            {"probes": len(expected_probes), "duplicates": []},
-        )
+    _verify_probe_set(
+        receipt.probes,
+        expected_probes,
+        windows,
+        label="receipt",
+        checks=checks,
+        refusals=refusals,
     )
-    if not set_matches:
-        refusals.append(
-            refusal(
-                RefusalCode.WORKER_FAILED,
-                "the protected receipt does not report exactly the probes the supervisor requested",
-            )
-        )
-    gating_failures = [
-        probe
-        for probe in receipt.probes
-        if not probe.passed and not (windows and probe.name in _NON_GATING_PROBES_WINDOWS)
-    ]
-    probes_hold = bool(receipt.probes) and not gating_failures
-    checks.append(
-        _check(
-            "receipt_probes",
-            probes_hold,
-            [probe.name for probe in gating_failures],
-            "every gating probe observed its expected outcome",
-        )
-    )
-    if not probes_hold:
-        refusals.append(
-            refusal(
-                RefusalCode.WORKER_FAILED,
-                "an inside-worker isolation probe did not observe the adopted denial",
-            )
-        )
     if receipt.model is None:
         checks.append(_check("receipt_model_present", False, None, True))
         refusals.append(
@@ -1502,6 +1567,7 @@ class ProtectedAttempt:
         self.external_isolation: dict[str, object] = route.platform.external_isolation()
         self.checks: list[dict[str, object]] = []
         self.record: ProtectedConsumptionRecord | None = None
+        self.native_verification: Any | None = None
         self._sampler: _LinuxWorkerSampler | None = None
         self.post_runtime_digest: str | None = None
         self.view_after: VerifiedWorkerInputs | None = None
@@ -1578,8 +1644,18 @@ class ProtectedAttempt:
         self._verify_sandbox_config(checks, refusals)
         ready = self._read_ready()
         self._verify_ready(ready, checks, refusals)
-        receipt, receipt_bytes, receipt_error = self._read_receipt(checks)
-        self._correlate_receipt(receipt, receipt_error, checks, refusals)
+        if self.route.profile.evidence_mode == "native":
+            # A native profile's producer evidence is the native set itself. There is no
+            # receipt; the supervisor harvests the measured scratch subtree and validates
+            # the producer record there, after these protected checks have settled.
+            checks.append(
+                _check("evidence_mode", True, "native", "the profile's native producer set")
+            )
+            receipt, receipt_bytes, receipt_error = None, None, None
+            self._verify_native_probes(checks, refusals)
+        else:
+            receipt, receipt_bytes, receipt_error = self._read_receipt(checks)
+            self._correlate_receipt(receipt, receipt_error, checks, refusals)
         self._verify_canary(checks, refusals)
         self.usage = self._verify_scratch(checks, refusals)
         self._verify_writes(checks, refusals)
@@ -1625,6 +1701,65 @@ class ProtectedAttempt:
         )
         return refusals
 
+    def persist_input_view(self, bundle: StagingBundle) -> None:
+        """Embed the exact verified input view into the sealed payload.
+
+        ADR-026 D9-A requires a materialized sealed bundle to be independent of the
+        disposable cache. The bytes copied here are the same view the worker was allowed to
+        read, re-read through the bounded no-follow reader and checked against the
+        post-exit observation before each payload write.
+        """
+        if self.view_after is None:
+            raise ProtectedLaunchError(
+                RefusalCode.EVIDENCE_WRITE_FAILED,
+                "the protected attempt has no verified post-exit input view to embed",
+            )
+        binding_bytes = read_bounded_regular(
+            self.inputs / "binding.json", limit=_MAX_SMALL_FILE_BYTES
+        )
+        if sha256_bytes(binding_bytes) != self.binding_sha256:
+            raise ProtectedLaunchError(
+                RefusalCode.FORBIDDEN_PATH,
+                "the input-view binding changed before it could be embedded",
+            )
+        manifest_bytes = read_bounded_regular(
+            self.inputs / "manifest.json", limit=_MAX_SMALL_FILE_BYTES
+        )
+        if sha256_bytes(manifest_bytes) != self.binding.input_manifest_sha256:
+            raise ProtectedLaunchError(
+                RefusalCode.FORBIDDEN_PATH,
+                "the input-view manifest changed before it could be embedded",
+            )
+        payload: list[tuple[str, bytes]] = [
+            ("inputs/binding.json", binding_bytes),
+            ("inputs/manifest.json", manifest_bytes),
+        ]
+        for item in self.view_after.files:
+            data = read_bounded_regular(self.inputs / item.path, limit=_MAX_SMALL_FILE_BYTES)
+            if len(data) != item.size_bytes or sha256_bytes(data) != item.sha256:
+                raise ProtectedLaunchError(
+                    RefusalCode.FORBIDDEN_PATH,
+                    "an input-view file changed before it could be embedded",
+                )
+            payload.append((f"inputs/{item.path}", data))
+        # Every byte is verified before the first payload write, so a refused view cannot
+        # leave a partial inputs/ directory in an otherwise sealed bundle.
+        for relative_path, data in payload:
+            bundle.write_payload(relative_path, data)
+
+    def record_native_verification(self, verification: Any) -> None:
+        """Bind the supervisor's harvested native verification into this attempt.
+
+        The verification is the supervisor's own record. The protected diagnostic carries
+        its canonical digest and outcome so the security correlation and the native
+        eligibility are reviewable together; the sealed ``native/verification.json`` remains
+        the authority.
+        """
+        self.native_verification = verification
+        self.checks.append(
+            _check("native_verification", True, verification.outcome, "one verified native set")
+        )
+
     # -- persistence ----------------------------------------------------------------
     def persist(
         self,
@@ -1646,10 +1781,19 @@ class ProtectedAttempt:
                 RefusalCode.EVIDENCE_WRITE_FAILED,
                 "the protected attempt has no correlated observation to persist",
             )
+        native_verification_sha256 = (
+            None
+            if self.native_verification is None
+            else sha256_bytes(canonical_semantic_bytes(self.native_verification))
+        )
         record = self.record.model_copy(
             update={
                 "state": state,
                 "refusals": tuple(item.code.value for item in refusals),
+                "native_verification_sha256": native_verification_sha256,
+                "native_outcome": (
+                    None if self.native_verification is None else self.native_verification.outcome
+                ),
                 "process": {
                     **self.record.process,
                     # `process_tree_cleaned` is the supervisor's emptiness proof from the
@@ -1733,7 +1877,7 @@ class ProtectedAttempt:
                 base_prefix=runtime.base_prefix,
                 site_packages=runtime.site_packages,
                 source_root=runtime.source_root,
-                model_asset_relative=_MODEL_ASSET_RELATIVE,
+                model_asset_relative=profile.model_asset_relative,
             )
         except Exception as error:  # noqa: BLE001
             checks.append(
@@ -1747,7 +1891,7 @@ class ProtectedAttempt:
             )
             return None
         try:
-            runtime.rescan_for_model()
+            runtime.rescan_for_model(profile.model_sha256)
             cached = _pycache_present(runtime)
         except Exception as error:  # noqa: BLE001
             checks.append(
@@ -1888,6 +2032,45 @@ class ProtectedAttempt:
                     "the protected sandbox policy changed during the attempt",
                 )
             )
+
+    def _verify_native_probes(
+        self, checks: list[dict[str, object]], refusals: list[Refusal]
+    ) -> None:
+        """Read and gate the native worker's inside-sandbox probe observations.
+
+        A native profile has no consumption receipt to carry probes. The worker still writes
+        ``scratch/probes.json``; the supervisor requires the exact set it requested and
+        refuses a missing, malformed, duplicated or relabelled observation.
+        """
+        label = "native"
+        try:
+            data = read_bounded_regular(self.scratch / "probes.json", limit=_MAX_PROBE_BYTES)
+            parsed = json.loads(data)
+            if not isinstance(parsed, list):
+                raise ValueError("the probe document is not a list")
+            probes = tuple(ProbeObservation.model_validate(item) for item in parsed)
+            if canonical_semantic_bytes(parsed) != data:
+                raise ValueError("the probe document is not canonical")
+        except Exception as error:  # noqa: BLE001 - an unreadable probe set is a refusal
+            checks.append(
+                _check("probe_file", False, type(error).__name__, "a canonical probe set")
+            )
+            refusals.append(
+                refusal(
+                    RefusalCode.WORKER_FAILED,
+                    "the protected worker did not write a bounded, canonical probe observation",
+                )
+            )
+            return
+        checks.append(_check("probe_file", True, len(probes), "a canonical probe set"))
+        _verify_probe_set(
+            probes,
+            expected_probe_outcomes(self.probe_targets),
+            self.route.platform.windows,
+            label=label,
+            checks=checks,
+            refusals=refusals,
+        )
 
     def _read_ready(self) -> dict[str, object] | None:
         try:
@@ -2286,7 +2469,7 @@ class ProtectedAttempt:
             worker_selection_sha256=self.binding.worker_selection_sha256,
             launch_nonce=self.binding.launch_nonce,
             bootstrap_sha256=profile.bootstrap_sha256,
-            worker_entry_sha256=_source_entry_digest(runtime, _WORKER_ENTRY_RELATIVE),
+            worker_entry_sha256=_source_entry_digest(runtime, profile.worker_relative_path),
             sandbox_config_sha256=self.sandbox_digest,
             runtime_closure_sha256=runtime.protected_digest,
             source_runtime_digest=runtime.source.digest,
@@ -2394,13 +2577,13 @@ def begin_protected_attempt(
             RefusalCode.WORKER_START_FAILED,
             "the measured bootstrap is not the profile-pinned bytes",
         )
-    runtime.rescan_for_model()
+    runtime.rescan_for_model(profile.model_sha256)
     re_measured = measure_runtime_identity(
         executable=runtime.interpreter,
         base_prefix=runtime.base_prefix,
         site_packages=runtime.site_packages,
         source_root=runtime.source_root,
-        model_asset_relative=_MODEL_ASSET_RELATIVE,
+        model_asset_relative=profile.model_asset_relative,
     )
     if re_measured.digest != runtime.snapshot.digest:
         raise ProtectedLaunchError(

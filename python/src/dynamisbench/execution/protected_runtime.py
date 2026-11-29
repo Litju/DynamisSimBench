@@ -109,8 +109,8 @@ class ProtectedRuntime:
         _, digest = sha256_file(self.bootstrap_path)
         return digest
 
-    def rescan_for_model(self) -> int:
-        return _scan_for_model(self.root)
+    def rescan_for_model(self, model_sha256: str) -> int:
+        return _scan_for_model(self.root, model_sha256)
 
 
 def protected_runtime_digest(identity: RuntimeIdentity, venv_config_sha256: str | None) -> str:
@@ -388,8 +388,8 @@ def _remove_known_base_site_packages(site_packages: Path) -> tuple[str, ...]:
     return tuple(sorted(removed))
 
 
-def _scan_for_model(root: Path) -> int:
-    """Refuse a snapshot that still contains the packaged reference XML bytes."""
+def _scan_for_model(root: Path, model_sha256: str) -> int:
+    """Refuse a snapshot that still contains the profile's packaged model bytes."""
     checked = 0
     for current, directories, files in os.walk(root, topdown=True):
         directories[:] = [name for name in directories if name != "__pycache__"]
@@ -411,9 +411,9 @@ def _scan_for_model(root: Path) -> int:
                         hasher.update(chunk)
             except OSError:
                 continue
-            if hasher.hexdigest() == reference.MODEL_SHA256:
+            if hasher.hexdigest() == model_sha256:
                 raise ProtectedRuntimeError(
-                    "the runtime snapshot still contains the packaged reference XML"
+                    "the runtime snapshot still contains the profile's packaged model asset"
                 )
     return checked
 
@@ -451,7 +451,8 @@ def prepare_protected_runtime(
         removed = _remove_known_base_site_packages(base_copy / "Lib" / "site-packages")
         _prune_pycache(base_copy)
         _prune_pycache(source_copy)
-        model_path = source_copy / "dynamisbench" / "adapters" / "mujoco" / _MODEL_ASSET
+        model_asset_relative = profile.model_asset_relative if profile is not None else _MODEL_ASSET
+        model_path = source_copy / "dynamisbench" / "adapters" / "mujoco" / model_asset_relative
         model_path.unlink(missing_ok=True)
         launch_interpreter = base_copy / "python.exe"
         base_for_worker = base_copy
@@ -462,7 +463,7 @@ def prepare_protected_runtime(
             base_prefix=environment.base_prefix,
             site_packages=environment.site_packages,
             source_root=environment.source_root,
-            model_asset_relative=_MODEL_ASSET,
+            model_asset_relative=model_asset_relative,
             allow_hardlinks=True,
             allow_symlinks=True,
         )
@@ -471,7 +472,7 @@ def prepare_protected_runtime(
             base_prefix=base_for_worker,
             site_packages=site_for_worker,
             source_root=source_for_worker,
-            model_asset_relative=_MODEL_ASSET,
+            model_asset_relative=model_asset_relative,
         )
     elif platform_tag == "linux-x86-64":
         if environment.base_prefix in {Path("/"), Path("/usr"), Path("/usr/local")}:
@@ -490,7 +491,8 @@ def prepare_protected_runtime(
         _copy_tree(environment.source_root, source_copy)
         _prune_pycache(site_copy)
         _prune_pycache(source_copy)
-        model_path = source_copy / "dynamisbench" / "adapters" / "mujoco" / _MODEL_ASSET
+        model_asset_relative = profile.model_asset_relative if profile is not None else _MODEL_ASSET
+        model_path = source_copy / "dynamisbench" / "adapters" / "mujoco" / model_asset_relative
         model_path.unlink(missing_ok=True)
         # Launch the resolved base interpreter, not the venv launcher. -I -S then makes
         # pyvenv.cfg incapable of selecting system site-packages or another prefix; the
@@ -505,7 +507,7 @@ def prepare_protected_runtime(
             base_prefix=environment.base_prefix,
             site_packages=environment.site_packages,
             source_root=environment.source_root,
-            model_asset_relative=_MODEL_ASSET,
+            model_asset_relative=model_asset_relative,
             allow_hardlinks=True,
             allow_symlinks=True,
         )
@@ -514,7 +516,7 @@ def prepare_protected_runtime(
             base_prefix=base_for_worker,
             site_packages=site_for_worker,
             source_root=source_for_worker,
-            model_asset_relative=_MODEL_ASSET,
+            model_asset_relative=model_asset_relative,
         )
         removed = ()
     else:
@@ -522,7 +524,10 @@ def prepare_protected_runtime(
 
     if not launch_interpreter.is_file():
         raise ProtectedRuntimeError("the snapshot interpreter is absent")
-    checked = _scan_for_model(runtime_root)
+    checked = _scan_for_model(
+        runtime_root,
+        profile.model_sha256 if profile is not None else reference.MODEL_SHA256,
+    )
     if source_identity.digest != snapshot_identity.digest:
         differing = [
             label
@@ -542,7 +547,10 @@ def prepare_protected_runtime(
             + ", ".join(differing)
         )
 
-    bootstrap_path = source_for_worker / _BOOTSTRAP_RELATIVE
+    bootstrap_relative = (
+        profile.bootstrap_relative_path if profile is not None else _BOOTSTRAP_RELATIVE
+    )
+    bootstrap_path = source_for_worker / bootstrap_relative
     if not bootstrap_path.is_file():
         raise ProtectedRuntimeError("the measured source snapshot has no protected bootstrap")
     _, bootstrap_digest = sha256_file(bootstrap_path, max_bytes=_MAX_CONFIG_BYTES)
@@ -640,7 +648,14 @@ def build_protected_sandbox_config(
             None if runtime.venv_config_path is None else str(runtime.venv_config_path)
         ),
         "venv_config_sha256": runtime.venv_config_sha256,
-        "mode": "materialized-mujoco",
+        "mode": (
+            "materialized-native" if profile.evidence_mode == "native" else "materialized-mujoco"
+        ),
+        **(
+            {"worker_module": profile.worker_relative_path.removesuffix(".py").replace("/", ".")}
+            if profile.evidence_mode == "native"
+            else {}
+        ),
     }
 
 
