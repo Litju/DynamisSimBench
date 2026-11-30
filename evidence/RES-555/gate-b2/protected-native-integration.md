@@ -27,6 +27,7 @@ commands in §4 below; no hosted result is claimed for a commit that has not run
 | `9d9b83c28eb3bc6dc7ebc9ac4b82f1cb2a0c8e87` | bind native evidence to the measured protected attempt | protected profile/runtime/bootstrap, supervisor/native and workflow-authority tests passed; reference 13-file identity unchanged |
 | `71ce7cc68469957554fadaa1e6cb5b57ba90183d` | integrate the authenticated RES-595 squat native producer | squat profile, model authority, generic squat native worker and reference adapter-manifest tests passed |
 | `bf36cf08cd73e0d96af1a447b58988bde7ac2a7e` | qualify the protected squat-native run and seal | exact-code Windows protected run and the five host-provisioned tests passed; Linux job added |
+| `e5e54f4da5e18afb6941bec8d38c40b565c15d65` | bound the squat protected scratch to the qualified 64 MiB profile | profile tests passed; the final Windows run and the negative suite were repeated at this tree |
 
 The accepted reference worker, bootstrap and 13-file schema-2 identity are byte-identical to
 PR #35. An earlier working-tree revision modified `protected_worker.py` and
@@ -72,11 +73,13 @@ Final exact-code runs:
 ```text
 uv run --frozen pytest -q tests/execution/mujoco_squat/test_protected_squat_native.py \
   -k produces_verified
-# 1 passed in 209.95 s
+# 1 passed in 217.71 s
 
 uv run --frozen pytest -q tests/execution/mujoco_squat/test_protected_squat_native.py \
   -k "not produces_verified"
-# 4 passed in 258.36 s (after the accepted-bootstrap correction)
+# 4 passed in 229.97 s
+
+Both were executed at code head `e5e54f4da5e18afb6941bec8d38c40b565c15d65`.
 ```
 
 Observed positive result:
@@ -89,7 +92,7 @@ Observed positive result:
 | Producer record | `completed=true`, `failure=""`, 5,500 steps, 5.500000000000171 s, model `c91b2fa2…`, trajectory `6724404701cd6675a5d6b5daf7f7fa0bed000581d0d1d3dfe9f8a07efb3a1273` |
 | Seal | `succeeded`; `native/verification.json`, `native/{model,record}.json`, `native/{samples,state}.parquet`, `inputs/binding.json`, `inputs/manifest.json`, `inputs/definitions/*.json` and `inputs/assets/models/squat/barbell_back_squat.xml` are in the sealed manifest |
 | Readback | `verify_sealed_bundle` valid |
-| Retained record | `evidence/RES-555/gate-b2/protected-squat-native/windows-x86-64.json` |
+| Retained record | `evidence/RES-555/gate-b2/protected-squat-native/windows-x86-64.json`, 29,373 bytes, SHA-256 `683aeee0ea26090d43f94c8877efbf6de67db7b3c5585c184e718b8684ead49b` |
 
 The trajectory hash is the committed RES-622 squat-repetition fixture value. It is a
 cross-platform fixture from the unchanged worker, not a new numerical equivalence claim.
@@ -131,9 +134,9 @@ The hosted Windows runner is elevated. The production Windows principal gate the
 refuses there; the hosted Windows job keeps the launch-contract step and the local
 non-elevated Windows observation above is the Windows execution evidence.
 
-**Exact-head hosted run: pending at this record's commit.** This section will be amended
-with the run id, attempt and result after the branch is pushed. No Linux pass is claimed
-before that record exists.
+**Exact-head hosted run: pending on the final record commit.** A workflow run was started
+for the code head `e5e54f4da5e18afb6941bec8d38c40b565c15d65`; this record commit changes no
+code. No Linux pass is claimed until the final exact-head run is recorded.
 
 ## 7. Remaining blockers
 
