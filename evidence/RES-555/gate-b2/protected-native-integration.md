@@ -73,13 +73,13 @@ Final exact-code runs:
 ```text
 uv run --frozen pytest -q tests/execution/mujoco_squat/test_protected_squat_native.py \
   -k produces_verified
-# 1 passed in 217.71 s
+# 1 passed in 228.94 s
 
 uv run --frozen pytest -q tests/execution/mujoco_squat/test_protected_squat_native.py \
   -k "not produces_verified"
-# 4 passed in 229.97 s
+# 4 passed in 192.53 s
 
-Both were executed at code head `e5e54f4da5e18afb6941bec8d38c40b565c15d65`.
+Both were executed after the Linux CI fixes below, on the final code tree.
 ```
 
 Observed positive result:
@@ -92,10 +92,11 @@ Observed positive result:
 | Producer record | `completed=true`, `failure=""`, 5,500 steps, 5.500000000000171 s, model `c91b2fa2…`, trajectory `6724404701cd6675a5d6b5daf7f7fa0bed000581d0d1d3dfe9f8a07efb3a1273` |
 | Seal | `succeeded`; `native/verification.json`, `native/{model,record}.json`, `native/{samples,state}.parquet`, `inputs/binding.json`, `inputs/manifest.json`, `inputs/definitions/*.json` and `inputs/assets/models/squat/barbell_back_squat.xml` are in the sealed manifest |
 | Readback | `verify_sealed_bundle` valid |
-| Retained record | `evidence/RES-555/gate-b2/protected-squat-native/windows-x86-64.json`, 29,373 bytes, SHA-256 `683aeee0ea26090d43f94c8877efbf6de67db7b3c5585c184e718b8684ead49b` |
+| Retained record | `evidence/RES-555/gate-b2/protected-squat-native/windows-x86-64.json`, 29,372 bytes, SHA-256 `bd79253fd6ae1f70f51c8278ce330f0ba15a9156ea1e7ed51ab5195967b03524` |
 
-The trajectory hash is the committed RES-622 squat-repetition fixture value. It is a
-cross-platform fixture from the unchanged worker, not a new numerical equivalence claim.
+The Windows trajectory hash is the committed RES-622 squat-repetition fixture value. The
+Linux run records its own trajectory (see the hosted-attempt note above); bitwise
+cross-platform equality is not claimed.
 
 Negative and boundary tests on the same tree:
 
@@ -134,9 +135,28 @@ The hosted Windows runner is elevated. The production Windows principal gate the
 refuses there; the hosted Windows job keeps the launch-contract step and the local
 non-elevated Windows observation above is the Windows execution evidence.
 
-**Exact-head hosted run: pending on the final record commit.** A workflow run was started
-for the code head `e5e54f4da5e18afb6941bec8d38c40b565c15d65`; this record commit changes no
-code. No Linux pass is claimed until the final exact-head run is recorded.
+### Hosted attempts and fixes (literal record)
+
+1. Run [46326033735](https://github.com/Litju/DynamisSimBench/actions/runs/46326033735)
+   at `e5e54f4` failed `res555-protected-squat-native`.
+2. Run [46326852317](https://github.com/Litju/DynamisSimBench/actions/runs/46326852317)
+   at `5cc81dc` failed the same job in 14.52 s with two independent findings:
+   - `forbidden_path: the protected runtime gained __pycache__ entries`. The protected
+     launcher uses `-I`, which implies `-E`, so the supervisor's
+     `PYTHONDONTWRITEBYTECODE=1` was not read by the interpreter. The squat bootstrap
+     loaded the accepted reference bootstrap from the measured source before applying the
+     sandbox, and that source load wrote a bytecode cache into the snapshot. Fix: set
+     `sys.dont_write_bytecode = True` before any source-module load.
+   - The test required the Windows RES-622 trajectory fixture on Linux. The Linux run
+     produced `7066e1c49eeb66bd3ae30d09a1e0908fe3a866d3c3a7938d735134a0625c35c8`, while
+     the Windows fixture is `6724404701…`. Cross-platform bitwise trajectory equality is
+     not an accepted claim (the proposal keeps numerical equivalence outside M2B absent a
+     tolerance). Fix: the committed fixture is asserted on Windows only; the Linux record
+     and its trajectory are retained in the CI artifact, while the native-integrity gates
+     and the 5,500-step/5.5 s producer authority remain asserted on both platforms.
+
+The fixes are in the commit that carries this record. A new exact-head hosted run is
+pending; no Linux pass is claimed until it is recorded.
 
 ## 7. Remaining blockers
 

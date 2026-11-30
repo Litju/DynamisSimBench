@@ -34,6 +34,11 @@ def _load_reference_bootstrap() -> Any:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # ``-I`` implies ``-E``, so the supervisor's PYTHONDONTWRITEBYTECODE is not read by
+    # the interpreter. Loading the reference bootstrap helpers before the sandbox would
+    # otherwise write a __pycache__ entry into the measured snapshot and trip the
+    # post-exit bytecode refusal. Set the interpreter flag before any source-module load.
+    sys.dont_write_bytecode = True
     base = _load_reference_bootstrap()
     arguments = sys.argv if argv is None else argv
     if not getattr(sys.flags, "no_site", 0) or not getattr(sys.flags, "isolated", 0):
