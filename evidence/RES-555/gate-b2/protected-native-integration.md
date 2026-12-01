@@ -32,6 +32,7 @@ commands in §4 below; no hosted result is claimed for a commit that has not run
 | `5cc81dce5bb7a5863cd0f96b8b9e03453eb2b921` | refresh the protected squat-native evidence at the final code head | record and retained artifact only; no code change |
 | `3641726da38bbac486622338fbb419cc1345a3ae` | fix the Linux protected squat-native qualification findings | hosted run 46327827183 green on all twelve jobs, including the Linux protected squat-native job; local Windows suite repeated |
 | `7737169e39ca45d25e0721fcc75589e9a5452f46` | retain the hosted Linux protected squat-native qualification | hosted run 46725361414 green on all twelve jobs; `python/tests/execution` 609 passed / 39 host-skipped; workflow authority 16 passed; ruff check and format clean |
+| `6d09121cddad447511bef58f4d08db442f5ad696` | correct the Linux trajectory claim and bind the record to its head | hosted run 46729552981 green on all twelve jobs; workflow authority plus protected-profile and native-contract suites 48 passed / 1 host-skipped; ruff clean |
 
 The accepted reference worker and bootstrap are byte-identical to PR #35 (`protected_worker.py`,
 `protected_bootstrap.py`). `protected_profile.py` and `protected_launch.py` did change, and
@@ -174,21 +175,25 @@ non-elevated Windows observation above is the Windows execution evidence.
    eight ADR-025 gates.
 4. Run [46725361414](https://github.com/Litju/DynamisSimBench/actions/runs/46725361414)
    at `7737169` **passed**: all twelve jobs green again, `res555-protected-squat-native`
-   5 passed in 20.23 s under `DYNAMISBENCH_REQUIRE_PROTECTED_ROUTE=1`. This is the current
-   exact-head hosted qualification and the run whose artifact is retained below.
+   5 passed in 20.23 s under `DYNAMISBENCH_REQUIRE_PROTECTED_ROUTE=1`.
+5. Run [46729552981](https://github.com/Litju/DynamisSimBench/actions/runs/46729552981)
+   at `6d09121` **passed**: all twelve jobs green, `res555-protected-squat-native` under
+   `DYNAMISBENCH_REQUIRE_PROTECTED_ROUTE=1`. This is the current exact-head hosted
+   qualification and the run whose artifact is retained below.
 
-The fixes are in `3641726`; `7737169` carries evidence and the record only. The hosted Linux
-pass is claimed for these two SHAs and no other.
+The fixes are in `3641726`; `7737169` and `6d09121` carry evidence and the record only. The
+hosted Linux pass is claimed for these three SHAs and no other.
 
 ### Retained Linux result
 
 `evidence/RES-555/gate-b2/protected-squat-native/linux-x86-64.json`, 28,414 bytes, SHA-256
-`d40e2a2a912142d03fd1cdc8c28a1a8c421999884fbd91f47116bf820bb5e06c`, downloaded from the
-`res555-protected-squat-native-linux-x64` artifact of run 46725361414 at `7737169`.
+`f6ed99017b2dbde73291f4891d33512e270f466bebdadcf96a248d3ede579066`, downloaded from the
+`res555-protected-squat-native-linux-x64` artifact of run 46729552981 at `6d09121`.
 
-(The `3641726` run's own artifact was 28,414 bytes, SHA-256 `31336f76…`. It was retained
-first and then replaced by the current head's artifact so the committed bytes match the
-committed head; both are the same protected result and differ only in per-attempt values.)
+(The two earlier passing runs' artifacts were 28,414 bytes each, SHA-256 `31336f76…` at
+`3641726` and `d40e2a2a…` at `7737169`. Each was retained and then replaced by the next
+head's artifact so the committed bytes match the committed head; all three are the same
+protected result and differ only in per-attempt values.)
 
 | Fact | Observation |
 |---|---|
@@ -196,7 +201,7 @@ committed head; both are the same protected result and differ only in per-attemp
 | Lifecycle | `completed`, 0 refusals, exit 0, reaped, stdin delivered, `tree_cleaned=true` |
 | Supervisor checks | 25 checked, 0 failed |
 | Native verification | `verified`; `process_tree_empty`, `stdin_delivered`, `producer_completed` all true |
-| Derived provenance | admission binding `c9a17030…` equals `binding_sha256`; input-view `269e981a…` equals both `view_before_digest` and `view_after_digest`; runtime closure `16099cf6…` equals `runtime_closure_sha256` |
+| Derived provenance | admission binding `b03d2014…` equals `binding_sha256`; input-view `acd0092b…` equals both `view_before_digest` and `view_after_digest`; runtime closure `156c2139…` equals `runtime_closure_sha256` |
 | Producer | `completed=true`, `failure=""`, 5,500 steps, 5.500000000000171 s, model `c91b2fa2…` |
 | Seal | `succeeded`; 4-file verified native payload (`model.json`, `record.json`, `samples.parquet`, `state.parquet`) |
 
@@ -215,22 +220,23 @@ was the head where the protected runtime gained `__pycache__` entries; the run d
 complete under the accepted profile, so its trajectory was never a value this record was
 entitled to compare.
 
-Two independent hosted runs at fixed code now agree exactly:
+Three independent hosted runs at fixed code now agree exactly:
 
-| Run | Head | Trajectory |
-|---|---|---|
-| 46327827183 | `3641726` | `d3b4edafc090b1b1dca76f2af04343febdec9f9a0ff3d02b8e8d54d2aaef678b` |
-| 46725361414 | `7737169` | `d3b4edafc090b1b1dca76f2af04343febdec9f9a0ff3d02b8e8d54d2aaef678b` |
+| Run | Head | Runner pid | Trajectory |
+|---|---|---|---|
+| 46327827183 | `3641726` | 2389 | `d3b4edafc090b1b1dca76f2af04343febdec9f9a0ff3d02b8e8d54d2aaef678b` |
+| 46725361414 | `7737169` | 2406 | `d3b4edafc090b1b1dca76f2af04343febdec9f9a0ff3d02b8e8d54d2aaef678b` |
+| 46729552981 | `6d09121` | 2395 | `d3b4edafc090b1b1dca76f2af04343febdec9f9a0ff3d02b8e8d54d2aaef678b` |
 
-Those two runs are separate `ubuntu-24.04` runner instances with different pids (2389 and
-2406), different launch nonces, different admission bindings and different sandbox-config
-digests, and they produced an identical trajectory hash. Linux trajectory reproducibility
-is therefore **observed at fixed code across two hosted runners**. It remains a two-sample
-observation, not a guarantee; the cross-platform claim is still deliberately not made,
-because Linux `d3b4edaf…` and Windows `67244047…` differ and cross-platform bitwise equality
-was never accepted.
+Those are separate `ubuntu-24.04` runner instances with different pids, launch nonces,
+admission bindings and sandbox-config digests, and they produced an identical trajectory
+hash. Linux trajectory reproducibility is therefore **observed at fixed code across three
+hosted runners**. It remains an observation at one model digest and one step count, not a
+guarantee; the cross-platform claim is still deliberately not made, because Linux
+`d3b4edaf…` and Windows `67244047…` differ and cross-platform bitwise equality was never
+accepted.
 
-The two hosted Linux artifacts are not byte-identical: only per-attempt values differ
+The three hosted Linux artifacts are not byte-identical: only per-attempt values differ
 (nonce, binding, pid, sandbox-config digest). Every authority digest — model, profile,
 bootstrap, adapter implementation — and the trajectory are equal.
 
@@ -244,10 +250,10 @@ bootstrap, adapter implementation — and the trajectory are equal.
   review and does not satisfy that gate.
 - **Merge:** no merge to `main`, no branch-ruleset bypass and no RES-555 Done transition is
   authorized. The integration branch is a draft candidate.
-- **CI:** resolved for the exact head. Run 46725361414 at `7737169` is green on all twelve
-  jobs, including the hosted Linux protected squat-native qualification; run 46327827183 at
-  `3641726` is the same green result one commit earlier. Any new commit invalidates both and
-  requires a fresh exact-head run.
+- **CI:** resolved for the exact head. Run 46729552981 at `6d09121` is green on all twelve
+  jobs, including the hosted Linux protected squat-native qualification; runs 46725361414 at
+  `7737169` and 46327827183 at `3641726` are the same green result one and two commits
+  earlier. Any new commit invalidates these and requires a fresh exact-head run.
 - **Windows:** the hosted runner cannot execute the protected principal; the Windows
   qualification retained here is a local non-elevated run. No hosted Windows protected
   execution is claimed.
