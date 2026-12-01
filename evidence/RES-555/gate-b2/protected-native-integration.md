@@ -1,10 +1,11 @@
 # RES-555 — protected native integration (implementation and qualification record)
 
-Status: **IMPLEMENTED AND QUALIFIED ON A NON-ELEVATED WINDOWS PRINCIPAL. LINUX CI JOB
-ADDED; EXACT-HEAD HOSTED RUN PENDING AT THIS COMMIT. NOT MERGED. NOT DONE.** This record is
-an implementation receipt, not an owner ADR decision, not a merge authorization and not a
-human review. RES-555 remains In Review. ADR-027, D3, D4 and D5 remain outstanding, and
-PR #35 still lacks the named independent human review and the first-attempt disposition.
+Status: **IMPLEMENTED AND QUALIFIED ON BOTH PLATFORMS. WINDOWS EXECUTED ON A NON-ELEVATED
+LOCAL PRINCIPAL; LINUX EXECUTED IN THE HOSTED WORKFLOW AT THE EXACT HEAD. NOT MERGED. NOT
+DONE.** This record is an implementation receipt, not an owner ADR decision, not a merge
+authorization and not a human review. RES-555 remains In Review. ADR-027, D3, D4 and D5
+remain outstanding, and PR #35 still lacks the named independent human review and the
+first-attempt disposition.
 
 ## 1. Starting points and history
 
@@ -28,9 +29,14 @@ commands in §4 below; no hosted result is claimed for a commit that has not run
 | `71ce7cc68469957554fadaa1e6cb5b57ba90183d` | integrate the authenticated RES-595 squat native producer | squat profile, model authority, generic squat native worker and reference adapter-manifest tests passed |
 | `bf36cf08cd73e0d96af1a447b58988bde7ac2a7e` | qualify the protected squat-native run and seal | exact-code Windows protected run and the five host-provisioned tests passed; Linux job added |
 | `e5e54f4da5e18afb6941bec8d38c40b565c15d65` | bound the squat protected scratch to the qualified 64 MiB profile | profile tests passed; the final Windows run and the negative suite were repeated at this tree |
+| `5cc81dce5bb7a5863cd0f96b8b9e03453eb2b921` | refresh the protected squat-native evidence at the final code head | record and retained artifact only; no code change |
+| `3641726da38bbac486622338fbb419cc1345a3ae` | fix the Linux protected squat-native qualification findings | hosted run 46327827183 green on all twelve jobs, including the Linux protected squat-native job; local Windows suite repeated |
 
-The accepted reference worker, bootstrap and 13-file schema-2 identity are byte-identical to
-PR #35. An earlier working-tree revision modified `protected_worker.py` and
+The accepted reference worker and bootstrap are byte-identical to PR #35 (`protected_worker.py`,
+`protected_bootstrap.py`). `protected_profile.py` and `protected_launch.py` did change, and
+the accepted production identity pin is unchanged at `86d5e912…`; the two identity tests
+(`test_the_owner_accepted_production_identity_is_an_independent_profile_pin` on both
+platforms and `test_every_pinned_identity_is_separate_per_platform`) pass. An earlier working-tree revision modified `protected_worker.py` and
 `protected_bootstrap.py` for the squat route; the recognized-identity test failed
 (`92827b44…` instead of the accepted `86d5e912…`), both files were restored, and the squat
 route moved to a separate `protected_squat_bootstrap.py` and its own probe composition. The
@@ -95,8 +101,15 @@ Observed positive result:
 | Retained record | `evidence/RES-555/gate-b2/protected-squat-native/windows-x86-64.json`, 29,372 bytes, SHA-256 `bd79253fd6ae1f70f51c8278ce330f0ba15a9156ea1e7ed51ab5195967b03524` |
 
 The Windows trajectory hash is the committed RES-622 squat-repetition fixture value. The
-Linux run records its own trajectory (see the hosted-attempt note above); bitwise
-cross-platform equality is not claimed.
+Linux run records its own trajectory (see §6); bitwise cross-platform equality is not
+claimed.
+
+A repeat of the full suite on this host at this tree reproduced the same authority facts:
+`completed`, native `verified`, seal `succeeded`, exit 0, reaped, stdin delivered, tree
+cleaned, 0 failed checks, and equal `model_sha256`, `profile_sha256`, `bootstrap_sha256` and
+`trajectory_sha256`. That repeat published 29,368 bytes with SHA-256 `492daa72…`; the sizes
+differ only because run identifiers and per-attempt nonces differ. The retained artifact
+above is the one committed; the repeat is not committed.
 
 Negative and boundary tests on the same tree:
 
@@ -154,9 +167,48 @@ non-elevated Windows observation above is the Windows execution evidence.
      tolerance). Fix: the committed fixture is asserted on Windows only; the Linux record
      and its trajectory are retained in the CI artifact, while the native-integrity gates
      and the 5,500-step/5.5 s producer authority remain asserted on both platforms.
+3. Run [46327827183](https://github.com/Litju/DynamisSimBench/actions/runs/46327827183)
+   at `3641726` **passed**: all twelve jobs green, including `res555-protected-squat-native`
+   (5 passed in 24.13 s), `res555-protected-supervisor`, `python` on both platforms and the
+   eight ADR-025 gates. This is the exact-head hosted Linux qualification.
 
-The fixes are in the commit that carries this record. A new exact-head hosted run is
-pending; no Linux pass is claimed until it is recorded.
+The fixes are in `3641726`, which is the commit that carries this record's Linux section.
+The hosted Linux pass above is claimed only for that SHA.
+
+### Retained Linux result
+
+`evidence/RES-555/gate-b2/protected-squat-native/linux-x86-64.json`, 28,414 bytes, SHA-256
+`31336f7667d5e3435885d08c6d63dbbc81129efd56339af48d0dafd0b4f956a7`, downloaded from the
+`res555-protected-squat-native-linux-x64` artifact of run 46327827183.
+
+| Fact | Observation |
+|---|---|
+| Mechanism | `linux-landlock`; `external_isolation.mechanism = linux-landlock` |
+| Lifecycle | `completed`, 0 refusals, exit 0, reaped, stdin delivered, `tree_cleaned=true` |
+| Supervisor checks | 25 checked, 0 failed |
+| Native verification | `verified`; `process_tree_empty`, `stdin_delivered`, `producer_completed` all true |
+| Derived provenance | admission binding `30ca1a69…` equals `binding_sha256`; input-view `26825db1…` equals both `view_before_digest` and `view_after_digest`; runtime closure `4232e9ec…` equals `runtime_closure_sha256` |
+| Producer | `completed=true`, `failure=""`, 5,500 steps, 5.500000000000171 s, model `c91b2fa2…` |
+| Seal | `succeeded`; 4-file verified native payload (`model.json`, `record.json`, `samples.parquet`, `state.parquet`) |
+
+This is the first hosted Linux attempt that got far enough to publish a record; the two
+earlier attempts failed before publication and are listed above rather than retconned.
+
+### Open finding: Linux trajectory hash is not reproducible across runs
+
+The failing attempt at `5cc81dc` recorded trajectory
+`7066e1c4…` and the passing run at `3641726` recorded
+`d3b4edafc090b1b1dca76f2af04343febdec9f9a0ff3d02b8e8d54d2aaef678b`. Both ran the same
+pinned model digest (`c91b2fa2…`), the same bootstrap digest and the same 5,500 steps, and
+the local Windows repeat did reproduce `67244047…` exactly. The material change between the
+two Linux attempts is the `sys.dont_write_bytecode` fix and a different runner instance, so
+this is **not** attributable to the code change with the evidence in hand.
+
+This record therefore claims **no** Linux trajectory determinism. The Linux trajectory is
+retained as an observed value, not as an authority or a comparison baseline. Trajectory
+reproducibility on Linux is an open question for the owner alongside the numerical-tolerance
+decision; it is not a blocker for the seal/readback lifecycle gates, which are platform
+independent and asserted on both platforms.
 
 ## 7. Remaining blockers
 
@@ -168,8 +220,9 @@ pending; no Linux pass is claimed until it is recorded.
   review and does not satisfy that gate.
 - **Merge:** no merge to `main`, no branch-ruleset bypass and no RES-555 Done transition is
   authorized. The integration branch is a draft candidate.
-- **CI:** the Linux protected squat-native run and the full hosted eight-gate matrix are
-  pending on the pushed exact head. A local pass is not a hosted qualification.
+- **CI:** resolved for the exact head. Run 46327827183 at `3641726` is green on all twelve
+  jobs, including the hosted Linux protected squat-native qualification. Any new commit
+  invalidates that claim and requires a fresh exact-head run.
 - **Windows:** the hosted runner cannot execute the protected principal; the Windows
   qualification retained here is a local non-elevated run. No hosted Windows protected
   execution is claimed.
