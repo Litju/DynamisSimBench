@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 
 import type { ResultColumn } from "../api/external-results";
 import { Button } from "../ui/button";
@@ -27,7 +27,15 @@ export function usePlotWidth() {
   return { frame, width };
 }
 
-export function ExternalPlots({ result, connect }: { result: ExternalResult; connect: boolean }) {
+export interface PlotInspection {
+  inspectRow(index: number, column: number): void;
+}
+
+export function ExternalPlots({ result, connect, ref }: {
+  result: ExternalResult;
+  connect: boolean;
+  ref?: Ref<PlotInspection>;
+}) {
   const { metadata, rows } = result;
   const [selected, setSelected] = useState([1]);
   const [zoomHistory, setZoomHistory] = useState<readonly PlotDomain[]>([]);
@@ -39,6 +47,14 @@ export function ExternalPlots({ result, connect }: { result: ExternalResult; con
   const indices = useMemo(() => rows.flatMap(([time], index) =>
     time >= domain[0] && time <= domain[1] ? [index] : [],
   ), [rows, domain]);
+  useImperativeHandle(ref, () => ({
+    inspectRow(index, column) {
+      // Select by source index. Two distinct rows can have the same timestamp.
+      if (!indices.includes(index)) setZoomHistory([]);
+      if (column > 0) setSelected((current) => current.includes(column) ? current : [...current, column]);
+      setSample(index);
+    },
+  }), [indices]);
   const cursorIndex = Math.max(0, indices.indexOf(sample));
   const cursorRow = indices[cursorIndex]!;
   const cursor = rows[cursorRow]!;

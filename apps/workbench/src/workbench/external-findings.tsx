@@ -1,5 +1,6 @@
 import { useId } from "react";
 
+import type { ResultColumn } from "../api/external-results";
 import type { DiagnosticStatus, ExternalDiagnostics } from "./external-diagnostics";
 
 const STATUS_COLOR: Record<DiagnosticStatus, string> = {
@@ -9,7 +10,10 @@ const STATUS_COLOR: Record<DiagnosticStatus, string> = {
   UNSUPPORTED: "bg-panel-2 text-ink-2",
 };
 
-export function ExternalFindings({ diagnostics }: { diagnostics: ExternalDiagnostics }) {
+export function ExternalFindings({ diagnostics, onInspect }: {
+  diagnostics: ExternalDiagnostics;
+  onInspect?: (row: number, quantity: ResultColumn) => void;
+}) {
   const title = useId();
   return (
     <section className="my-5" aria-labelledby={title}>
@@ -41,7 +45,16 @@ export function ExternalFindings({ diagnostics }: { diagnostics: ExternalDiagnos
                 {finding.firstAffectedRow !== undefined && (
                   <>
                     <dt className="font-medium">First affected data row</dt>
-                    <dd>{finding.firstAffectedRow}</dd>
+                    <dd>
+                      <span>{finding.firstAffectedRow}</span>
+                      {onInspect && (
+                        <button type="button" className="ml-2 text-accent underline"
+                          aria-label={`Inspect row ${finding.firstAffectedRow} for ${finding.quantity.name}`}
+                          onClick={() => onInspect(finding.firstAffectedRow!, finding.quantity)}>
+                          Inspect row
+                        </button>
+                      )}
+                    </dd>
                   </>
                 )}
               </dl>
