@@ -137,7 +137,13 @@ test("explains quantity, timebase and value refusals using admitted and corrupt 
   await sourceB.selectOption({ label: "b.csv" });
   await expect(comparison).toContainText("4 exact pairs · 1 A-only · 1 B-only");
   await expect(comparison).toContainText("Different recorded time grids");
+  const summary = comparison.getByRole("region", { name: "Visible differences" });
+  const jump = summary.getByRole("button", { name: "Inspect largest difference for position" });
+  await expect(summary).toHaveCount(0);
   await confirm.check();
+  await expect(summary).toContainText("B − A = 3 m at 0 s");
+  await expect(summary).toContainText("2 of 6 times compared · 2 unmatched · 1 missing · 1 nonfinite");
+  await expect(summary).not.toContainText("force");
   await cursor.focus();
   await cursor.press("ArrowRight");
   const table = comparison.getByRole("table");
@@ -147,10 +153,26 @@ test("explains quantity, timebase and value refusals using admitted and corrupt 
   await expect(table).toContainText("Unmatched time");
   await cursor.press("ArrowRight");
   await expect(table).toContainText("Missing value");
+  // Zooming around t=2 retains one blank and one nonfinite pair plus one unmatched time.
+  await comparison.getByRole("button", { name: "Zoom in" }).click();
+  await expect(summary).toContainText("No comparable samples in view");
+  await expect(summary).toContainText("0 of 3 times compared");
+  await expect(jump).toHaveCount(0);
+  await comparison.getByRole("button", { name: "Reset zoom" }).click();
   await cursor.press("ArrowRight");
   await expect(table).toContainText("Nonfinite value");
   await cursor.press("End");
   await expect(table.getByRole("row", { name: "position [m] 5 2 -3" })).toBeVisible();
+  await comparison.getByRole("button", { name: "Zoom in" }).click();
+  await expect(summary).toContainText("B − A = -3 m at 4 s");
+  await comparison.getByRole("button", { name: "Reset zoom" }).click();
+  await jump.press("Enter");
+  await expect(cursor).toHaveAttribute("aria-valuetext", "0 s · A row 1 · B row 1");
+  await expect(table.getByRole("row", { name: "position [m] 1 4 3" })).toBeVisible();
+  await confirm.uncheck();
+  await expect(summary).toHaveCount(0);
+  await confirm.check();
+  await cursor.press("End");
   await expect(comparison.getByText("Marks below axis · A above B")).toBeVisible();
   await comparison.getByText("1 unsupported quantity", { exact: true }).click();
   await expect(comparison.getByText("force · unit mismatch · A [N] · B [kg*m/s^2]")).toBeVisible();
@@ -165,6 +187,7 @@ test("explains quantity, timebase and value refusals using admitted and corrupt 
   }
   await sourceB.selectOption({ label: "units.csv" });
   await expect(comparison).toContainText("Unsupported quantities");
+  await expect(summary).toHaveCount(0);
   await expect(comparison).toContainText("position · unit mismatch · A [m] · B [s]");
   await expect(comparison.getByRole("img")).toHaveCount(0);
   await sourceB.selectOption({ label: "duplicate.csv" });

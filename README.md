@@ -37,6 +37,22 @@ packaged API sidecar and release qualification.
 - Pick another packaged recording to compare samples. The comparison requires matching timestamp arrays. A positive residual means the primary value exceeds the comparison value. The two curves use the full time axis. The statistics and CSV use the selected interval.
 - Export the CSV for numeric work and the JSON report for recording identities, methods, descriptive statistics and full-recording checks. Both are derived diagnostics. Neither export is a sealed evidence bundle.
 
+## Inspect differences between external recordings
+
+In **Modules → External results**, select A as the baseline and B as the
+comparison. Confirm the time origin, quantity, scale and frame only if you
+know they agree. For each selected channel, **Largest differences in view**
+shows the signed B − A at the greatest absolute difference. For example,
+A = 5 m and B = 2 m gives −3 m. **Inspect sample** moves the shared cursor
+to that time and shows both original row numbers. Ties use the earliest time.
+
+Zoom to restrict the search. The denominator counts distinct visible timestamps
+across both files. Each excluded timestamp counts once, in order of precedence:
+unmatched time, missing value, nonfinite value or subtraction overflow.
+There is no interpolation. An interval with no usable pairs has no maximum.
+These are observed differences between recordings. Establishing their cause
+or assessing a model requires additional evidence.
+
 ## Compile a parameter sweep
 
 From the Python project directory, run this PowerShell example against the checked-in study.
