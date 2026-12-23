@@ -1,3 +1,4 @@
+import { Splitter } from "./splitter";
 import { Box, ChevronLeft, ChevronRight } from "lucide-react";
 
 import { useQuery } from "@tanstack/react-query";
@@ -80,6 +81,9 @@ export function WorkbenchLayout({
   const [inspectorCollapsed, setInspectorCollapsed] = useState(false);
 
   const [layout, setLayout] = useState("bottom");
+  const [left, setLeft] = useState(19);
+  const [right, setRight] = useState(23);
+  const [split, setSplit] = useState(52);
 
   const runs = useRunSummary(workspaceId);
 
@@ -130,9 +134,9 @@ export function WorkbenchLayout({
       </dl>
 
       <div
-        className="wb-columns"
+        className="wb-columns wb-resizable"
         style={{
-          gridTemplateColumns: `${sidebarCollapsed ? "30px" : "minmax(180px,232px)"} minmax(0,1fr) ${inspectorCollapsed ? "30px" : "minmax(220px,280px)"}`,
+          gridTemplateColumns: `${sidebarCollapsed ? "30px" : left + "%"} 8px minmax(0,1fr) 8px ${inspectorCollapsed ? "30px" : right + "%"}`,
         }}
       >
         <aside className="wb-pane" aria-label="Navigator">
@@ -161,6 +165,7 @@ export function WorkbenchLayout({
           )}
         </aside>
 
+        {sidebarCollapsed ? <span className="wb-gutter" /> : <Splitter name="Navigator width" value={left} initial={19} onResize={setLeft} />}
         <section
           className="wb-lab"
           aria-label={mode === "lab" ? "Simulation Laboratory" : title}
@@ -179,7 +184,15 @@ export function WorkbenchLayout({
                 </Link>
                 <span className="wb-tag">{runs.execution}</span>
 
-                <label className="ml-auto">
+                <button type="button" className="ml-auto" onClick={() => {
+                  setLeft(19);
+                  setRight(23);
+                  setSplit(52);
+                  setLayout("bottom");
+                  if (sidebarCollapsed) toggleSidebar();
+                  setInspectorCollapsed(false);
+                }}>Reset layout</button>
+                <label>
                   Layout{" "}
                   <select
                     aria-label="Laboratory layout"
@@ -195,12 +208,13 @@ export function WorkbenchLayout({
               </div>
 
               <div
-                className="wb-lab-content"
+                className="wb-lab-content wb-resizable"
                 data-layout={layout}
                 style={{
+                  gridTemplateRows: layout === "bottom" ? `${split}% 8px minmax(0,1fr)` : undefined,
                   gridTemplateColumns:
                     layout === "side"
-                      ? "minmax(0,1fr) minmax(0,1fr)"
+                      ? `${split}% 8px minmax(0,1fr)`
                       : "minmax(0,1fr)",
                 }}
               >
@@ -231,6 +245,7 @@ export function WorkbenchLayout({
                   </div>
                 </div>
 
+                <Splitter name="Scene size" initial={52} value={split} horizontal={layout === "bottom"} onResize={setSplit} />
                 <div className="wb-pane wb-dock" hidden={layout === "scene"}>
                   <div className="wb-toolbar" aria-label="Laboratory dock">
                     {(
@@ -292,6 +307,7 @@ export function WorkbenchLayout({
           )}
         </section>
 
+        {inspectorCollapsed ? <span className="wb-gutter" /> : <Splitter name="Inspector width" value={right} initial={23} reverse onResize={setRight} />}
         <aside className="wb-pane" aria-label="Source Inspector">
           <div className="wb-pane-title">
             <span className={inspectorCollapsed ? "sr-only" : ""}>

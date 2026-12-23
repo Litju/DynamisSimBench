@@ -61,12 +61,14 @@ function WorkspaceWorkbench({ workspaceId }: { workspaceId: string }) {
   const { session } = useSession();
   const client = useApiClient();
   const queryClient = useQueryClient();
+  const [tabs, setTabs] = useState<string[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // A credential rotation is a new session generation: the Query cache is discarded by the
   // provider, and the selection belongs to the previous generation too.
   useEffect(() => {
     setSelectedId(null);
+    setTabs([]);
   }, [client, workspaceId]);
 
   const discovery = useQuery({
@@ -189,7 +191,10 @@ function WorkspaceWorkbench({ workspaceId }: { workspaceId: string }) {
                     ? "failed"
                     : "available"
               }
-              onSelect={setSelectedId}
+              onSelect={(id) => {
+                setTabs(previous => previous.includes(id) ? previous : [...previous, id]);
+                setSelectedId(id);
+              }}
             />
           }
           inspector={
@@ -204,6 +209,24 @@ function WorkspaceWorkbench({ workspaceId }: { workspaceId: string }) {
             )
           }
           content={
+            <>
+            {tabs.length > 0 && (
+              <nav aria-label="Open sources" className="mb-2 flex gap-1 overflow-x-auto border-b border-line">
+                {tabs.map((id, index) => {
+                  const item = discovery.data?.artifacts.artifacts.find(a => a.artifact_id === id);
+                  if (!item) return null;
+                  const name = item.identifier ?? item.logical_reference;
+                  return <div key={id} className="flex shrink-0 items-center gap-1 border-b-2 border-transparent px-2 py-1 text-xs data-[active=true]:border-accent data-[active=true]:bg-accent-soft" data-active={id === selectedId}>
+                    <button type="button" title={item.logical_reference} aria-pressed={id === selectedId}
+                      className="max-w-40 truncate" onClick={() => setSelectedId(id)}>{name}</button>
+                    <button type="button" className="px-1" aria-label={"Close " + name} onClick={() => {
+                      setTabs(tabs.filter(tab => tab !== id));
+                      if (id === selectedId) setSelectedId(tabs[index + 1] ?? tabs[index - 1] ?? null);
+                    }}>×</button>
+                  </div>;
+                })}
+              </nav>
+            )}
             <WorkspaceContentPane
               workspaceId={workspaceId}
               selectedSummary={currentInspection ?? selectedSummary}
@@ -218,6 +241,7 @@ function WorkspaceWorkbench({ workspaceId }: { workspaceId: string }) {
                   });
               }}
             />
+            </>
           }
         />
       )}

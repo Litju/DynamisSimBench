@@ -40,6 +40,15 @@ test("approved shell preserves selection, pane controls and latest source status
   await expect(page.getByText("Recording analysis")).toBeVisible();
   await expect(page.getByText("IN THE LABORATORY", { exact: true })).toBeVisible();
   await expect(source).toHaveAttribute("aria-selected", "true");
+  const divider = page.getByRole("separator", { name: "Navigator width" });
+  await divider.press("ArrowRight");
+  await expect(divider).toHaveAttribute("aria-valuenow", "21");
+  await page.keyboard.press("Control+k");
+  const commands = page.getByRole("dialog", { name: "Command palette" });
+  await commands.getByRole("combobox").fill("theme");
+  await expect(commands.getByRole("option")).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(commands).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Open the laboratory of this workspace" })).toHaveAttribute("href", /folio=analysis/);
   await page
     .getByRole("button", { name: "Simulation Laboratory", exact: true })

@@ -1,3 +1,4 @@
+import { Commands } from "./commands";
 import { Link, useRouterState } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
@@ -49,6 +50,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
 
         <ModulesMenu />
+        <Commands workspaceId={workspaceId} />
 
         <nav className="wb-nav" aria-label="Workbench">
           <Link to="/" activeOptions={{ exact: true, includeHash: false }} activeProps={{ "data-active": "true" }}>
