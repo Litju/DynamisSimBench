@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createRoute, Link } from "@tanstack/react-router";
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 
 import type { ApiClient } from "../api/client";
 import { ApiClientError } from "../api/errors";
@@ -9,7 +9,7 @@ import { useApiClient } from "../session/provider";
 import { Button } from "../ui/button";
 import { diagnoseExternalResult } from "../workbench/external-diagnostics";
 import { ExternalFindings } from "../workbench/external-findings";
-import { ExternalPlots } from "../workbench/external-plots";
+import { ExternalPlots, type PlotInspection } from "../workbench/external-plots";
 import type { ExternalResult } from "../workbench/external-samples";
 import { recordedValue } from "../workbench/external-trace";
 import { rootRoute } from "./root";
@@ -206,9 +206,13 @@ function failureMessage(error: unknown): string {
 }
 
 const PAGE_SIZE = 12;
+type SampleTarget = { index: number; column: number };
 
 function SampleInspection({ result }: { result: ExternalResult }) {
   const { metadata, rows } = result;
+  const plots = useRef<PlotInspection>(null);
+  const [page, setPage] = useState(0);
+  const [target, setTarget] = useState<SampleTarget | null>(null);
   const signalCount = metadata.columns.length - 1;
   const diagnostics = useMemo(() => diagnoseExternalResult(result), [result]);
   const regular = diagnostics.findings.some((finding) => finding.check === "regularity" && finding.status === "PASS");
@@ -225,15 +229,33 @@ function SampleInspection({ result }: { result: ExternalResult }) {
         <dt className="font-medium">Format</dt>
         <dd><code>{metadata.schema_version}</code> · {metadata.size_bytes.toLocaleString()} bytes</dd>
       </dl>
-      <ExternalPlots result={result} connect={regular} />
-      <ExternalFindings diagnostics={diagnostics} />
-      <RecordedSamples result={result} />
+      <ExternalPlots ref={plots} result={result} connect={regular} />
+      <ExternalFindings diagnostics={diagnostics} onInspect={(row, quantity) => {
+        const index = row - 1;
+        const column = metadata.columns.findIndex(({ name }) => name === quantity.name);
+        if (column < 0 || !rows[index]) return;
+        plots.current?.inspectRow(index, column);
+        setPage(Math.floor(index / PAGE_SIZE));
+        setTarget({ index, column });
+      }} />
+      <RecordedSamples result={result} page={page} target={target} setPage={(next) => {
+        setTarget(null);
+        setPage(next);
+      }} />
     </>
   );
 }
 
-function RecordedSamples({ result: { metadata, rows } }: { result: ExternalResult }) {
-  const [page, setPage] = useState(0);
+function RecordedSamples({ result: { metadata, rows }, page, setPage, target }: {
+  result: ExternalResult;
+  page: number;
+  setPage: (page: number) => void;
+  target: SampleTarget | null;
+}) {
+  const cell = useRef<HTMLTableCellElement>(null);
+  useEffect(() => {
+    if (target) cell.current?.focus();
+  }, [target]);
   const start = page * PAGE_SIZE;
   const end = Math.min(start + PAGE_SIZE, rows.length);
   return (
@@ -254,7 +276,9 @@ function RecordedSamples({ result: { metadata, rows } }: { result: ExternalResul
               <tr key={start + index} className="border-b border-slate-200">
                 <th scope="row" className="px-2 py-1 font-normal text-slate-600">{start + index + 1}</th>
                 {row.map((value, columnIndex) => (
-                  <td key={metadata.columns[columnIndex]?.name} className="px-2 py-1">
+                  <td key={metadata.columns[columnIndex]?.name}
+                    ref={target?.index === start + index && target.column === columnIndex ? cell : undefined}
+                    tabIndex={-1} className="px-2 py-1 focus:bg-ext-soft focus:outline-2 focus:-outline-offset-2 focus:outline-accent">
                     {recordedValue(value)}
                   </td>
                 ))}

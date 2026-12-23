@@ -29,6 +29,19 @@ does not establish a session.
 This is a source-checkout launcher. Standalone distribution still requires a
 packaged API sidecar and release qualification.
 
+## Trace a numerical finding to a CSV cell
+
+Open **Modules → External results** and select one recording. Expand a
+numerical finding that lists a first affected data row, then choose
+**Inspect row**. The table opens the relevant page and focuses the affected
+cell. The plot cursor moves to that same row, revealing the signal if hidden.
+Zoom resets only when the row falls outside the current time range.
+
+Row numbers start at 1 after the header. For checks on adjacent times the
+link selects the later row. For repeated timestamps it selects the first
+repeat in file order, even if the original timestamp is several rows earlier.
+The diagnostic counts still cover the entire admitted recording.
+
 ## Inspect and compare recordings
 
 - Press **Ctrl+K** to search available commands. Use the arrow keys and Enter to navigate.
