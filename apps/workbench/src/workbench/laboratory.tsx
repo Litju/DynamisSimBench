@@ -211,20 +211,18 @@ export function WorkbenchLayout({
                   </div>
                   <div className="wb-unavailable">
                     <Box size={36} strokeWidth={1} />
-                    <strong>Studies run in the laboratory</strong>
+                    <strong>Explore the reference recordings</strong>
                     <p>
-                      Configure a study of this workspace, preflight and execute
-                      it in the isolated worker, play the sealed and verified
-                      run in 3D, analyse and compare it, and inspect its
-                      evidence — in the{" "}
+                      Inspect workspace definitions in Source content. For synchronized 3D
+                      playback and plots, open the{" "}
                       <Link
                         to="/laboratory"
-                        search={{ workspace: workspaceId }}
+                        search={{ workspace: workspaceId, folio: "laboratory" }}
                         className="text-accent underline"
                       >
-                        laboratory of this workspace
+                        biomechanics laboratory
                       </Link>
-                      . Source definitions are inspected below.
+                      . Live workspace execution is unavailable.
                     </p>
                   </div>
                   <div className="wb-toolbar">
@@ -260,15 +258,12 @@ export function WorkbenchLayout({
                   {dock !== "source" && (
                     <InTheLaboratory
                       workspaceId={workspaceId}
-                      title={
-                        dock === "signals"
-                          ? "Signals of this workspace's runs"
-                          : "Execution of this workspace's runs"
-                      }
+                      folio={dock === "signals" ? "laboratory" : "study"}
+                      title={dock === "signals" ? "Recorded signals" : "No execution log"}
                       detail={
                         dock === "signals"
-                          ? "The canonical series of every verified run is plotted, linked to one playback clock, in the laboratory's Laboratory and Analysis folios."
-                          : `${runs.execution} · ${runs.evidence}. Preflight, execution, progress, cancellation and each run's read-back status are in the laboratory's Study & Runs folio.`
+                          ? "Replay the reference squat alongside linked signal plots. These recordings are independent of your selected source."
+                          : "Live workspace execution is unavailable. Study & Runs explains the current limits."
                       }
                     />
                   )}
@@ -284,15 +279,12 @@ export function WorkbenchLayout({
               ) : (
                 <InTheLaboratory
                   workspaceId={workspaceId}
-                  title={
-                    mode === "analysis"
-                      ? "Analysis of this workspace's runs"
-                      : "Evidence of this workspace's runs"
-                  }
+                  folio={mode === "analysis" ? "analysis" : "record"}
+                  title={mode === "analysis" ? "Recording analysis" : "Recording provenance"}
                   detail={
                     mode === "analysis"
-                      ? "Summaries, the work–energy ledger and comparison of verified runs are in the laboratory's Analysis folio. Validation against measured data and uncertainty quantification are not available: numerical verification and assessment against predeclared criteria are not scientific validation."
-                      : `${runs.evidence}. Both sealed bundles of every run, its provenance chain, verification and assessment are inspected in the laboratory's Evidence folio; source identity and diagnostics are in the Inspector.`
+                      ? "Compare packaged repetitions and inspect the work–energy ledger. Workspace runs and empirical validation are unavailable."
+                      : "Inspect the diagnostic dataset and its provenance. These recordings are not sealed workspace evidence."
                   }
                 />
               )}
@@ -333,10 +325,12 @@ export function WorkbenchLayout({
 
 function InTheLaboratory({
   workspaceId,
+  folio,
   title,
   detail,
 }: {
   workspaceId: string;
+  folio: "laboratory" | "study" | "analysis" | "record";
   title: string;
   detail: string;
 }) {
@@ -345,7 +339,7 @@ function InTheLaboratory({
       <span className="wb-tag">IN THE LABORATORY</span>
       <strong>{title}</strong>
       <p>{detail}</p>
-      <Link to="/laboratory" search={{ workspace: workspaceId }} className="text-accent underline">
+      <Link to="/laboratory" search={{ workspace: workspaceId, folio }} className="text-accent underline">
         Open the laboratory of this workspace
       </Link>
     </div>
