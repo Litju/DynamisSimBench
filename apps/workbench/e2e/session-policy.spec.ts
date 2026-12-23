@@ -80,3 +80,23 @@ browserOnlyTest("the bundled policy admits local code and refuses inline code an
   await expect(page).toHaveTitle("local");
   expect(attempts).toEqual([]);
 });
+
+test("a ready document cancels off-origin navigation before dispatch", async ({ page, harness, network }) => {
+  expect(harness.sidecar.origin).toMatch(/^http:\/\/127\.0\.0\.1:/);
+  const original = page.url();
+  const canceled = await page.evaluate(() => {
+    let prevented = false;
+    const navigation = (window as Window & { navigation?: EventTarget }).navigation;
+    if (!navigation) throw new Error("Chromium Navigation API missing");
+    navigation.addEventListener("navigate", event => {
+      prevented = event.defaultPrevented;
+    }, { once: true });
+    location.assign("https://outside.invalid/navigation");
+    return prevented;
+  });
+  expect(canceled).toBe(true);
+  await expect(page).toHaveURL(original);
+  await page.getByRole("link", { name: "Laboratory", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Biomechanics Laboratory" })).toBeVisible();
+  expect(network.offenses).toEqual([]);
+});
