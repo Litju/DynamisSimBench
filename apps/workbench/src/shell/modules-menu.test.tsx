@@ -17,7 +17,8 @@ afterEach(() => {
 async function openMenu(path = "/") {
   const user = userEvent.setup();
   const view = renderApplication(path);
-  const toggle = await screen.findByRole("button", { name: "Modules" });
+  // A direct visit to the laboratory must first load the lazy Three.js route.
+  const toggle = await screen.findByRole("button", { name: "Modules" }, { timeout: 10_000 });
   await user.click(toggle);
   const panel = screen.getByRole("navigation", { name: "Modules" });
   return { user, toggle, panel, ...view };

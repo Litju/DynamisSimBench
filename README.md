@@ -13,6 +13,12 @@ the locked Python and JavaScript dependencies and starts Tauri in development mo
 Leave the console open while working. The first build downloads dependencies and
 compiles the desktop shell. Port 5173 must be available.
 
+To create an empty project from the repository root, run
+`uv run --project python --frozen dbench workspace init "C:\Projects\MyStudy"`.
+Use its `source` and `evidence` subdirectories as the two roots. Existing
+files are preserved. Recent successful workspaces appear in Overview while
+their discovery data remains in the session cache.
+
 Wait for **Ready**. Choose **Open the laboratory** to replay packaged diagnostics,
 or enter the existing source and evidence directories under **Open workspace**.
 Use the Explorer to filter by identifier or path, narrow the list to invalid
@@ -22,6 +28,32 @@ does not establish a session.
 
 This is a source-checkout launcher. Standalone distribution still requires a
 packaged API sidecar and release qualification.
+
+## Inspect and compare recordings
+
+- Press **Ctrl+K** to search available commands. Use the arrow keys and Enter to navigate.
+- Select sources in Explorer to keep multiple inspections open. Use the tab close buttons to remove them. Drag a pane divider or focus it and use the arrow keys. Double-click a divider to restore its size.
+- In **Analysis → Signal review**, select a channel and click the plot to position the clock. Set the start and end at two different samples. Min and Max move the clock to the first occurrence of each extreme.
+- Pick another packaged recording to compare samples. The comparison requires matching timestamp arrays. A positive residual means the primary value exceeds the comparison value. The two curves use the full time axis. The statistics and CSV use the selected interval.
+- Export the CSV for numeric work and the JSON report for recording identities, methods, descriptive statistics and full-recording checks. Both are derived diagnostics. Neither export is a sealed evidence bundle.
+
+## Compile a parameter sweep
+
+From the Python project directory, run this PowerShell example against the checked-in study.
+
+```powershell
+$d = "tests/fixtures/m1_qualification"
+uv run --frozen dbench plan compile --study "$d/study.json" `
+  --benchmark "$d/benchmark.json" --realization "$d/realization.json" `
+  --sut "$d/sut.json" --environment "$d/environment.json" `
+  --sweep "f.m1.stiffness=0.9,1,1.1"
+```
+
+Three stiffness levels and two study replicates produce six planned runs. Supply one
+`--sweep` per varied factor in canonical units. The compiler crosses the axes,
+sorts their levels, and checks the resulting cases against the study. It rejects
+duplicates, nonfinite levels, mixing explicit case files with a grid, and grids above
+4,096 cases before replication. Planning does not launch a worker.
 
 ## Authority
 

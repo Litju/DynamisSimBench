@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 /**
  * The landing route: runtime status, and the explicit open-workspace flow.
  *
@@ -22,6 +23,12 @@ export const landingRoute = createRoute({
 
 function LandingPage() {
   const client = useApiClient();
+  const cache = useQueryClient().getQueryCache();
+  const recent = client === null ? [] : cache.findAll({ queryKey: ["api", "workspace"] })
+    .filter(q => q.state.status === "success" && q.queryKey.length === 4 && q.queryKey[3] === "artifacts")
+    .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)
+    .flatMap(q => typeof q.queryKey[2] === "string" ? [q.queryKey[2]] : [])
+    .slice(0, 8);
 
   return (
     <section className="wb-landing mx-auto w-full max-w-5xl">
@@ -76,6 +83,14 @@ function LandingPage() {
           </Link>
         </section>
       </div>
+      {recent.length > 0 && (
+        <nav className="mt-6" aria-label="Recent workspaces">
+          <h2 className="mb-2 font-display text-2xl">Recent workspaces</h2>
+          <p className="mb-3 text-xs text-ink-3">Available while cached in this desktop session.</p>
+          {recent.map(id => <Link key={id} to="/workspace/$workspaceId" params={{ workspaceId: id }}
+            className="block truncate border-t border-line py-2 font-mono text-sm text-accent hover:underline">{id}</Link>)}
+        </nav>
+      )}
     </section>
   );
 }
