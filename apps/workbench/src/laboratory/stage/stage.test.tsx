@@ -25,6 +25,7 @@ const behaviour = vi.hoisted(() => ({
   construct: "ok" as "ok" | "throw",
   render: "ok" as "ok" | "throw",
   built: 0,
+  orthographic: false,
   figures: [] as unknown[],
   modes: [] as string[],
 }));
@@ -50,6 +51,9 @@ vi.mock("./scene", async (importOriginal) => {
     setSelection() {}
     setPalette() {}
     setOrbit() {}
+    setOrthographic(enabled: boolean) {
+      behaviour.orthographic = enabled;
+    }
     resize() {}
     dispose() {}
     pick() {
@@ -89,6 +93,7 @@ beforeEach(() => {
   behaviour.construct = "ok";
   behaviour.render = "ok";
   behaviour.built = 0;
+  behaviour.orthographic = false;
   behaviour.figures = [];
   behaviour.modes = [];
 });
@@ -112,6 +117,21 @@ async function renderLaboratory(figure: Uint8Array | null = null) {
   await screen.findByTestId("stage-hud", {}, { timeout: 10_000 });
   return screen.getByRole("region", { name: "Stage" });
 }
+
+it("switches projection on the existing scene without rebuilding it", async () => {
+  const user = userEvent.setup();
+  const stage = await renderLaboratory();
+  const toggle = within(stage).getByRole("button", { name: "Orthographic" });
+  await waitFor(() => expect(toggle).toBeEnabled());
+  const built = behaviour.built;
+  expect(behaviour.orthographic).toBe(false);
+  await user.click(toggle);
+  expect(behaviour.orthographic).toBe(true);
+  expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await user.click(toggle);
+  expect(behaviour.orthographic).toBe(false);
+  expect(behaviour.built).toBe(built);
+});
 
 describe("the stage when WebGL fails", () => {
   it("says the renderer could not be built, in one bounded, path-free line, and keeps the panes", async () => {
