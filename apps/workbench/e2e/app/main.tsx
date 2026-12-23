@@ -18,10 +18,13 @@ import { createRoot } from "react-dom/client";
 
 import { createWorkbenchQueryClient } from "../../src/query/client";
 import { createAppRouter } from "../../src/router";
+import { guardDocumentNavigation } from "../../src/session/navigation";
 import { SessionProvider } from "../../src/session/provider";
 import { defaultSessionSource } from "../../src/session/source";
 import "../../src/styles.css";
 import { hasPlaywrightBridge, playwrightSessionSource } from "./bridge";
+
+guardDocumentNavigation();
 
 const container = document.getElementById("root");
 if (container === null) {
