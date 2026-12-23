@@ -200,6 +200,15 @@ test("exposes gaps, nonfinite observations, irregular grids and source refusals"
   await expect(page.getByLabel("Visible time span")).toContainText("4 of 8 rows");
   await expect(nonfinite).toContainText("3 of 7 present values");
 
+  const table = page.getByRole("region", { name: "Recorded sample table" });
+  await page.getByRole("checkbox", { name: "x [m]", exact: true }).uncheck();
+  await nonfinite.getByRole("button", { name: "Inspect row 5 for x" }).press("Enter");
+  await expect(table.getByRole("cell", { name: "NaN", exact: true })).toBeFocused();
+  await expect(slider).toHaveAttribute("aria-valuetext", "Row 5, time 4 s");
+  await expect(page.getByLabel("Visible time span")).toContainText("4 of 8 rows");
+  await expect(plot).toBeVisible();
+  await expect(page.getByLabel("Inspected signal values")).toContainText("NaN [m]");
+
   await choose("irregular.csv");
   const regularity = finding("Sampling regularity");
   await expect(regularity.locator("summary")).toContainText("FAIL");
@@ -210,6 +219,12 @@ test("exposes gaps, nonfinite observations, irregular grids and source refusals"
   await choose("duplicates.csv");
   await expect(finding("Strict time increase").locator("summary")).toContainText("FAIL");
   await expect(finding("Duplicate timestamps").locator("summary")).toContainText("FAIL");
+  const duplicate = finding("Duplicate timestamps");
+  await duplicate.locator("summary").click();
+  await duplicate.getByRole("button", { name: "Inspect row 3 for time" }).press("Space");
+  await expect(slider).toHaveAttribute("aria-valuetext", "Row 3, time 0 s");
+  await expect(table.getByRole("row").filter({ has: page.getByRole("rowheader", { name: "3", exact: true }) })
+    .getByRole("cell", { name: "0", exact: true })).toBeFocused();
   await expect(regularity.locator("summary")).toContainText("INCONCLUSIVE");
   await slider.focus();
   await slider.press("End");
@@ -238,6 +253,18 @@ test("exposes gaps, nonfinite observations, irregular grids and source refusals"
   await expect(page.getByLabel("Visible time span")).toContainText("10000 of 20000 rows");
   await expect(plot.getByText("9999", { exact: true })).toHaveCount(0);
   await expect(denseMissing).toContainText("1 of 20000 values are missing.");
+
+  const inspectLast = denseMissing.getByRole("button", { name: "Inspect row 20000 for x" });
+  await inspectLast.click();
+  await expect(table.getByText("Recorded samples 19993–20000 of 20000")).toBeVisible();
+  const blank = table.getByRole("cell", { name: "Missing", exact: true });
+  await expect(blank).toBeFocused();
+  await expect(slider).toHaveAttribute("aria-valuetext", "Row 20000, time 19999 s");
+  await expect(page.getByLabel("Visible time span")).toContainText("20000 of 20000 rows");
+  await page.getByRole("button", { name: "Previous rows" }).click();
+  await expect(blank).toHaveCount(0);
+  await inspectLast.press("Enter");
+  await expect(blank).toBeFocused();
 
   await choose("bad-row.csv");
   await expect(page.getByRole("alert")).toContainText("Each row must match the header");
