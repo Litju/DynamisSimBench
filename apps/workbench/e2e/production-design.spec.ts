@@ -68,7 +68,25 @@ test("approved shell preserves selection, pane controls and latest source status
   await page
     .getByRole("button", { name: "Expand Navigator", exact: true })
     .click();
-  await source.focus();
+  const list = page.getByRole("listbox", { name: "Workspace artifacts" });
+  const other = list.getByRole("option", { selected: false });
+  await page.getByRole("checkbox", { name: "Invalid only" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(source).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(other).toBeFocused();
+  await expect(other).toHaveAttribute("tabindex", "0");
+  await expect(source).toHaveAttribute("tabindex", "-1");
+  await page.keyboard.press("Tab");
+  await expect(list.locator(":focus")).toHaveCount(0);
+  await page.keyboard.press("Shift+Tab");
+  await expect(source).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Space");
+  await expect(source).toHaveAttribute("aria-selected", "false");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(source).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("End");
   await expect(
     page
@@ -154,6 +172,12 @@ test("approved shell preserves selection, pane controls and latest source status
   await page.getByRole("button", { name: "Re-read", exact: true }).click();
   await expect(page.getByTestId("artifact-content")).toContainText("Loaded countermovement jump");
   await expect(source.getByText("valid", { exact: true })).toBeVisible();
+  const inspector = page.getByRole("region", { name: "Inspector", exact: true });
+  const digest = inspector.locator("code").filter({ hasText: /^[a-f0-9]{64}$/ });
+  await expect(digest).toBeVisible();
+  const previousDigest = await digest.innerText();
+  await expect(inspector).toContainText("sc.loaded-cmj");
+  await expect(page.getByText(/Scientific validation requires separate evidence/)).toBeVisible();
   // Actual file mutation: the next inspection must supersede the discovery snapshot everywhere.
   await writeFile(
     path.join(harness.workspace.sourceRoot, harness.workspace.validReference),
@@ -168,6 +192,11 @@ test("approved shell preserves selection, pane controls and latest source status
   await expect(page.getByText("0 valid", { exact: true })).toBeVisible();
   await expect(page.getByTestId("artifact-content")).toHaveCount(0);
   await expect(page.locator(".wb-context")).toContainText("invalid");
+  await expect(inspector).not.toContainText(previousDigest);
+  await expect(inspector.getByText("none published", { exact: true })).toHaveCount(3);
+  await expect(inspector.getByRole("listitem").first()).toBeVisible();
+  await expect(list.getByRole("option", { selected: true })).toHaveAccessibleName(/Invalid definition schema/i);
+  await expect(page.getByRole("navigation", { name: "Open sources" })).toContainText(harness.workspace.validReference);
   await page.getByRole("link", { name: "Open in the laboratory", exact: true }).click();
   await page.waitForURL(/\/laboratory\?workspace=/);
   await page.getByRole("navigation", { name: "Folios" }).getByRole("button", { name: /Study & Runs/ }).click();

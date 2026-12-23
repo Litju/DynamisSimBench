@@ -326,8 +326,7 @@ function WorkspaceContentPane({
         inspection.content !== null ? (
         <>
           <p className="text-xs text-slate-500">
-            Validated {inspection.kind} content, serialised from the domain
-            model. Read-only.
+            Schema-valid {inspection.kind} definition. Read-only. Scientific validation requires separate evidence.
           </p>
           <div className="min-h-0 overflow-auto rounded-md border border-slate-200 bg-slate-50 p-3">
             <ArtifactContent content={inspection.content} />
@@ -339,9 +338,7 @@ function WorkspaceContentPane({
             No validated content is published for this artifact.
           </p>
           <p className="mt-1 text-xs">
-            The document did not produce a validated definition. Bounded
-            diagnostics are in the Inspector and in the artifact's Explorer
-            entry.
+            The definition failed schema validation. See the Inspector for diagnostics.
           </p>
         </div>
       )}

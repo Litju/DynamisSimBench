@@ -179,6 +179,13 @@ loopback sidecar) exist and are qualified, as does the workbench foundation that
 them (volatile desktop session boundary, typed `/api/v1` client, TanStack Query server
 state, code-based routes).
 
+The desktop opens source definitions through the session-secured local API.
+Explorer counts reflect the last successful reads. Select a definition and use
+**Re-read** after editing it externally. A schema-valid definition has passed
+the application's structural and domain checks. Scientific validation requires
+separate evidence. Use the arrow keys, Home or End to move through Explorer,
+then Enter or Space to inspect the focused definition.
+
 RES-550 adds the first real simulator execution: a fixed, self-contained MuJoCo planar
 pendulum reference adapter in `python/src/dynamisbench/adapters/mujoco`, run only in the
 separate locked environment defined by `python/worker-mujoco`. It advertises only
