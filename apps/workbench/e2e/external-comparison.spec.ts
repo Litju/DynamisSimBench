@@ -217,3 +217,55 @@ test("keeps both maximum-row sources inspectable and refuses an oversized candid
   await expect(cursor).toHaveAttribute("aria-valuetext", "39999 s · A has no row · B row 20000");
   await expect(comparison.getByRole("row", { name: "x [m] No sample 19999 Unmatched time" })).toBeVisible();
 });
+
+test("exports loaded A/B compatibility and drops both downloads when a source changes", async ({ page, harness }) => {
+  const folder = path.join(harness.workspace.sourceRoot, "external-results");
+  const a = "time[s],x[m],force[N]\n0,3,1\n2,,2";
+  const b = "time[s],x[m],force[kg*m/s^2]\n0,2,1\n1,NaN,3\n2,6,4";
+  await mkdir(folder);
+  await writeFile(path.join(folder, "baseline.csv"), a);
+  await writeFile(path.join(folder, "revision.csv"), b);
+  const { pickA, sourceB, confirm } = await openComparisonWorkspace(page, harness);
+  const controls = page.getByRole("group", { name: "Compatibility report" });
+  await pickA("baseline.csv");
+  await expect(controls).toHaveCount(0);
+  await sourceB.selectOption({ label: "revision.csv" });
+  await expect(controls).toBeVisible();
+  const handle = await sourceB.inputValue();
+  expect(handle).toHaveLength(32);
+  async function download(format: "json" | "txt") {
+    const pending = page.waitForEvent("download");
+    await controls.getByRole("button", { name: `Save report (.${format})` }).press("Enter");
+    const file = await pending;
+    expect(file.suggestedFilename()).toBe(`recording-compatibility.${format}`);
+    const data = await readFile(await file.path(), "utf8");
+    await file.delete();
+    for (const input of [a, b]) expect(data).toContain(createHash("sha256").update(input).digest("hex"));
+    for (const secret of [handle, harness.workspace.sourceRoot, harness.workspace.evidenceRoot, harness.sidecar.credential]) {
+      expect(data.includes(secret)).toBe(false);
+    }
+    expect(data).not.toContain("result_id");
+    return data;
+  }
+  const raw = await download("json");
+  const report = JSON.parse(raw);
+  expect(report.alignment.coverage).toEqual({
+    exact_pairs: 2, a_only: 0, b_only: 1, first_unpaired: { seconds: 1, source: "B", row: 2 },
+  });
+  expect(report.sources.A.file).toBe("baseline.csv");
+  expect(report.sources.B.file).toBe("revision.csv");
+  expect(report.excluded).toMatchObject([{ reason: "unit mismatch", A: { unit: "N" }, B: { unit: "kg*m/s^2" } }]);
+  expect(report.sources.A.findings).toContainEqual(expect.objectContaining({
+    check: "missing", first_affected_row: 2, status: "FAIL",
+  }));
+  const text = await download("txt");
+  expect(text).toContain("First unpaired sample  B row 2 at 1 s");
+  expect(text).toContain("Excluded (unit mismatch)");
+  await confirm.check();
+  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  expect(await download("json")).toBe(raw);
+  await writeFile(path.join(folder, "revision.csv"), b + "\n3,7,2");
+  await page.getByRole("button", { name: "Revalidate sources" }).click();
+  await expect(page.getByRole("alert")).toContainText("Source B · The result changed");
+  await expect(controls).toHaveCount(0);
+});
