@@ -46,7 +46,7 @@ use crate::sidecar::{
 pub fn run() {
     let application = tauri::Builder::default()
         .plugin(
-            tauri::plugin::Builder::new("navigation")
+            tauri::plugin::Builder::<_, ()>::new("navigation")
                 .on_navigation(|_, url| navigation::allowed(url, current_launch_mode()))
                 .build(),
         )
