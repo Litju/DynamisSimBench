@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 
+import { comparisonReport, formatComparisonReport } from "./comparison-report";
 import { Button } from "../ui/button";
 import { COMPARISON_VERSION, compareExternalResults, compareSampleValues, type QuantityPair } from "./external-comparison";
 import { diagnoseExternalResult } from "./external-diagnostics";
@@ -40,10 +41,29 @@ export function ExternalComparison({ a, b }: { a: ExternalResult; b: ExternalRes
   ), [a, b, diagnosticsA, diagnosticsB]);
   const { grid, pairs, overlap, invalidOrder, incompatible, matched } = comparison;
 
+  function download(format: "txt" | "json") {
+    const report = comparisonReport(a, b, diagnosticsA, diagnosticsB, comparison);
+    const contents = format === "json" ? JSON.stringify(report, null, 2) : formatComparisonReport(report);
+    const type = format === "json" ? "application/octet-stream" : "text/plain;charset=utf-8";
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([contents], { type }));
+    link.download = `recording-compatibility.${format}`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30_000);
+  }
+
   return (
     <section aria-label="A/B comparison" className="min-w-0">
       <h2 className="font-display text-2xl">A/B comparison</h2>
       <p className="mt-1 text-xs text-ink-2"><code>{COMPARISON_VERSION}</code></p>
+      <div role="group" aria-label="Compatibility report" className="mt-3 flex flex-wrap items-center gap-2">
+        <Button type="button" className={CONTROL} onClick={() => download("txt")}>Save report (.txt)</Button>
+        <Button type="button" className={CONTROL} onClick={() => download("json")}>Save report (.json)</Button>
+        <p className="w-full text-xs text-ink-2">
+          Includes filenames, hashes and checks across both loaded recordings. Excludes raw samples and deltas.
+          Revalidate sources to check for edits on disk.
+        </p>
+      </div>
       <div className="my-3 grid gap-2 sm:grid-cols-2">
         {([
           ["A", a, diagnosticsA, comparison.aRange],
