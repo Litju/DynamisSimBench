@@ -439,5 +439,5 @@ it("distinguishes cached Explorer status from pending, failed and recovered rein
       within(screen.getByLabelText("Artifact counts")).getByText("2 invalid"),
     ).toBeInTheDocument(),
   );
-  expect(within(option).getByLabelText("Invalid")).toBeInTheDocument();
+  expect(option).toHaveAccessibleName(/Invalid definition schema/);
 });
