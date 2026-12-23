@@ -29,7 +29,7 @@ export function OpenWorkspaceForm({ client }: { client: ApiClient }) {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (sourceRoot.trim() === "" || evidenceRoot.trim() === "") {
+    if (open.isPending || sourceRoot.trim() === "" || evidenceRoot.trim() === "") {
       return;
     }
 
@@ -51,32 +51,40 @@ export function OpenWorkspaceForm({ client }: { client: ApiClient }) {
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3" aria-describedby="open-help">
-      <p id="open-help" className="text-sm text-slate-600">
-        Choose an existing repository and its evidence directory. The application reads them
-        and returns an opaque workspace identifier; neither path is stored or published.
+      <p id="open-help" className="text-sm text-ink-2">
+        Enter the paths to an existing repository and its evidence directory. Both paths
+        stay out of the address bar. You will need them again after restarting the app.
       </p>
 
       <label className="flex flex-col gap-1 text-sm">
-        <span className="font-medium text-slate-700">Source root</span>
+        <span className="font-medium text-ink">Source root</span>
         <input
           type="text"
           value={sourceRoot}
-          onChange={(event) => setSourceRoot(event.target.value)}
+          onChange={(event) => {
+            if (open.isError) open.reset();
+            setSourceRoot(event.target.value);
+          }}
+          disabled={open.isPending}
           autoComplete="off"
           spellCheck={false}
-          className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+          className="rounded-md border border-line-2 bg-sunk px-2 py-1.5 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         />
       </label>
 
       <label className="flex flex-col gap-1 text-sm">
-        <span className="font-medium text-slate-700">Evidence root</span>
+        <span className="font-medium text-ink">Evidence root</span>
         <input
           type="text"
           value={evidenceRoot}
-          onChange={(event) => setEvidenceRoot(event.target.value)}
+          onChange={(event) => {
+            if (open.isError) open.reset();
+            setEvidenceRoot(event.target.value);
+          }}
+          disabled={open.isPending}
           autoComplete="off"
           spellCheck={false}
-          className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+          className="rounded-md border border-line-2 bg-sunk px-2 py-1.5 text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
         />
       </label>
 
@@ -91,7 +99,7 @@ export function OpenWorkspaceForm({ client }: { client: ApiClient }) {
           {open.isPending ? "Opening…" : "Open workspace"}
         </Button>
         {open.isError && (
-          <p role="alert" className="min-w-0 text-xs text-rose-700">
+          <p role="alert" className="min-w-0 text-xs text-err">
             {openFailure(open.error)}
           </p>
         )}

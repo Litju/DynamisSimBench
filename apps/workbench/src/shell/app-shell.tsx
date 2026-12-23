@@ -113,7 +113,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {!onLaboratory && (
         <footer className="wb-footer">
-          <span>Source authority is read-only · runs are sealed as evidence</span>
+          <span>Source authority is read-only · packaged recordings are diagnostic</span>
           <span>Verification and assessment only · no validation against measured data</span>
         </footer>
       )}
