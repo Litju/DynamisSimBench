@@ -55,6 +55,30 @@ sorts their levels, and checks the resulting cases against the study. It rejects
 duplicates, nonfinite levels, mixing explicit case files with a grid, and grids above
 4,096 cases before replication. Planning does not launch a worker.
 
+## Desktop session security
+
+The shell restricts WebView navigation to the workbench origin for the current
+launch mode. The bundled page policy permits local scripts and blocks inline
+JavaScript, evaluation, frames, plugins and form submissions. Inline styles
+support React layout and plots. Local fonts and in-memory images support the
+laboratory. Development adds the Vite origin, its refresh socket and a hash of
+the installed React refresh preamble. Run development only with a trusted
+checkout and trusted local server.
+
+Before readiness the static connection policy admits IPv4 loopback ports
+because the OS allocates the API port at launch. Before publishing a ready
+client the page adds a second policy restricted to the announced endpoint and
+Tauri IPC, plus development origins in Vite. Changing the port requires a new
+document. API requests refuse redirects. The lifecycle event carries no token.
+The credential remains in memory and is never needed in a URL or a report.
+
+These controls limit injected markup and accidental network requests. Code
+already executing as a trusted application script could still use the session.
+Treat workspace content as data. Keep the event-only capability grants narrow.
+The browser tests exercise policy enforcement and the real secured API through
+a test bridge. Native WebView2 policy delivery, navigation, lifecycle and
+packaged startup require separate Windows qualification before release.
+
 ## Authority
 
 This repository is **not** the architectural authority. The living authority is the
