@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 
 import { Button } from "../ui/button";
-import { COMPARISON_VERSION, compareExternalResults, compareSampleValues, type QuantityPair } from "./external-comparison";
+import { COMPARISON_VERSION, compareExternalResults, compareSampleValues, summarizeDifferences, type QuantityPair } from "./external-comparison";
 import { diagnoseExternalResult } from "./external-diagnostics";
 import { ExternalFindings } from "./external-findings";
 import { RecordedSignalPlot, usePlotWidth } from "./external-plots";
@@ -219,6 +219,21 @@ function ComparisonPlots({ a, b, comparison }: { a: ExternalResult; b: ExternalR
           </table>
         )}
       </div>
+      {confirmed && active.length > 0 && (
+        <section className="mt-3 min-w-0" aria-label="Visible differences">
+          <h4 className="text-sm font-semibold">Largest differences in view</h4>
+          <p className="text-xs text-ink-2">
+            Each signed B − A value is shown at its largest magnitude. Ties use the earliest time.
+            Zoom changes the interval. Only exact sample pairs are compared.
+          </p>
+          <ul className="mt-1 divide-y divide-line">
+            {active.map(({ pair }) => (
+              <DifferenceSummary key={pair.quantity.name} a={a} b={b} pair={pair} visible={visible}
+                confirmed={confirmed} inspect={(point) => setSample(samples.indexOf(point))} />
+            ))}
+          </ul>
+        </section>
+      )}
       <div ref={frame} className="mt-3 grid gap-2">
         {active.length === 0 && <p className="text-sm text-ink-2">Select a shared quantity to show its overlay.</p>}
         {active.map((plot) => (
@@ -245,5 +260,44 @@ function ComparisonValues({ pair, a, b, confirmed }: {
       <td className="wrap-anywhere p-1 font-mono">{b === undefined ? "No sample" : recordedValue(b)}</td>
       <td className="wrap-anywhere p-1 font-mono">{"value" in delta ? recordedValue(delta.value) : DELTA_REASON[delta.reason]}</td>
     </tr>
+  );
+}
+
+
+function DifferenceSummary({ a, b, pair, visible, confirmed, inspect }: {
+  a: ExternalResult;
+  b: ExternalResult;
+  pair: QuantityPair;
+  visible: Comparison["samples"];
+  confirmed: boolean;
+  inspect(point: Comparison["samples"][number]): void;
+}) {
+  const summary = useMemo(() => summarizeDifferences(a, b, pair, visible, confirmed),
+    [a, b, pair, visible, confirmed]);
+  if (!summary) return null;
+  const { compared, excluded, peak } = summary;
+  const { name, unit } = pair.quantity;
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+      <div className="min-w-0 wrap-anywhere">
+        <strong>{name} [{unit}]</strong>
+        <span className="font-mono">{peak
+          ? ` · B − A = ${recordedValue(peak.value)} ${unit} at ${recordedValue(peak.sample.time)} s`
+          : " · No comparable samples in view"}</span>
+        <p className="text-ink-2">
+          {compared} of {visible.length} times compared
+          {excluded.unmatched > 0 && ` · ${excluded.unmatched} unmatched`}
+          {excluded.missing > 0 && ` · ${excluded.missing} missing`}
+          {excluded.nonfinite > 0 && ` · ${excluded.nonfinite} nonfinite`}
+          {excluded.overflow > 0 && ` · ${excluded.overflow} overflow`}
+        </p>
+      </div>
+      {peak && (
+        <Button type="button" className={CONTROL} aria-label={`Inspect largest difference for ${name}`}
+          onClick={() => inspect(peak.sample)}>
+          Inspect sample
+        </Button>
+      )}
+    </li>
   );
 }
