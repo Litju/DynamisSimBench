@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { test } from "./support/fixtures";
@@ -175,6 +175,8 @@ test("the laboratory reads, plays, seeks, selects and turns its folios over the 
   await expect(inspector.getByText("Hip · left")).toBeVisible();
   await expect(page.getByLabel("Status")).toContainText("selection: hip_flexion_l");
 
+  const endFrame = Number(await page.getByTestId("playback-frame").textContent()) - 1;
+  expect(endFrame).toBeGreaterThan(0);
   // The folios.
   const folios = page.getByRole("navigation", { name: "Folios" });
   await folios.getByRole("button", { name: /Model Atlas/ }).click();
@@ -186,11 +188,50 @@ test("the laboratory reads, plays, seeks, selects and turns its folios over the 
   await expect(review.getByText(/Integral/).first()).toBeVisible();
   await review.getByLabel("Comparison recording").selectOption({ index: 1 });
   await expect(review.getByText(/RMS difference/)).toBeVisible();
+  await review.getByRole("button", { name: "Set end at cursor" }).click();
   const reportDownload = page.waitForEvent("download");
   await review.getByRole("button", { name: /Diagnostic report/ }).click();
   const report = await reportDownload;
   expect(report.suggestedFilename()).toBe("diagnostic-report.json");
   expect(await report.failure()).toBeNull();
+  const data = JSON.parse(await readFile(await report.path(), "utf8"));
+  expect(data).toMatchObject({
+    schema: "diagnostic-review-v1",
+    trajectory_sha256: expect.stringMatching(new RegExp("^" + NOMINAL_TRAJECTORY)),
+    manifest_sha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+    signal: "knee_flexion_l.angle_deg",
+    unit: "deg",
+    comparison: {
+      id: await review.getByLabel("Comparison recording").inputValue(),
+      trajectory_sha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+    },
+  });
+  const csvDownload = page.waitForEvent("download");
+  await review.getByRole("button", { name: "Export CSV" }).click();
+  const csv = await csvDownload;
+  const lines = (await readFile(await csv.path(), "utf8")).trim().split(/\r?\n/);
+  expect(lines.shift()).toBe("time_s,knee_flexion_l.angle_deg,comparison,primary_minus_comparison");
+  expect(lines).toHaveLength(endFrame + 1);
+  let sum = 0;
+  let residualSum = 0;
+  for (const [i, line] of lines.entries()) {
+    const fields = line.split(",");
+    expect(fields).toHaveLength(4);
+    expect(fields).not.toContain("");
+    const [time, a, b, delta] = fields.map(Number) as [number, number, number, number];
+    expect(time).toBeCloseTo(i / 100, 7);
+    expect(delta).toBeCloseTo(a - b, 10);
+    sum += a;
+    residualSum += delta;
+  }
+  const interval = { start: 0, end: endFrame, count: lines.length, start_s: 0 };
+  expect(data.statistics.end_s).toBeCloseTo(endFrame / 100, 7);
+  expect(data.comparison.statistics.end_s).toBeCloseTo(endFrame / 100, 7);
+  expect(data.statistics).toMatchObject(interval);
+  expect(data.comparison.statistics).toMatchObject(interval);
+  expect(data.statistics.mean).toBeCloseTo(sum / lines.length, 9);
+  expect(data.comparison.statistics.mean).toBeCloseTo(residualSum / lines.length, 9);
+  await csv.delete();
   await report.delete();
   await expect(page.getByText(/— balances/)).toBeVisible();
   await folios.getByRole("button", { name: /Evidence/ }).click();
