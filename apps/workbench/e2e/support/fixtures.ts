@@ -15,6 +15,7 @@
 
 import { expect, test as base, type Page } from "@playwright/test";
 
+import { e2eOrigin } from "./paths";
 import type { PlaywrightBootstrap } from "../app/bridge";
 import {
   assertSidecarNotServing,
@@ -33,13 +34,17 @@ export interface Harness {
   readonly workspace: WorkspaceFixture;
 }
 
+const bridgeScripts = new WeakMap<Page, Awaited<ReturnType<Page["addInitScript"]>>>();
+
 /** Install the browser-test bridge before any application module runs. */
 export async function installBridge(
   page: Page,
   initial: PlaywrightBootstrap | null,
 ): Promise<void> {
-  await page.addInitScript(
-    ({ bridgeKind, payload }) => {
+  await bridgeScripts.get(page)?.dispose();
+  const script = await page.addInitScript(
+    ({ bridgeKind, payload, origin }) => {
+      if (window !== window.top || location.origin !== origin) return;
       const bridge = {
         kind: bridgeKind,
         initial: payload,
@@ -54,8 +59,9 @@ export async function installBridge(
       };
       (window as unknown as Record<string, unknown>).__dynamisbenchPlaywrightBridge = bridge;
     },
-    { bridgeKind: E2E_BRIDGE_KIND, payload: initial },
+    { bridgeKind: E2E_BRIDGE_KIND, payload: initial, origin: e2eOrigin() },
   );
+  bridgeScripts.set(page, script);
 }
 
 /** Publish one full bootstrap response, as a new desktop session generation. */
@@ -63,6 +69,9 @@ export async function emitSession(
   page: Page,
   bootstrap: PlaywrightBootstrap,
 ): Promise<void> {
+  // A fresh document must bootstrap from the latest session, just as it
+  // would through get_api_session. Only the application decides to reload.
+  await installBridge(page, bootstrap);
   await page.evaluate((payload) => {
     const bridge = (
       window as unknown as {

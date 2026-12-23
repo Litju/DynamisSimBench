@@ -68,8 +68,10 @@ checkout and trusted local server.
 Before readiness the static connection policy admits IPv4 loopback ports
 because the OS allocates the API port at launch. Before publishing a ready
 client the page adds a second policy restricted to the announced endpoint and
-Tauri IPC, plus development origins in Vite. Changing the port requires a new
-document. API requests refuse redirects. The lifecycle event carries no token.
+Tauri IPC, plus development origins in Vite. When the port changes, the workbench
+clears its session cache and reloads the current route. The new document asks
+the shell for a fresh session and pins the replacement port. API requests refuse
+redirects. The lifecycle event carries no token.
 The credential remains in memory and is never needed in a URL or a report.
 
 These controls limit injected markup and accidental network requests. Code
