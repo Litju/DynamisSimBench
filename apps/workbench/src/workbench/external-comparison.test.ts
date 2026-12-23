@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { compareExternalResults, compareSampleValues } from "./external-comparison";
+import { compareExternalResults, compareSampleValues, summarizeDifferences } from "./external-comparison";
 import { diagnoseExternalResult } from "./external-diagnostics";
 import type { ExternalResult } from "./external-samples";
 
@@ -67,5 +67,28 @@ describe("recorded result comparison", () => {
     expect(compareSampleValues(null, 1, true)).toEqual({ reason: "missing" });
     expect(compareSampleValues(NaN, Infinity, true)).toEqual({ reason: "nonfinite" });
     expect(compareSampleValues(-Number.MAX_VALUE, Number.MAX_VALUE, true)).toEqual({ reason: "overflow" });
+  });
+});
+
+describe("visible differences", () => {
+  it("keeps the earliest absolute maximum and its sign across reordered columns", () => {
+    const a = source([[0, 1], [1, 6], [2, 0]]);
+    const b = source([[0, 50, 1], [1, 51, 1], [2, 52, 5]], [time, force, distance]);
+    const { samples, pairs } = compareExternalResults(a, b);
+    const summarize = (window = samples, confirmed = true) =>
+      summarizeDifferences(a.result, b.result, pairs[0]!, window, confirmed);
+    expect(summarize(samples, false)).toBeNull();
+    expect(summarize()).toMatchObject({ compared: 3, peak: { value: -5, sample: samples[1] } });
+    expect(summarize(samples.slice(0, 1))?.peak).toEqual({ value: 0, sample: samples[0] });
+    expect(summarize(samples.slice(2))?.peak).toEqual({ value: 5, sample: samples[2] });
+  });
+
+  it("accounts for every omitted time and never substitutes zero for unavailable differences", () => {
+    const a = source([[0, null], [1, Infinity], [2, -Number.MAX_VALUE], [3, 4]]);
+    const b = source([[0, NaN], [1, 3], [2, Number.MAX_VALUE], [4, 8]]);
+    const { samples, pairs } = compareExternalResults(a, b);
+    expect(summarizeDifferences(a.result, b.result, pairs[0]!, samples, true)).toEqual({
+      compared: 0, peak: null, excluded: { unmatched: 2, missing: 1, nonfinite: 1, overflow: 1 },
+    });
   });
 });
