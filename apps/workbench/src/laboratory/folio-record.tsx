@@ -14,7 +14,7 @@
  */
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { ApiClientError } from "../api/errors";
 import type { LaboratoryCheck } from "../api/laboratory-types";
@@ -94,6 +94,11 @@ function DatasetEvidence() {
   if (others.length > 0) {
     groups.push({ group: "Other", checks: others });
   }
+  const [reviewOnly, setReviewOnly] = useState(false);
+  const visibleGroups = reviewOnly
+    ? groups.map(entry => ({ ...entry, checks: entry.checks.filter(check => check.status !== "pass") }))
+      .filter(entry => entry.checks.length > 0)
+    : groups;
   const passed = recording.checks.filter((check) => check.status === "pass").length;
   const failed = recording.checks.filter((check) => check.status === "fail").length;
   const notEvaluated = recording.checks.length - passed - failed;
@@ -149,7 +154,12 @@ function DatasetEvidence() {
           predeclared acceptance criteria, evaluated on {recording.label} · {passed} pass · {failed} fail
           {notEvaluated > 0 ? ` · ${notEvaluated} not evaluated` : ""}
         </p>
-        {groups.map((entry) => (
+        <button type="button" className="lab-link-button" aria-pressed={reviewOnly}
+          onClick={() => setReviewOnly(value => !value)}>
+          {reviewOnly ? "Show all checks" : "Show failures and unevaluated checks"}
+        </button>
+        {reviewOnly && !visibleGroups.length && <p role="status">No failed or unevaluated checks.</p>}
+        {visibleGroups.map((entry) => (
           <table key={entry.group} className="lab-table lab-check-table" aria-label={`${entry.group} checks`}>
             <caption>{entry.group}</caption>
             <colgroup>

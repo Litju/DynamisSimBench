@@ -1097,6 +1097,9 @@ code,
   max-width: 420px;
 }
 .lab-stage-tools {
+  flex-wrap: wrap;
+  right: 12px;
+  pointer-events: none;
   position: absolute;
   z-index: 2;
   top: 10px;
@@ -1104,6 +1107,7 @@ code,
   display: flex;
   gap: 6px;
 }
+.lab-stage-tools button { pointer-events: auto; }
 .lab-stage-tools button,
 .lab-dock-tabs button,
 .lab-speeds button,
@@ -3333,3 +3337,44 @@ a.wb-modules-item[aria-current="page"] .wb-modules-label {
     margin-left: auto;
   }
 }
+
+.wb-resizable { gap: 0; }
+.wb-resizable .wb-dock { min-height: 0; }
+.wb-splitter {
+  background: linear-gradient(var(--color-line-2),var(--color-line-2)) center / 2px 36px no-repeat;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+.wb-splitter[aria-orientation="horizontal"] {
+  background-size: 36px 2px;
+  cursor: row-resize;
+}
+.wb-splitter:is(:hover,:active,:focus-visible) {
+  background-color: var(--color-accent-soft);
+  outline: 1px solid var(--color-accent);
+  outline-offset: -1px;
+}
+@media (max-width: 800px) {
+  .wb-columns.wb-resizable { gap: 6px; }
+  .wb-columns > :is(.wb-splitter,.wb-gutter) { display: none; }
+  .wb-lab-content.wb-resizable { min-height: 520px; }
+}
+.wb-commands {
+  margin: 12vh auto auto;
+  width: min(540px, 94vw);
+  border: 1px solid var(--color-line-2);
+  border-radius: 8px;
+  background: var(--color-panel);
+  color: var(--color-ink);
+  font-size: 14px;
+  box-shadow: 0 18px 60px #0005;
+}
+.wb-commands::backdrop { background: #0e0c0a80; }
+.wb-review { display: grid; gap: 12px; min-width: 0; font-size: 13px; }
+.wb-review :is(button,select) {
+  border-radius: 4px; padding: 5px 9px; border: 1px solid var(--color-line-2);
+  background: var(--color-panel-2); color: var(--color-ink); max-width: 100%;
+}
+.wb-review button:enabled:hover { background: var(--color-accent-soft); }
+.wb-review button:disabled { opacity: .5; }

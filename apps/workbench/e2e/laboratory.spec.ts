@@ -83,6 +83,15 @@ test("the laboratory reads, plays, seeks, selects and turns its folios over the 
     const stage = page.getByRole("region", { name: "Stage" });
     await expect(stage).toHaveAttribute("data-figure", "anatomical", { timeout: 30_000 });
     expect(laboratoryRequests.map((request) => request.url)).toContain("/api/v1/laboratory/figure");
+    const projection = stage.getByRole("button", { name: "Orthographic" });
+    await projection.click();
+    await expect(projection).toHaveAttribute("aria-pressed", "true");
+    const imageEvent = page.waitForEvent("download");
+    await stage.getByRole("button", { name: "Save PNG" }).click();
+    const image = await imageEvent;
+    expect(await image.failure()).toBeNull();
+    await image.delete();
+    await projection.click();
     const figure = page.getByRole("group", { name: "Figure" });
     await figure.getByRole("button", { name: "Scientific" }).click();
     await expect(stage).toHaveAttribute("data-figure", "scientific");
@@ -173,6 +182,16 @@ test("the laboratory reads, plays, seeks, selects and turns its folios over the 
   await expect(page.getByText(/Total 95\.0000 kg/)).toBeVisible();
   await folios.getByRole("button", { name: /Analysis/ }).click();
   await expect(page.getByRole("heading", { name: "Ledger of work and energy" })).toBeVisible();
+  const review = page.getByRole("region", { name: "Signal review" });
+  await expect(review.getByText(/Integral/).first()).toBeVisible();
+  await review.getByLabel("Comparison recording").selectOption({ index: 1 });
+  await expect(review.getByText(/RMS difference/)).toBeVisible();
+  const reportDownload = page.waitForEvent("download");
+  await review.getByRole("button", { name: /Diagnostic report/ }).click();
+  const report = await reportDownload;
+  expect(report.suggestedFilename()).toBe("diagnostic-report.json");
+  expect(await report.failure()).toBeNull();
+  await report.delete();
   await expect(page.getByText(/— balances/)).toBeVisible();
   await folios.getByRole("button", { name: /Evidence/ }).click();
   await expect(page.getByTestId("check-tally")).toContainText("22 pass · 0 fail");
@@ -237,10 +256,12 @@ test("the laboratory reads, plays, seeks, selects and turns its folios over the 
 
 // Opt-in screenshots of every folio in both grounds, captured from the running application.
 // Pixels only: no trace or DOM dump, and the page is checked to hold no credential or root.
-test("laboratory screenshots", async ({ page, harness }) => {
+// Decide before Playwright acquires the desktop session and workspace fixtures.
+const screenshotTest = process.env.DYNAMISBENCH_UX_SCREENSHOTS === undefined ? test.skip : test;
+screenshotTest("laboratory screenshots", async ({ page, harness }) => {
   test.setTimeout(300_000);
   const directory = process.env.DYNAMISBENCH_UX_SCREENSHOTS;
-  test.skip(directory === undefined, "set DYNAMISBENCH_UX_SCREENSHOTS to a directory to capture");
+
   if (directory === undefined) return;
   await mkdir(directory, { recursive: true });
   await page.setViewportSize({ width: 1920, height: 1200 });

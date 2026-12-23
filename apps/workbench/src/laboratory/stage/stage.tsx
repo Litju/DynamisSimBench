@@ -103,6 +103,11 @@ export function Stage() {
     webglAvailable() ? { kind: "ready" } : { kind: "unavailable" },
   );
   const [scene, setScene] = useState<LaboratoryScene | null>(null);
+  const [orthographic, setOrthographic] = useState(false);
+  useEffect(() => {
+    scene?.setOrthographic(orthographic);
+    drawRef.current();
+  }, [orthographic, scene]);
   const [generation, setGeneration] = useState(0);
   const [fps, setFps] = useState<number | null>(null);
   const setRenderer = useLaboratoryStore((state) => state.setRenderer);
@@ -550,6 +555,20 @@ export function Stage() {
             {PRESET_LABELS[preset]}
           </button>
         ))}
+        <button type="button" disabled={!scene} aria-pressed={orthographic}
+          title="Switch between perspective and orthographic projection"
+          onClick={() => setOrthographic(value => !value)}>Orthographic</button>
+        <button type="button" disabled={!scene} title="Export the 3D canvas without interface overlays" onClick={() => {
+          scene?.render();
+          canvasRef.current?.toBlob(blob => {
+            if (!blob) return;
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.download = "stage.png";
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+          }, "image/png");
+        }}>Save PNG</button>
         <button type="button" aria-pressed={follow} onClick={toggleFollow} title="Keep the centre of mass in view">
           Follow · {follow ? "on" : "off"}
         </button>
