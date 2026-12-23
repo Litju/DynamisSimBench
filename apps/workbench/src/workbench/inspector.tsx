@@ -43,7 +43,7 @@ export function InspectorPane({ artifact }: { artifact: ArtifactSummary | null }
             <Fact label="Category">{artifact.category}</Fact>
             <Fact label="Kind">{artifact.kind}</Fact>
             <Fact label="Authoring format">{artifact.authoring_format}</Fact>
-            <Fact label="Validation">{artifact.validation_status}</Fact>
+            <Fact label="Schema validation">{artifact.validation_status}</Fact>
             <Fact label="Identifier">{artifact.identifier ?? "none published"}</Fact>
             <Fact label="Version">{artifact.version ?? "none published"}</Fact>
             <Fact label="Semantic digest">
