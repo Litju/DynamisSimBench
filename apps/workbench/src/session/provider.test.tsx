@@ -6,7 +6,7 @@
  */
 
 import { act, render, renderHook, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { createWorkbenchQueryClient } from "../query/client";
 import { controlledSource } from "../test/controlled-source";
@@ -67,6 +67,25 @@ describe("SessionProvider", () => {
     expect(screen.getByTestId("phase")).toHaveTextContent("ready");
     expect(screen.getByTestId("credential")).toHaveTextContent(FIXTURE_CREDENTIAL);
     expect(screen.getByTestId("client")).toHaveTextContent("api-client");
+  });
+
+  it("retires the document exactly once when the sidecar changes port", () => {
+    const reload = vi.fn();
+    vi.stubGlobal("location", { reload });
+    const controlled = controlledSource();
+    render(withSession(controlled.source, <CurrentSession />));
+    const api = readyApiSession();
+    controlled.publish({ phase: "ready", api });
+    controlled.publish({ phase: "starting" });
+    controlled.publish({ phase: "ready", api });
+    expect(screen.getByTestId("phase")).toHaveTextContent("ready");
+    expect(reload).not.toHaveBeenCalled();
+    controlled.publish({ phase: "ready", api: { ...api, origin: "http://127.0.0.1:49153" } });
+    controlled.publish({ phase: "ready", api });
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("phase")).toHaveTextContent("failed");
+    expect(screen.getByTestId("credential")).toHaveTextContent("none");
+    expect(screen.getByTestId("client")).toHaveTextContent("none");
   });
 
   it("returns to non-ready states as the source publishes them", () => {

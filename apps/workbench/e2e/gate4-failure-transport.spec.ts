@@ -111,6 +111,15 @@ test("gate4: a replacement session invalidates identifiers and reopen preserves 
     await emitSession(page, replacement.bootstrap());
     await expect(page.locator('[data-runtime-state="ready"]').first()).toBeVisible();
 
+    await expect(page).toHaveURL(staleWorkspaceUrl);
+    const policy = page.locator('meta[http-equiv="Content-Security-Policy"]');
+    await expect(policy).toHaveCount(1);
+    const sources = (await policy.getAttribute("content"))?.split(" ");
+    expect(sources).toContain(replacement.origin);
+    if (replacement.origin !== harness.sidecar.origin) {
+      expect(sources).not.toContain(harness.sidecar.origin);
+    }
+
     // The old identifier is still in the address bar, and the new session does not know it.
     await expect(page.getByText("This workspace is no longer registered")).toBeVisible();
     await expect(page.getByTestId("artifact-content")).toHaveCount(0);

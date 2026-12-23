@@ -27,6 +27,7 @@
 //! never on a wait that merely expired.
 
 pub mod bridge;
+mod navigation;
 pub mod sidecar;
 
 #[cfg(test)]
@@ -44,6 +45,11 @@ use crate::sidecar::{
 /// Build and run the DynamisBench desktop shell.
 pub fn run() {
     let application = tauri::Builder::default()
+        .plugin(
+            tauri::plugin::Builder::<_, ()>::new("navigation")
+                .on_navigation(|_, url| navigation::allowed(url, current_launch_mode()))
+                .build(),
+        )
         .setup(|app| {
             let handle = app.handle().clone();
             let listener: Arc<StateListener> = Arc::new(move |snapshot: &SessionSnapshot| {
