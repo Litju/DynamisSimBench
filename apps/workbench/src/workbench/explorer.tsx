@@ -8,10 +8,11 @@
  * and one option participates in the tab order.
  */
 
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { AlertTriangle, FileJson, FileText } from "lucide-react";
 
 import type { ArtifactSummary, WorkspaceDiscoveryResponse } from "../api/types";
+import { ArtifactFilters } from "./artifact-filters";
 import { Badge } from "../ui/badge";
 import { artifactCounts, groupArtifacts } from "./grouping";
 
@@ -27,8 +28,20 @@ export function ExplorerPane({
   onSelect(artifactId: string): void;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
-  const groups = groupArtifacts(discovery.artifacts.artifacts);
-  const counts = artifactCounts(discovery.artifacts.artifacts);
+  const [filter, setFilter] = useState("");
+  const [invalidOnly, setInvalidOnly] = useState(false);
+  const artifacts = discovery.artifacts.artifacts;
+  const term = filter.trim().toLowerCase();
+  const visible = artifacts.filter((artifact) =>
+    (!invalidOnly || artifact.validation_status === "invalid") &&
+    (!term || artifact.logical_reference.toLowerCase().includes(term) ||
+      artifact.identifier?.toLowerCase().includes(term)),
+  );
+  const groups = groupArtifacts(visible);
+  const counts = artifactCounts(artifacts);
+  const tabStop = visible.some((item) => item.artifact_id === selectedId)
+    ? selectedId
+    : groups[0]?.artifacts[0]?.artifact_id;
 
   return (
     <section
@@ -89,7 +102,21 @@ export function ExplorerPane({
         </div>
       )}
 
-      {groups.length === 0 ? (
+      {counts.total > 0 && (
+        <ArtifactFilters
+          filter={filter}
+          setFilter={setFilter}
+          invalidOnly={invalidOnly}
+          setInvalidOnly={setInvalidOnly}
+          shown={visible.length}
+          total={counts.total}
+          selectionHidden={selectedId !== null && tabStop !== selectedId}
+        />
+      )}
+
+      {groups.length === 0 && counts.total > 0 ? (
+        <p className="text-sm text-ink-2">No matching artifacts.</p>
+      ) : groups.length === 0 ? (
         <p className="rounded-md border border-dashed border-slate-300 p-3 text-sm text-slate-500">
           This workspace holds no source-authority artifacts in the declared
           categories.
@@ -144,12 +171,7 @@ export function ExplorerPane({
                           ? inspectionState
                           : "available"
                       }
-                      tabIndex={
-                        artifact.artifact_id ===
-                        (selectedId ?? groups[0]?.artifacts[0]?.artifact_id)
-                          ? 0
-                          : -1
-                      }
+                      tabIndex={artifact.artifact_id === tabStop ? 0 : -1}
                       selected={artifact.artifact_id === selectedId}
                       onSelect={onSelect}
                     />

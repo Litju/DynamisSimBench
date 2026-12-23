@@ -179,6 +179,7 @@ function WorkspaceWorkbench({ workspaceId }: { workspaceId: string }) {
           }
           navigator={
             <ExplorerPane
+              key={workspaceId}
               discovery={discovery.data}
               selectedId={selectedId}
               inspectionState={

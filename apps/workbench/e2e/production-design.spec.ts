@@ -25,21 +25,22 @@ test("approved shell preserves selection, pane controls and latest source status
   await expect(page.getByTestId("artifact-content")).toContainText(
     "Loaded countermovement jump",
   );
-  // Execution is not offered here: the workspace's studies run in its laboratory.
+  // Execution is not offered here: the laboratory provides diagnostic playback.
   await expect(page.getByRole("button", { name: "Execute", exact: true })).toHaveCount(0);
   await expect(
     page.getByRole("link", { name: "Open in the laboratory", exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("Studies run in the laboratory")).toBeVisible();
+  await expect(page.getByText("Explore the reference recordings")).toBeVisible();
   await expect(page.getByLabel("Scientific context", { exact: true })).toContainText(
     "Live workspace runs unavailable in M1",
   );
   await page
     .getByRole("button", { name: "Analysis & VVUQ", exact: true })
     .click();
-  await expect(page.getByText("Analysis of this workspace's runs")).toBeVisible();
+  await expect(page.getByText("Recording analysis")).toBeVisible();
   await expect(page.getByText("IN THE LABORATORY", { exact: true })).toBeVisible();
   await expect(source).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("link", { name: "Open the laboratory of this workspace" })).toHaveAttribute("href", /folio=analysis/);
   await page
     .getByRole("button", { name: "Simulation Laboratory", exact: true })
     .click();

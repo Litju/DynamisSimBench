@@ -5,6 +5,24 @@ uncertainty quantification (VVUQ), benchmarking, and reproducible comparison of
 computational human-movement models, simulator realizations, controllers, and
 complete systems.
 
+## Open the Windows workbench
+
+With Git, uv, Node.js, pnpm, Rust, Microsoft C++ build tools and WebView2 installed,
+double-click **Start-DynamisBench.cmd** in this checkout. The launcher synchronizes
+the locked Python and JavaScript dependencies and starts Tauri in development mode.
+Leave the console open while working. The first build downloads dependencies and
+compiles the desktop shell. Port 5173 must be available.
+
+Wait for **Ready**. Choose **Open the laboratory** to replay packaged diagnostics,
+or enter the existing source and evidence directories under **Open workspace**.
+Use the Explorer to filter by identifier or path, narrow the list to invalid
+artifacts, and inspect a source. Filtering leaves the current inspection in place.
+The desktop shell supervises the API. Opening the Vite URL in a browser alone
+does not establish a session.
+
+This is a source-checkout launcher. Standalone distribution still requires a
+packaged API sidecar and release qualification.
+
 ## Authority
 
 This repository is **not** the architectural authority. The living authority is the
@@ -87,7 +105,7 @@ pnpm run build
 pnpm --filter @dynamisbench/workbench exec playwright install chromium
 pnpm --filter @dynamisbench/workbench run test:e2e
 
-# Tauri desktop shell (thin shell only; no sidecar, no product UI yet)
+# Tauri desktop shell with supervised local API
 cargo build --locked --manifest-path apps/desktop/src-tauri/Cargo.toml
 ```
 
