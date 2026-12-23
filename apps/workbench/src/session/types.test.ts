@@ -64,6 +64,13 @@ describe("refineDesktopSession", () => {
       { api_version: null },
       { protocol_version: null },
       { origin: "" },
+      { origin: "https://outside.invalid" },
+      { origin: "http://127.0.0.1:1234@outside.invalid" },
+      { origin: "http://127.0.0.1:0" },
+      { origin: "http://127.0.0.1:65536" },
+      { origin: "http://127.0.0.1:080" },
+      { origin: "http://127.0.0.1:49152/path" },
+      { origin: "http://127.0.0.1:49152; img-src *" },
       { credential: "" },
     ];
 

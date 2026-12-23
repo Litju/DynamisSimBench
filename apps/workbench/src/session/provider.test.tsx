@@ -69,6 +69,20 @@ describe("SessionProvider", () => {
     expect(screen.getByTestId("client")).toHaveTextContent("api-client");
   });
 
+  it("permits reconnecting only to the pinned port in this document", () => {
+    const controlled = controlledSource();
+    render(withSession(controlled.source, <CurrentSession />));
+    const api = readyApiSession();
+    controlled.publish({ phase: "ready", api });
+    controlled.publish({ phase: "starting" });
+    controlled.publish({ phase: "ready", api });
+    expect(screen.getByTestId("phase")).toHaveTextContent("ready");
+    controlled.publish({ phase: "ready", api: { ...api, origin: "http://127.0.0.1:49153" } });
+    expect(screen.getByTestId("phase")).toHaveTextContent("failed");
+    expect(screen.getByTestId("credential")).toHaveTextContent("none");
+    expect(screen.getByTestId("client")).toHaveTextContent("none");
+  });
+
   it("returns to non-ready states as the source publishes them", () => {
     const controlled = controlledSource();
 

@@ -64,6 +64,21 @@ function initialSession(source: SessionSource): WorkbenchSession {
       { phase: "unavailable" };
 }
 
+// Each desktop document owns one sidecar. A second port needs a new document:
+// CSP policies intersect and cannot be replaced to expand access on reconnect.
+let pinnedOrigin: string | undefined;
+
+function pinConnection(origin: string): boolean {
+  if (pinnedOrigin !== undefined) return pinnedOrigin === origin;
+  const policy = document.createElement("meta");
+  policy.httpEquiv = "Content-Security-Policy";
+  const dev = import.meta.env.DEV ? " 'self' ws://localhost:5173" : "";
+  policy.content = `connect-src ipc: http://ipc.localhost ${origin}${dev}`;
+  document.head.append(policy);
+  pinnedOrigin = origin;
+  return true;
+}
+
 export function SessionProvider({
   queryClient,
   source,
@@ -85,6 +100,9 @@ export function SessionProvider({
 
   useEffect(() => {
     const stop = resolvedSource.start((next) => {
+      if (next.phase === "ready" && !pinConnection(next.api.origin)) {
+        next = { phase: "failed", failure: null, restartRequired: true };
+      }
       const previous = current.current;
       if (sessionsMatch(previous, next)) {
         return;

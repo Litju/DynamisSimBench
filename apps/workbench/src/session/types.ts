@@ -223,7 +223,10 @@ export function refineDesktopSession(value: unknown): WorkbenchSession {
   const origin = nonEmpty(record.origin);
   const credential = nonEmpty(record.credential);
 
-  if (origin === null || credential === null) {
+  // Only the supervisor's canonical IPv4 loopback endpoint may receive a bearer.
+  // Reject URL normalization, userinfo, paths and CSP directive injection.
+  const port = origin?.match(/^http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})$/)?.[1];
+  if (origin === null || !port || Number(port) > 65535 || credential === null) {
     return unclassifiedFailure();
   }
 
