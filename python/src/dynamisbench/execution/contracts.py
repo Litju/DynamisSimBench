@@ -170,6 +170,7 @@ class RefusalCode(StrEnum):
     WORKER_ABNORMAL_EXIT = "worker_abnormal_exit"
     WORKER_FAILED = "worker_failed"
     EVIDENCE_WRITE_FAILED = "evidence_write_failed"
+    NATIVE_OUTPUT_REJECTED = "native_output_rejected"
 
 
 class Refusal(DomainModel):
