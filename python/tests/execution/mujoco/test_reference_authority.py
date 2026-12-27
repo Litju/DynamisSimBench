@@ -8,15 +8,24 @@ the real-process refusal tests live in ``test_adversarial_authority.py``.
 
 from __future__ import annotations
 
+import platform
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
 from dynamisbench.adapters.mujoco import reference, reference_case
 from dynamisbench.identity import semantic_sha256
 from dynamisbench.planning.runspec import run_spec_fingerprint
 from tests.execution.mujoco.support import (
     ExecutionFixture,
+    _qualification_environment,
     benchmark_release,
     environment_definition,
     realization_definition,
     system_under_test,
+    worker_python,
 )
 
 
@@ -93,3 +102,37 @@ def test_the_two_qualified_platforms_have_independent_environment_authority() ->
     assert windows.environment_id != linux.environment_id
     assert semantic_sha256(windows) != semantic_sha256(linux)
     assert reference.expected_environment_id_for("windows-x86-64") == str(windows.environment_id)
+
+
+def test_the_isolated_worker_discovers_its_qualified_platform_without_ambient_state(
+    tmp_path: Path,
+) -> None:
+    try:
+        expected = reference.platform_tag()
+    except reference.ReferencePlatformError as error:
+        pytest.skip(str(error))
+    script = (
+        "import platform;"
+        "setattr(platform, '_wmi_query', "
+        "lambda *a, **k: (_ for _ in ()).throw(OSError('simulated WMI failure')));"
+        "setattr(platform, '_uname_cache', None);"
+        "from dynamisbench.adapters.mujoco import reference;"
+        "print(reference.platform_tag())"
+    )
+    environment = _qualification_environment(tmp_path)
+    assert "PROCESSOR_ARCHITECTURE" not in environment
+    assert "PROCESSOR_ARCHITEW6432" not in environment
+    completed = subprocess.run(
+        [str(worker_python()), "-I", "-c", script],
+        cwd=tmp_path,
+        env=environment,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    assert completed.stdout.strip() == expected
+    if sys.platform != "win32":
+        assert expected == f"linux-{platform.machine().lower().replace('_', '-')}"
