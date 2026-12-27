@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { ArrowRight, Download, Play, RefreshCw } from "lucide-react";
 import { useApiClient } from "../session/provider";
@@ -29,28 +29,31 @@ interface Snapshot extends Revision { space: string }
 function useRevision(client: ApiClient, workspace: string, slot: string) {
   const cache = useQueryClient();
   const key = ["api","workspace",workspace,"experiment",slot] as const;
-  const {data} = useQuery<Snapshot>({queryKey:key, enabled:false, gcTime: Infinity});
+  const {data} = useQuery<Snapshot>({queryKey:key, queryFn:skipToken, gcTime: Infinity});
   const begun = data?.plan.instances.some(row => row.attempts.length) ?? false;
   const status = useQuery({
-    queryKey: [...key, data?.space, data?.plan.digest],
+    queryKey: ["api","experiment-status", data?.space, data?.plan.digest],
     enabled: begun,
     queryFn: () => client.experiment(data!.space, {action:"status",digest:data!.plan.digest}),
     refetchInterval: q => q.state.data && !active(q.state.data) ? false : 1500,
   });
   const command = useMutation({
     mutationFn: async ({space, request, axes, study_id}: {space:string;request:ExperimentCommand;axes:string[];study_id:string}) => {
+      const generation = cache.getQueryCache().find({queryKey:key,exact:true});
       const plan = await client.experiment(space, request);
-      return {space, axes, study_id, plan};
+      return {generation,snapshot:{space, axes, study_id, plan}};
     },
-    onSuccess: async snapshot => {
-      const statusKey = [...key, snapshot.space, snapshot.plan.digest];
+    onSuccess: async ({generation,snapshot}) => {
+      const statusKey = ["api","experiment-status",snapshot.space,snapshot.plan.digest];
       await cache.cancelQueries({ queryKey: statusKey });
+      // Session rotation clears the previous cache, even if the request completes later.
+      if (!generation || cache.getQueryCache().find({queryKey:key,exact:true}) !== generation) return;
       cache.setQueryData(statusKey, snapshot.plan);
       cache.setQueryData(key,snapshot);
       void cache.invalidateQueries({queryKey:apiQueryKeys.runs(snapshot.space)});
     },
   });
-  const plan = begun && status.data ? status.data : data?.plan;
+  const plan = status.data ?? data?.plan;
   const running = plan && active(plan);
   useEffect(() => {
     if (data && begun && !running) void cache.invalidateQueries({queryKey:apiQueryKeys.runs(data.space)});
@@ -69,7 +72,7 @@ function Workbench({client, workspace}: {client:ApiClient;workspace:string}) {
   const left = a.snapshot, right = b.snapshot;
   const diff = useMemo(()=>left && right ? compareInputs(left,right) : null,[left?.plan.digest,right?.plan.digest]);
   const portable = ({study_id,axes,plan}:Snapshot):Revision => ({study_id,axes,plan});
-  const report = left && manifest(portable(left), right && portable(right));
+  const report = left ? manifest(portable(left), right && portable(right)) : right && manifest(portable(right));
   const stale = [a,b].some(ctrl=>ctrl.command.isPending || ctrl.status.isError || ctrl.command.isError);
   return <div className="xp wb-results">
     <header className="xp-row">
@@ -91,8 +94,10 @@ function Workbench({client, workspace}: {client:ApiClient;workspace:string}) {
     </section>}
     {([a,b] as const).map((ctrl,i)=>ctrl.snapshot &&
       <Register key={i} controller={ctrl} snapshot={ctrl.snapshot} name={i ? "Revision B" : "Baseline A"}/>)}
-    <RunComparison client={client} spaceA={left?.space ?? workspace} spaceB={right?.space ?? left?.space ?? workspace}
-      left={left && portable(left)} right={right && portable(right)} blocked={diff?.reasons[0]}/>
+    <RunComparison key={[left?.space,right?.space,left?.plan.digest,right?.plan.digest].join(":")}
+      client={client} spaceA={left?.space ?? workspace} spaceB={right?.space ?? left?.space ?? workspace}
+      left={left && portable(left)} right={right && portable(right)}
+      blocked={stale ? "Resolve the pending or failed request before comparing." : diff?.reasons[0]}/>
   </div>;
 }
 
@@ -116,7 +121,7 @@ function RevisionCard({name, client, spaces, controller}: {name:string;client:Ap
   return <section className="xp-card" aria-label={name}>
     <h2>{name}</h2>
     <label>Workspace<select disabled={busy} value={space} onChange={e=>{setSpace(e.target.value);setGrid(null);setSelected("")}}>
-      {spaces.map(s=><option value={s} key={s}>{s===spaces[0]?"Current · ":"Open · "}{s}</option>)}
+      {[...new Set([...spaces,space])].map(s=><option value={s} key={s}>{s===spaces[0]?"Current · ":"Open · "}{s}</option>)}
     </select></label>
     <label>Study<select disabled={busy} value={study?.study_id ?? ""} onChange={e=>{setSelected(e.target.value);setGrid(null)}}>
       {studies.map((s,i)=><option key={i} value={s.study_id}>{s.label} · {s.version}</option>)}
@@ -134,7 +139,8 @@ function RevisionCard({name, client, spaces, controller}: {name:string;client:Ap
       {command.isError && <p className="xp-error" role="alert">{command.error instanceof ApiClientError
         ? command.error.apiMessage ?? command.error.message : command.error.message}</p>}
     {model && <div className="xp-snapshot"><strong>Captured · {model.identifier} @ {model.version}</strong>
-      <code>{model.semantic_digest}</code><small>Editing the grid leaves this snapshot unchanged until preview.</small></div>}
+      <code>{model.semantic_digest}</code>
+      {!snapshot?.plan.instances.some(row => !row.exclusion) && <p>Planning only · No admitted local instances.</p>}<small>Editing the grid leaves this snapshot unchanged until preview.</small></div>}
   </section>;
 }
 
@@ -146,7 +152,7 @@ function Register({controller, snapshot, name}:{controller:Controller;snapshot:S
   const send=(request:ExperimentCommand)=>command.mutate({space,axes,study_id,request});
   const disabled=command.isPending || status.isError;
   return <section className="xp-card" aria-label={name+" grid"}>
-    <div className="xp-row"><h2 className="grow">{name} · {plan.cases} cases × {plan.replicates} replicates</h2>
+    <div className="xp-row"><h2 className="grow">{name} · {plan.cases} {plan.cases === 1 ? "case" : "cases"} × {plan.replicates} {plan.replicates === 1 ? "replicate" : "replicates"}</h2>
       <strong>{plan.instances.length} instances · {new Set(plan.instances.map(r=>r.fingerprint)).size} fingerprints</strong>
       {!begun && <button className="wb-primary" disabled={!allowed || disabled || command.isError}
         onClick={()=>send({action:"start",study_id,axes,digest:plan.digest})}><Play/>Queue {allowed} local</button>}

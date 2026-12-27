@@ -9,7 +9,7 @@ import { useLaboratoryStore } from "../laboratory/store";
 import { Timeline } from "../laboratory/timeline";
 import { Stage } from "../laboratory/stage/stage";
 import { Plot } from "../laboratory/plot";
-import { compatibleTraces, download, manifest, textReport, type Revision } from "./experiment-report";
+import { association, compatibleTraces, download, manifest, textReport, type Revision } from "./experiment-report";
 
 interface Props {
   client: ApiClient;
@@ -27,7 +27,7 @@ function RunSelect({name, runs, value, onChange}: {
     <select value={value} onChange={event=>onChange(event.target.value)}>
       <option value="">Select a sealed run</option>
       {runs.map(r=><option key={r.run_id} value={r.run_id} disabled={r.status!=="verified"}>
-        {r.run_id} · {r.case_id} · {r.status}
+        {r.run_id} · {r.case_id || "No derived case"} · {r.status}
       </option>)}
     </select>
   </label>;
@@ -67,17 +67,24 @@ function Pair({client,spaceA,spaceB,a,b,left,right}:Props & {a:string;b:string})
   const first=x.data, second=y.data;
   const reason=compatibleTraces(first,second);
   if (reason) return <p role="alert">{reason}</p>;
-  const matches=(r:Revision|undefined,e:Evidence)=>!r||r.plan.instances.some(i=>i.fingerprint===e.provenance?.execution_fingerprint);
-  if (!matches(left,first)||!matches(right ?? left,second)) return <p role="alert">The run fingerprint does not belong to its selected grid.</p>;
+  if (!association(left,first)||!association(right ?? left,second)) {
+    return <p role="alert">The run identity or attempt does not belong to its selected grid.</p>;
+  }
   const result=left && manifest(left,right,[first,second]);
   return <>
-    <ReplayPair client={client} spaceA={spaceA} spaceB={spaceB} a={first} b={second}/>
+    <ReplayPair client={client} spaceA={spaceA} spaceB={spaceB} a={first} b={second}>
+      {result ? <div className="xp-row">
+        <button onClick={()=>download("comparison.json",JSON.stringify(result,null,2))}>Save comparison manifest</button>
+        <button onClick={()=>download("comparison.txt",textReport(result))}>Save comparison report</button>
+      </div> : <p>Preview the corresponding grid to export the reproducible comparison.</p>}
+    </ReplayPair>
     <div className="xp-pair">{[first,second].map((run,i)=><section key={i}>
       <h3>{i ? "B" : "A"} · {run.run_id}</h3>
+      <p>{association(i ? right ?? left : left,run)}</p>
       <code>{run.provenance?.execution_fingerprint}</code>
       <details open><summary>Verification and mechanical checks</summary>
         <div className="xp-table"><table><tbody>
-          {[...run.verification,...run.adapter_checks].map((c,j)=><tr key={j}>
+          {[...run.verification,...run.adapter_checks,...run.metrics].map((c,j)=><tr key={j}>
             <th>{c.label}</th><td>{c.value ?? "—"} {c.unit}</td>
             <td>{c.status==="not_evaluated" ? "Inconclusive" : c.status}</td>
           </tr>)}
@@ -85,14 +92,10 @@ function Pair({client,spaceA,spaceB,a,b,left,right}:Props & {a:string;b:string})
       </details>
     </section>)}</div>
     <p>Published checks apply to the individual runs. A two-run difference cannot establish convergence or uncertainty. No empirical validation or sensitivity classification is supported here.</p>
-    {result ? <div className="xp-row">
-      <button onClick={()=>download("comparison.json",JSON.stringify(result,null,2))}>Save comparison manifest</button>
-      <button onClick={()=>download("comparison.txt",textReport(result))}>Save comparison report</button>
-    </div> : <p>Preview the corresponding grid to export the reproducible comparison.</p>}
   </>;
 }
 
-function ReplayPair({client,spaceA,spaceB,a,b}:Pick<Props,"client"|"spaceA"|"spaceB"> & {a:Evidence;b:Evidence}) {
+function ReplayPair({client,spaceA,spaceB,a,b,children}:Pick<Props,"client"|"spaceA"|"spaceB"> & {a:Evidence;b:Evidence;children: React.ReactNode}) {
   const first=useAcceptedLabData(client,{source:"run",id:a.run_id},spaceA);
   const second=useAcceptedLabData(client,{source:"run",id:b.run_id},spaceB);
   const trace=a.canonical_trace!, other=b.canonical_trace!;
@@ -103,13 +106,13 @@ function ReplayPair({client,spaceA,spaceB,a,b}:Pick<Props,"client"|"spaceA"|"spa
     return {t,x,y,delta:y.map((v,i)=>v-x[i]!)};
   },[trace,other]);
   const aligned=(d:LabData|null,e:Evidence)=>d?.recording.trajectory_sha256===e.provenance?.trajectory_sha256 &&
-    d && d.ref.id===e.run_id && d.frames.kinematics.t.length===series.t.length &&
-    d.frames.kinematics.t.every((v,i)=>v===series.t[i]);
+    d && d.ref.id===e.run_id && [d.frames.pose,d.frames.kinematics,d.frames.kinetics].every(table =>
+      table.t.length===series.t.length && table.t.every((v,i)=>v===series.t[i]));
   if (first.pending.status==="loading" || second.pending.status==="loading") return <p role="status">Reading verified scene frames…</p>;
   if (first.pending.status==="error" || second.pending.status==="error" ||
       !aligned(first.data,a) || !aligned(second.data,b) || !first.data || !second.data)
     return <p role="alert">Scene identity or sample grid unavailable. Linked replay is withheld.</p>;
-  return <Synchronized first={first.data} second={second.data} {...series} unit={trace.unit} label={trace.label}/>;
+  return <><Synchronized first={first.data} second={second.data} {...series} unit={trace.unit} label={trace.label}/>{children}</>;
 }
 
 function Synchronized({first,second,t,x,y,delta,unit,label}: {
@@ -127,7 +130,7 @@ function Synchronized({first,second,t,x,y,delta,unit,label}: {
   usePlaybackClock();
   return <div className="xp-scenes lab">
     <div className="xp-pair">{[first,second].map((value,i)=>
-      <div key={i}><h3>{i?"B":"A"} · {value.ref.id}</h3><LabDataProvider value={value}><Stage/></LabDataProvider></div>
+      <div key={i}><h3>{i?"B":"A"} · {value.ref.id}</h3><LabDataProvider value={value}><Stage comparison/></LabDataProvider></div>
     )}</div>
     <LabDataProvider value={first}><Timeline/></LabDataProvider>
     <p>Clock and phase markers follow A. Both trajectories use the same timestamps. No interpolation.</p>

@@ -411,7 +411,10 @@ function decodeRunEntry(value: unknown): RunEntry | null {
   const id = runId(object.run_id);
   const status = oneOf<RunStatus>([...RUN_READ_STATUSES, ...RUN_PROGRESS_STATES], object.status);
   const reasons = list(object.reasons, text);
-  const caseId = typeof object.case_id === "string" && (object.case_id === "" || IDENTIFIER.test(object.case_id)) ? object.case_id : null;
+  // A sealed failure may predate derivation and have no case metadata. Use the
+  // existing empty label only for explicit absence on a non-playable entry.
+  const caseId = object.case_id === null && status !== "verified" ? ""
+    : object.case_id === "" ? "" : identifier(object.case_id);
   const configuration = numbers(object.configuration);
   const progress = nullable(object.progress, decodeRunProgressResponse);
   const execution = nullable(object.execution_evidence_digest, digest);
@@ -801,6 +804,19 @@ export function decodeRunEvidenceResponse(value: unknown): RunEvidenceResponse |
     return null;
   }
   const factorCase = asObject(runRecord.factor_case);
+  let experiment: RunEvidenceResponse["experiment"];
+  let study: DefinitionIdentity | undefined;
+  if (runRecord.experiment !== undefined) {
+    const link = asObject(runRecord.experiment);
+    const identity = decodeDefinition(runRecord.study);
+    const plan_digest = digest(link?.plan_digest);
+    const ordinal = count(link?.ordinal), replicate = count(link?.replicate), attempt = count(link?.attempt);
+    const seed = identifier(link?.seed);
+    if (!identity || !plan_digest || ordinal === null || ordinal >= 128 || replicate === null ||
+        !attempt || attempt > 8 || !seed || !/^-?\d+$/.test(seed)) return null;
+    experiment = {plan_digest, ordinal, replicate, attempt, seed};
+    study = identity;
+  }
   const caseId = factorCase === null ? null : identifier(factorCase.case_id);
   const configuration = factorCase === null ? {} : numbers(factorCase.values);
   const failure = runRecord.failure === undefined || runRecord.failure === null ? null : text(runRecord.failure);
@@ -840,6 +856,7 @@ export function decodeRunEvidenceResponse(value: unknown): RunEvidenceResponse |
     adapter_checks: adapterChecks,
     claim: claim === null ? null : (claim as string),
     canonical_trace: canonicalTrace,
+    ...(experiment && study ? {experiment,study} : {}),
   };
 }
 

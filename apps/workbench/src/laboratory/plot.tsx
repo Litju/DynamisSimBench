@@ -74,7 +74,8 @@ export function Plot(props: PlotProps) {
   const seek = useLaboratoryStore((state) => state.seek);
   const pause = useLaboratoryStore((state) => state.pause);
 
-  const innerWidth = Math.max(1, width - MARGIN.left - MARGIN.right);
+  const left = digits > 4 ? 68 : MARGIN.left;
+  const innerWidth = Math.max(1, width - left - MARGIN.right);
   const innerHeight = Math.max(1, height - MARGIN.top - MARGIN.bottom);
   const [yMin, yMax] = useMemo(() => {
     if (domain !== undefined) {
@@ -87,7 +88,7 @@ export function Plot(props: PlotProps) {
     }
     return base;
   }, [series, domain, bound]);
-  const x = (time: number) => MARGIN.left + (time / Math.max(duration, 1e-9)) * innerWidth;
+  const x = (time: number) => left + (time / Math.max(duration, 1e-9)) * innerWidth;
   const y = (value: number) => MARGIN.top + (1 - (value - yMin) / Math.max(yMax - yMin, 1e-12)) * innerHeight;
 
   const paths = useMemo(
@@ -112,7 +113,7 @@ export function Plot(props: PlotProps) {
         return d;
       }),
     // x and y are functions of these inputs only.
-    [series, t, width, height, yMin, yMax, duration],
+    [series, t, width, height, yMin, yMax, duration, left],
   );
 
   // Fewer ticks where there is little room, and no time label under the axis unit: labels never
@@ -127,7 +128,7 @@ export function Plot(props: PlotProps) {
     const rect = event.currentTarget.getBoundingClientRect();
     const scale = width / Math.max(1, rect.width);
     const px = (event.clientX - rect.left) * scale;
-    const time = ((px - MARGIN.left) / innerWidth) * duration;
+    const time = ((px - left) / innerWidth) * duration;
     seek(Math.min(Math.max(time, 0), duration));
   };
 
@@ -195,8 +196,8 @@ export function Plot(props: PlotProps) {
           <g className="lab-plot-grid">
             {yTicks.map((tick) => (
               <g key={tick}>
-                <line x1={MARGIN.left} x2={width - MARGIN.right} y1={y(tick)} y2={y(tick)} />
-                <text x={MARGIN.left - 6} y={y(tick) + 3} textAnchor="end">
+                <line x1={left} x2={width - MARGIN.right} y1={y(tick)} y2={y(tick)} />
+                <text x={left - 6} y={y(tick) + 3} textAnchor="end">
                   {Math.abs(tick) >= 100 ? tick.toFixed(0) : Number(tick.toPrecision(3))}
                 </text>
               </g>
@@ -209,12 +210,12 @@ export function Plot(props: PlotProps) {
             <text x={width - MARGIN.right} y={height - 8} textAnchor="end" className="lab-plot-axis-unit">
               t s
             </text>
-            <line className="lab-plot-axis" x1={MARGIN.left} x2={MARGIN.left} y1={MARGIN.top} y2={MARGIN.top + innerHeight} />
-            <line className="lab-plot-axis" x1={MARGIN.left} x2={width - MARGIN.right} y1={MARGIN.top + innerHeight} y2={MARGIN.top + innerHeight} />
+            <line className="lab-plot-axis" x1={left} x2={left} y1={MARGIN.top} y2={MARGIN.top + innerHeight} />
+            <line className="lab-plot-axis" x1={left} x2={width - MARGIN.right} y1={MARGIN.top + innerHeight} y2={MARGIN.top + innerHeight} />
           </g>
           {bound !== undefined && (
             <g className="lab-plot-bound">
-              <line x1={MARGIN.left} x2={width - MARGIN.right} y1={y(bound.value)} y2={y(bound.value)} />
+              <line x1={left} x2={width - MARGIN.right} y1={y(bound.value)} y2={y(bound.value)} />
               <text x={width - MARGIN.right - 4} y={y(bound.value) - 4} textAnchor="end">
                 {bound.label}
               </text>
@@ -235,6 +236,7 @@ export function Plot(props: PlotProps) {
           </g>
           {linked && (
             <Playhead
+              times={t}
               series={series}
               x={x}
               y={y}
@@ -275,12 +277,14 @@ export function Plot(props: PlotProps) {
 }
 
 const Playhead = memo(function Playhead({
+  times,
   series,
   x,
   y,
   top,
   bottom,
 }: {
+  times: Float64Array;
   series: readonly PlotSeries[];
   x: (time: number) => number;
   y: (value: number) => number;
@@ -288,8 +292,7 @@ const Playhead = memo(function Playhead({
   bottom: number;
 }) {
   const frame = useLaboratoryStore((state) => state.frame);
-  const time = useLaboratoryStore((state) => state.time);
-  const px = x(time);
+  const px = x(at(times, frame));
   return (
     <g className="lab-plot-playhead" data-frame={frame}>
       <line x1={px} x2={px} y1={top} y2={bottom} />
@@ -314,7 +317,8 @@ function Legend({ series, digits, linked }: { series: readonly PlotSeries[]; dig
             <line x1="0" x2="18" y1="3" y2="3" stroke={entry.color} strokeWidth="2" strokeDasharray={entry.dashed === true ? "4 3" : undefined} />
           </svg>
           <span title={entry.label}>{entry.label}</span>
-          {linked && <output>{formatNumber(at(entry.values, frame), digits)}</output>}
+          {linked && <output>{digits > 4 && Math.abs(at(entry.values, frame)) < 10 ** (1 - digits) && at(entry.values, frame) !== 0
+            ? at(entry.values, frame).toExponential(3) : formatNumber(at(entry.values, frame), digits)}</output>}
         </li>
       ))}
     </ul>

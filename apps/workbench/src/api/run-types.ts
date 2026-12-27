@@ -277,6 +277,8 @@ export interface AdapterCheckView {
 
 /** `GET /workspaces/{id}/runs/{run}/evidence` */
 export interface RunEvidenceResponse {
+  readonly experiment?: { plan_digest:string; ordinal:number; replicate:number; attempt:number; seed:string };
+  readonly study?: DefinitionIdentity;
   readonly run_id: string;
   readonly status: RunReadStatus;
   readonly reasons: readonly string[];
