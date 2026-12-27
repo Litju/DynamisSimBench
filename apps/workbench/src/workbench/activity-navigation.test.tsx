@@ -99,6 +99,10 @@ describe("the Activity panel across navigation", () => {
 
     const activity = screen.getByRole("region", { name: "Activity" });
     expect(await within(activity).findByText("Workspace opened")).toBeInTheDocument();
+    const events = within(activity).getByRole("list", { name: "Recent application events" });
+    expect(events.tabIndex).toBe(0);
+    events.focus();
+    expect(events).toHaveFocus();
 
     // Still one subscription, and it is the same open connection: navigation neither
     // cancelled it nor asked for a second stream.
