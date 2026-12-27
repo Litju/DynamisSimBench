@@ -224,6 +224,13 @@ test("approved shell preserves selection, pane controls and latest source status
   await expect(inspector.getByRole("listitem").first()).toBeVisible();
   await expect(list.getByRole("option", { selected: true })).toHaveAccessibleName(/Invalid definition schema/i);
   await expect(page.getByRole("navigation", { name: "Open sources" })).toContainText(harness.workspace.validReference);
+  const events = page.getByRole("list", { name: "Recent application events" });
+  await expect.poll(() => events.evaluate(el => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
+  await events.press("End");
+  await expect(events).toBeFocused();
+  await expect.poll(() => events.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  await events.press("Home");
+  await expect.poll(() => events.evaluate(el => el.scrollTop)).toBe(0);
   await page.getByRole("link", { name: "Open in the laboratory", exact: true }).click();
   await page.waitForURL(/\/laboratory\?workspace=/);
   await page.getByRole("navigation", { name: "Folios" }).getByRole("button", { name: /Study & Runs/ }).click();

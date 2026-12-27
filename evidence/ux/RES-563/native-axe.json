@@ -1,0 +1,268 @@
+[
+  {
+    "state": "workspace-dark",
+    "before": {
+      "version": "4.13.0",
+      "theme": "dark",
+      "px": 1,
+      "overflow": 0,
+      "violations": [
+        {
+          "id": "aria-required-children",
+          "count": 1,
+          "example": ".pr-1",
+          "detail": "Fix any of the following:\n  Element has children which are not allowed: h3"
+        },
+        {
+          "id": "scrollable-region-focusable",
+          "count": 1,
+          "example": "ol",
+          "detail": "Fix any of the following:\n  Element should have focusable content\n  Element should be focusable"
+        }
+      ],
+      "incomplete": [],
+      "contrastPassed": 117
+    },
+    "after": {
+      "version": "4.13.0",
+      "theme": "dark",
+      "px": 1,
+      "overflow": 0,
+      "violations": [],
+      "incomplete": [],
+      "contrastPassed": 115
+    }
+  },
+  {
+    "state": "workspace-light",
+    "before": {
+      "version": "4.13.0",
+      "theme": "light",
+      "px": 1,
+      "overflow": 0,
+      "violations": [
+        {
+          "id": "aria-required-children",
+          "count": 1,
+          "example": ".pr-1",
+          "detail": "Fix any of the following:\n  Element has children which are not allowed: h3"
+        },
+        {
+          "id": "scrollable-region-focusable",
+          "count": 1,
+          "example": "ol",
+          "detail": "Fix any of the following:\n  Element should have focusable content\n  Element should be focusable"
+        }
+      ],
+      "incomplete": [],
+      "contrastPassed": 117
+    },
+    "after": {
+      "version": "4.13.0",
+      "theme": "light",
+      "px": 1,
+      "overflow": 0,
+      "violations": [],
+      "incomplete": [],
+      "contrastPassed": 115
+    }
+  },
+  {
+    "state": "long-name-dark",
+    "before": {
+      "version": "4.13.0",
+      "theme": "dark",
+      "px": 1,
+      "overflow": 0,
+      "violations": [
+        {
+          "id": "aria-required-children",
+          "count": 1,
+          "example": ".pr-1",
+          "detail": "Fix any of the following:\n  Element has children which are not allowed: h3"
+        },
+        {
+          "id": "scrollable-region-focusable",
+          "count": 1,
+          "example": "ol",
+          "detail": "Fix any of the following:\n  Element should have focusable content\n  Element should be focusable"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "count": 8,
+          "example": "div:nth-child(2) > dt",
+          "detail": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+        }
+      ],
+      "contrastPassed": 94
+    },
+    "after": {
+      "version": "4.13.0",
+      "theme": "dark",
+      "px": 1,
+      "overflow": 0,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "count": 6,
+          "example": "div:nth-child(2) > dt",
+          "detail": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+        }
+      ],
+      "contrastPassed": 94
+    }
+  },
+  {
+    "state": "long-name-light",
+    "before": {
+      "version": "4.13.0",
+      "theme": "light",
+      "px": 1,
+      "overflow": 0,
+      "violations": [
+        {
+          "id": "aria-required-children",
+          "count": 1,
+          "example": ".pr-1",
+          "detail": "Fix any of the following:\n  Element has children which are not allowed: h3"
+        },
+        {
+          "id": "scrollable-region-focusable",
+          "count": 1,
+          "example": "ol",
+          "detail": "Fix any of the following:\n  Element should have focusable content\n  Element should be focusable"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "count": 8,
+          "example": "div:nth-child(2) > dt",
+          "detail": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+        }
+      ],
+      "contrastPassed": 94
+    },
+    "after": {
+      "version": "4.13.0",
+      "theme": "light",
+      "px": 1,
+      "overflow": 0,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "count": 6,
+          "example": "div:nth-child(2) > dt",
+          "detail": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+        }
+      ],
+      "contrastPassed": 94
+    }
+  },
+  {
+    "state": "modules-dark",
+    "before": {
+      "version": "4.13.0",
+      "theme": "dark",
+      "px": 1,
+      "overflow": 0,
+      "violations": [
+        {
+          "id": "aria-required-children",
+          "count": 1,
+          "example": ".pr-1",
+          "detail": "Fix any of the following:\n  Element has children which are not allowed: h3"
+        },
+        {
+          "id": "scrollable-region-focusable",
+          "count": 1,
+          "example": "ol",
+          "detail": "Fix any of the following:\n  Element should have focusable content\n  Element should be focusable"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "count": 90,
+          "example": ".wb-modebar > button:nth-child(1)",
+          "detail": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+        }
+      ],
+      "contrastPassed": 70
+    },
+    "after": {
+      "version": "4.13.0",
+      "theme": "dark",
+      "px": 1,
+      "overflow": 0,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "count": 88,
+          "example": ".wb-modebar > button:nth-child(1)",
+          "detail": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+        }
+      ],
+      "contrastPassed": 70
+    }
+  },
+  {
+    "state": "modules-light",
+    "before": {
+      "version": "4.13.0",
+      "theme": "light",
+      "px": 1,
+      "overflow": 0,
+      "violations": [
+        {
+          "id": "aria-required-children",
+          "count": 1,
+          "example": ".pr-1",
+          "detail": "Fix any of the following:\n  Element has children which are not allowed: h3"
+        },
+        {
+          "id": "color-contrast",
+          "count": 3,
+          "example": "span[title=\"Laboratory folio III\"]",
+          "detail": "Fix any of the following:\n  Element has insufficient color contrast of 3.7 (foreground color: #ee4408, background color: #fbfbf9, font size: 9.0pt (12px), font weight: normal). Exp"
+        },
+        {
+          "id": "scrollable-region-focusable",
+          "count": 1,
+          "example": "ol",
+          "detail": "Fix any of the following:\n  Element should have focusable content\n  Element should be focusable"
+        }
+      ],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "count": 92,
+          "example": "span[title=\"Laboratory folio I\"]",
+          "detail": "Fix any of the following:\n  Element content is too short to determine if it is actual text content"
+        }
+      ],
+      "contrastPassed": 65
+    },
+    "after": {
+      "version": "4.13.0",
+      "theme": "light",
+      "px": 1,
+      "overflow": 0,
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "count": 88,
+          "example": ".wb-modebar > button:nth-child(1)",
+          "detail": "Fix any of the following:\n  Element's background color could not be determined because it is overlapped by another element"
+        }
+      ],
+      "contrastPassed": 70
+    }
+  }
+]

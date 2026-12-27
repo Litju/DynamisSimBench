@@ -39,7 +39,7 @@ export function ActivityPanel() {
         {feed.entries.length === 0 ? (
           <p className="text-sm text-slate-500">{emptyText(feed.streamState)}</p>
         ) : (
-          <ol className="max-h-32 space-y-1 overflow-y-auto text-sm">
+          <ol aria-label="Recent application events" tabIndex={0} className="max-h-32 space-y-1 overflow-y-auto text-sm">
             {feed.entries.map((entry) => (
               <li key={entry.id} className="flex min-w-0 items-baseline gap-2">
                 <span className="text-xs text-slate-400">·</span>

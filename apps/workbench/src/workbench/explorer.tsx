@@ -165,9 +165,9 @@ export function ExplorerPane({
               role="group"
               aria-label={`${group.category} / ${group.kind}`}
             >
-              <h3 className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <div aria-hidden="true" className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
                 {group.category} / {group.kind}
-              </h3>
+              </div>
               <ul className="mt-1 space-y-0.5" role="presentation">
                 {group.artifacts.map((artifact) => (
                   <li key={artifact.artifact_id} role="presentation">

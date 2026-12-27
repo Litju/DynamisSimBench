@@ -3053,7 +3053,7 @@ a.wb-modules-item[aria-current="page"] .wb-modules-label {
   font-family: var(--font-display);
   font-size: 12px;
   font-weight: 400;
-  color: var(--dy-ember);
+  color: var(--dy-ember-ink);
 }
 .wb-modules-note {
   font-size: 11px;

@@ -222,6 +222,13 @@ test("header controls and command search stay accessible across desktop widths a
       await expect(panel).toBeVisible();
       await page.keyboard.press("Tab");
       await expect(panel.getByRole("link", { name: /Open workspace/ })).toBeFocused();
+      // The signature shape colour is not the shared palette's text colour.
+      await expect(panel.locator(".wb-modules-numeral").first()).toHaveCSS(
+        "color",
+        (await page.locator("html").getAttribute("data-theme")) === "light"
+          ? "rgb(191, 50, 6)"
+          : "rgb(255, 125, 77)",
+      );
       const bounds = (await panel.boundingBox())!;
       expect(bounds.x).toBeGreaterThanOrEqual(0);
       expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);

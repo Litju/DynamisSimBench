@@ -113,9 +113,13 @@ describe("the workspace workbench", () => {
     const source = readySource();
     await renderWorkspace(discoveryHandler(), source);
 
-    expect(screen.getByRole("heading", { name: "benchmarks / benchmark" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "studies / factor" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "benchmarks / scenario" })).toBeInTheDocument();
+    const list = within(screen.getByRole("listbox", { name: "Workspace artifacts" }));
+    expect(list.queryByRole("heading")).not.toBeInTheDocument();
+    for (const name of ["benchmarks / benchmark", "studies / factor", "benchmarks / scenario"]) {
+      const group = list.getByRole("group", { name });
+      expect(within(group).getByRole("option")).toBeInTheDocument();
+      expect(within(group).getByText(name)).toBeVisible();
+    }
     expect(screen.getByText(/structural issue.*list truncated/i)).toBeInTheDocument();
     expect(screen.getByText("3 artifacts")).toBeInTheDocument();
     expect(screen.getByText("2 valid")).toBeInTheDocument();
