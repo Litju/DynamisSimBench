@@ -48,12 +48,13 @@ ADAPTER_IMPLEMENTATION_DIGESTS: Final[dict[str, str]] = {
     "windows-x86-64": "c024663ffae375028a51ad6159c3f89a5f1ebb06f0e63694a9420b9f68d7abac",
     "linux-x86-64": "fecf8f2a218e4061ef938a7afb37569f4d2b6d0c6f0e33b2e6a5b45144d86c49",
 }
-"""The pinned reference adapter implementation digests computed from the RES-565 source.
+"""The pinned reference adapter implementation digests, re-accepted by the owner on 2026-12-27.
 
-The original ten-file B2 digests (2026-11-25), the eleven-file re-acceptance after RES-625
-(2026-12-27) and the schema-2 values are historical. RES-565 corrected the gravity metadata
-and versioned the reference definitions, changing ``reference.py`` and ``reference_case.py``.
-These eleven-file digests require renewed owner acceptance before merge (2026-12-27).
+The original ten-file B2 digests (2026-11-25) and the eleven-file re-acceptance after RES-625
+(2026-12-27) are historical. RES-565 corrected the gravity sign-convention metadata and
+versioned the reference definitions, changing ``reference.py`` and ``reference_case.py``; the
+owner conditionally re-accepted the resulting eleven-file digests for the pinned reference
+only on 2026-12-27 after exact-head qualification and named review approval.
 """
 
 
@@ -65,13 +66,14 @@ PROTECTED_IMPLEMENTATION_DIGESTS: Final[dict[str, str]] = {
     "windows-x86-64": "d6531cbfd42e703d4296cac286283df1594b06df555597c33317887e0b3ebfb4",
     "linux-x86-64": "df3f60aeba5fde21c61f8f5a985ed740085427771313427970c8e13ce82976b3",
 }
-"""`dynamisbench.mujoco.implementation-identity/2` values for the RES-565 corrected source.
+"""`dynamisbench.mujoco.implementation-identity/2` re-accepted conditionally on 2026-12-27.
 
 This identity includes the 11 adapter source files, the exact materialized model hash, and
 protected_contracts.py, protected_worker.py and protected_bootstrap.py. The 2026-12-27
-RES-555/625 values and the original 13-file digests accepted on 2026-11-26 are historical.
-Renewed owner acceptance of these values is required before merge; no mutation of a bound
-file may silently change them. The model and solver remain the pinned reference; the
+RES-555/625 schema-2 values and the original 13-file digests accepted on 2026-11-26 are
+historical. The owner conditionally re-accepted these RES-565 values for the pinned reference
+only on 2026-12-27 after exact-head qualification and named review approval; no mutation of a
+bound file may silently change them. The model and solver remain the pinned reference; the
 native-output ADR-027 gate remains separate.
 """
 

@@ -1,7 +1,7 @@
 # RES-555 — conditionally accepted expanded adapter-manifest identity
 
-Status: **CONDITIONALLY OWNER ACCEPTED 2026-11-26; RE-ACCEPTED 2026-12-27 AFTER RES-625 (PR #46). SUPERVISOR ENFORCEMENT IMPLEMENTED; HUMAN REVIEW AND MERGE PENDING. PRODUCTION UI/API ACTIVATION REFUSED.**
-The owner accepted the exact 13-file schema-2 digest values for the fixed MuJoCo reference in [Linear RES-555](https://linear.app/alignerr-cmj/issue/RES-555/db-33-content-addressed-modeldefinition-materialization-worker-input) (`a6712040`) on 2026-11-26. RES-625 / PR #46 then added `dynamisbench/adapters/mujoco/platform_identity.py` to `reference.ADAPTER_SOURCE_FILES` and changed `reference.py`; on 2026-12-27 the owner conditionally re-accepted the resulting 11-file adapter identity and 14-file schema-2 identity for the pinned reference only. The protected supervisor reconstructs and enforces those bytes as an **additional** profile-level identity, while the v1 wire adapter identity is the historical adapter digest over the same 11-file source manifest. The named independent human reviewer must approve the dual-binding implementation against D3/D4 before merge.
+Status: **CONDITIONALLY OWNER ACCEPTED 2026-11-26; RE-ACCEPTED 2026-12-27 AFTER RES-625 (PR #46) AND RES-565; SUPERVISOR ENFORCEMENT IMPLEMENTED; OWNER INDEPENDENT REVIEW AND MERGE AUTHORIZATION RECORDED; PRODUCTION UI/API ACTIVATION REFUSED.**
+The owner accepted the exact 13-file schema-2 digest values for the fixed MuJoCo reference in [Linear RES-555](https://linear.app/alignerr-cmj/issue/RES-555/db-33-content-addressed-modeldefinition-materialization-worker-input) (`a6712040`) on 2026-11-26. RES-625 / PR #46 then added `dynamisbench/adapters/mujoco/platform_identity.py` to `reference.ADAPTER_SOURCE_FILES` and changed `reference.py`; on 2026-12-27 the owner conditionally re-accepted the resulting 11-file adapter identity and 14-file schema-2 identity for the pinned reference only. RES-565 then corrected the gravity metadata and changed `reference.py` and `reference_case.py`; on 2026-12-27 the owner conditionally re-accepted the regenerated identities after exact-head qualification and named independent review approval (see below). The protected supervisor reconstructs and enforces those bytes as an **additional** profile-level identity, while the v1 wire adapter identity is the historical adapter digest over the same 11-file source manifest. Named independent review approval of the dual-binding implementation and the RES-565 acceptance was recorded on 2026-12-27 in Linear RES-565 (comments `3e124f5f-954f-4d22-93cf-ce3c1fd29a87` and `f87967c4-123b-4ac0-9e53-31daa72f70b0`).
 
 ## 1. Why this is a new decision
 
@@ -59,6 +59,47 @@ current authority.
 | adapter `.../1` | Linux x86-64 | `f87d25530985396fc41fdc84fbb1dc2c3b12876cc85d59fe13f0268f32b77599` | 11 |
 | schema-2 `.../2` | Windows x86-64 | `ca0b21d6367200795e0fa29f677fb3a323aa3b5d55aad5cf49f1ab5e11dc94bb` | 14 |
 | schema-2 `.../2` | Linux x86-64 | `f8ba8cd9cae69cc2db4dd6e36455de55ed7666fe2fd00fd948e96bab0b579ea3` | 14 |
+
+### 2026-12-27 re-acceptance after RES-565
+
+RES-565 corrected the `q.pendulum.gravity` sign-convention metadata and versioned the reference
+definitions (gravity, benchmark and realization to 1.0.1), changing two bound adapter source
+files:
+
+- `reference.py` is now
+  `edbd0008a81b4c3ed5f168517a0f3fb4142d2706f65a89640ff06417227a6a01` (was
+  `ad3139adfe4ff718464d15d576c8394455f10eecad53dee5c5c08a7f28701d86`);
+- `reference_case.py` is now
+  `9a120a3a98bf34503b7ca14c2c439f9ba5d64a055d1bcef60a6d23e21a4eac04` (was
+  `7078b12a9ba801f039408bdcc08e4bf048363b17c3accbd5dcc81e2d7b004d42`);
+- every other bound file is byte-for-byte unchanged.
+
+In the RES-565 re-acceptance request on 2026-12-27 the owner selected **“Re-accept &
+authorize merge”**: conditional acceptance of the new 11-file adapter identity and 14-file
+schema-2 production identity for the pinned MuJoCo reference only, under the same conditions
+as the earlier acceptances (no production/UI activation, no adapter-version change, no
+empirical claim, later change requires a new owner decision). Named independent scientific
+review approval (Litju, repository owner) and merge authorization were recorded on PR #47
+exact head `7bf32533290c5446e136bd81687ac61f78e8a7fb`; the earlier 2026-11-25, 2026-11-26 and
+RES-555/625 values remain historical and are not current authority.
+
+| Identity | Platform | Re-accepted digest (2026-12-27 after RES-565) | Files |
+|---|---|---|---:|
+| adapter `.../1` | Windows x86-64 | `c024663ffae375028a51ad6159c3f89a5f1ebb06f0e63694a9420b9f68d7abac` | 11 |
+| adapter `.../1` | Linux x86-64 | `fecf8f2a218e4061ef938a7afb37569f4d2b6d0c6f0e33b2e6a5b45144d86c49` | 11 |
+| schema-2 `.../2` | Windows x86-64 | `d6531cbfd42e703d4296cac286283df1594b06df555597c33317887e0b3ebfb4` | 14 |
+| schema-2 `.../2` | Linux x86-64 | `df3f60aeba5fde21c61f8f5a985ed740085427771313427970c8e13ce82976b3` | 14 |
+
+Qualification evidence: hosted `quality` run `52070525760` at the PR #47 head
+`7bf32533290c5446e136bd81687ac61f78e8a7fb` passed all 12 checks on attempt 1 (eight ADR-025
+gates plus `res555-protected-supervisor`, `res555-protected-squat-native`,
+`res555-gate-b2-comparison`, `mujoco-receipt-comparison`); local Windows focused suites passed
+(27 + 18 tests including real-worker refusal of historical 1.0.0 definitions). Local Windows
+protected-reference qualification attempt 1 failed in fixture setup (`0xC0000005` in
+runtime-closure hashing after a 150 s faulthandler diagnostic) and is not claimed as a result;
+clean retry attempt 2 passed 10 tests with 1 Linux-only skip in 286.56 s. The regenerated
+machine-readable payload is [`adapter-manifest-candidate.json`](./adapter-manifest-candidate.json),
+checked by `test_protected_adapter_manifest.py`.
 
 ## 2. Conditionally accepted expanded production identity
 
@@ -132,6 +173,27 @@ activation, native output, canonicalization, assessment or sealing. ADR-027 rema
 
 ## 4. Owner decision
 
+### Current decision — 2026-12-27 re-acceptance after RES-565
+
+| Field | Owner entry |
+|---|---|
+| Accept the regenerated schema-2 identity and both 14-file digests after RES-565? | **YES, CONDITIONALLY, 2026-12-27; pinned-reference profile only. Earlier 2026-11-25, 2026-11-26 and RES-555/625 values are historical.** |
+| Re-accepted Windows adapter digest (`.../1`, 11 files) | `c024663ffae375028a51ad6159c3f89a5f1ebb06f0e63694a9420b9f68d7abac` |
+| Re-accepted Linux adapter digest (`.../1`, 11 files) | `fecf8f2a218e4061ef938a7afb37569f4d2b6d0c6f0e33b2e6a5b45144d86c49` |
+| Re-accepted Windows schema-2 digest (`.../2`, 14 files) | `d6531cbfd42e703d4296cac286283df1594b06df555597c33317887e0b3ebfb4` |
+| Re-accepted Linux schema-2 digest (`.../2`, 14 files) | `df3f60aeba5fde21c61f8f5a985ed740085427771313427970c8e13ce82976b3` |
+| Owner name / role | **Litju — repository owner; selected “Re-accept & authorize merge” on the 2026-12-27 RES-565 re-acceptance request; recorded in Linear RES-565 comment `3e124f5f-954f-4d22-93cf-ce3c1fd29a87`** |
+| Date | **2026-12-27** |
+| Named independent scientific review | **Litju — repository owner; 2026-12-27; approve the corrected gravity semantics/migration and dual binding on PR #47 exact head `7bf32533290c5446e136bd81687ac61f78e8a7fb`; recorded in Linear RES-565 comments `f87967c4-123b-4ac0-9e53-31daa72f70b0` and `3e124f5f-954f-4d22-93cf-ce3c1fd29a87`** |
+| Conditions (if any) | **Same conditions as 2026-11-26: exact-file identity implementation and Windows/Linux requalification; unchanged pinned MuJoCo reference; no production/UI/API activation, adapter-version change, empirical claim, ADR-027/native output, canonicalization, assessment or seal; merge authorized only after recording this acceptance and exact-head qualification of the resulting acceptance-record head; any later bound-file change requires a new owner decision.** |
+
+The owner conditionally accepted the **re-accepted RES-565 identity values**, recorded named
+independent scientific review approval and authorized merge. The machine-readable manifest
+records conditional acceptance; CI and this documentation cannot replace exact-head human
+review.
+
+### Historical owner decision — 2026-12-27 re-acceptance after RES-625 (historical)
+
 | Field | Owner entry |
 |---|---|
 | Accept the schema-2 identity and both re-accepted 14-file digests? | **YES, CONDITIONALLY, 2026-12-27 (re-acceptance after RES-625); pinned-reference profile only. The 2026-11-26 13-file acceptance is historical.** |
@@ -143,8 +205,7 @@ activation, native output, canonicalization, assessment or sealing. ADR-027 rema
 | Date | **2026-12-27 (re-acceptance); 2026-11-26 (original 13-file acceptance)** |
 | Conditions (if any) | **Same as 2026-11-26: exact-file identity implementation and Windows/Linux requalification; unchanged pinned MuJoCo reference; no production/UI activation or PR #35 merge until named independent human security/runtime/scientific review and all D3/D4 activation gates; no ADR-027/native output, canonicalization, assessment or seal** |
 
-The owner conditionally accepted the **re-accepted identity values**, and the production
-supervisor's separate enforcement is implemented and under qualification. The
-machine-readable manifest records conditional acceptance, not a human security/runtime/scientific
-sign-off. A named reviewer must review the exact final head, including the dual v1/v2 binding
-distinction; CI and this documentation cannot replace that sign-off.
+The owner conditionally accepted those historical values; the production supervisor's separate
+enforcement is implemented and qualified. A named reviewer must review the exact final head,
+including the dual v1/v2 binding distinction; CI and this documentation cannot replace that
+sign-off.

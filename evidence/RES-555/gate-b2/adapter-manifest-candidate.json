@@ -428,8 +428,8 @@
       "worker.py"
     ]
   },
-  "declaration": "RES-565 corrected the pendulum gravity sign-convention metadata and versioned the benchmark and realization to 1.0.1, changing reference.py and reference_case.py. The regenerated 11-file adapter and 14-file schema-2 digests are pending renewed owner acceptance; the 2026-12-27 RES-555/625 values and earlier digests remain historical. The protected supervisor verifies schema-2 in addition to the protocol-v1 adapter identity. Human review, renewed acceptance and merge remain required.",
+  "declaration": "Owner conditionally re-accepted both 14-file schema-2 digests and both 11-file adapter digests for the fixed MuJoCo reference on 2026-12-27, after RES-565 corrected the pendulum gravity sign-convention metadata and versioned the benchmark and realization to 1.0.1 (changing reference.py and reference_case.py). The 2026-12-27 RES-555/625 values and the earlier 2026-11-25 and 2026-11-26 digests are historical. The protected supervisor verifies schema-2 in addition to the preserved protocol-v1 adapter identity. Named independent scientific review approval and merge authorization are recorded in Linear RES-565.",
   "dependency_closure_digest": "6a2f7ad6b36c71ac3c17466934843666efe35d743502be64837bb322f8275d5c",
   "schema": "dynamisbench.res555.adapter-manifest-candidate/1",
-  "status": "owner-reacceptance-pending-res565"
+  "status": "owner-accepted-conditional-dual-binding"
 }

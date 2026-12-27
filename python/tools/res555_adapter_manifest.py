@@ -6,7 +6,8 @@ The owner conditionally accepted the RES-550/B2 ten-file adapter implementation 
 the owner conditionally re-accepted the resulting eleven-file adapter identity and its
 14-file schema-2 production identity for the pinned MuJoCo reference on 2026-12-27. RES-565
 then corrected the pendulum gravity metadata and changed ``reference.py`` and
-``reference_case.py``; the regenerated identity values require renewed owner acceptance.
+``reference_case.py``; the owner conditionally re-accepted the regenerated identities on
+2026-12-27 after exact-head qualification and named review approval.
 
 This tool computes the exact replacement identity - schema
 ``dynamisbench.mujoco.implementation-identity/2`` with a second
@@ -69,7 +70,7 @@ def build_document(*, source_root: Path | None = None) -> dict[str, Any]:
     manifest = platforms[PLATFORMS[0]]["payload"]
     return {
         "schema": REQUEST_SCHEMA,
-        "status": "owner-reacceptance-pending-res565",
+        "status": "owner-accepted-conditional-dual-binding",
         "accepted_identity": {
             "schema": reference.IMPLEMENTATION_IDENTITY_SCHEMA,
             "digests": dict(ADAPTER_IMPLEMENTATION_DIGESTS),
@@ -86,13 +87,14 @@ def build_document(*, source_root: Path | None = None) -> dict[str, Any]:
         },
         "dependency_closure_digest": manifest["dependency_closure"]["digest"],
         "declaration": (
-            "RES-565 corrected the pendulum gravity sign-convention metadata and versioned "
-            "the benchmark and realization to 1.0.1, changing reference.py and "
-            "reference_case.py. The regenerated 11-file adapter and 14-file schema-2 digests "
-            "are pending renewed owner acceptance; the 2026-12-27 RES-555/625 values and "
-            "earlier digests remain historical. The protected supervisor verifies schema-2 "
-            "in addition to the protocol-v1 adapter identity. Human review, renewed "
-            "acceptance and merge remain required."
+            "Owner conditionally re-accepted both 14-file schema-2 digests and both 11-file "
+            "adapter digests for the fixed MuJoCo reference on 2026-12-27, after RES-565 "
+            "corrected the pendulum gravity sign-convention metadata and versioned the "
+            "benchmark and realization to 1.0.1 (changing reference.py and reference_case.py). "
+            "The 2026-12-27 RES-555/625 values and the earlier 2026-11-25 and 2026-11-26 "
+            "digests are historical. The protected supervisor verifies schema-2 in addition "
+            "to the preserved protocol-v1 adapter identity. Named independent scientific "
+            "review approval and merge authorization are recorded in Linear RES-565."
         ),
     }
 
