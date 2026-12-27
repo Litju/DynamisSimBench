@@ -96,6 +96,8 @@ export function ModulesMenu() {
         return workspaceId !== null && /^\/workspace\/[^/]+\/?$/.test(pathname);
       case "external-results":
         return workspaceId !== null && /\/results\/?$/.test(pathname);
+      case "experiments":
+        return workspaceId !== null && /\/experiments\/?$/.test(pathname);
       default:
         return false;
     }

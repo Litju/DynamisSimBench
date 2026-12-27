@@ -116,6 +116,17 @@ describe("the run list", () => {
     (withProgress.progress as Mutable).run_id = "run-0000000000-001";
     expect(decodeRunListResponse(mismatched)).toBeNull();
   });
+
+  it("keeps verified neighbors when a sealed failure lacks a derived case", () => {
+    const snapshot = copy(RUN_LIST);
+    const rows = snapshot.runs as Mutable[];
+    const failed = rows.find(row => row.status === "rejected")!;
+    failed.status = "failed";
+    failed.case_id = null;
+    expect(decodeRunListResponse(snapshot)?.runs).toHaveLength(rows.length);
+    rows.find(row => row.status === "verified")!.case_id = null;
+    expect(decodeRunListResponse(snapshot)).toBeNull();
+  });
 });
 
 const CANONICAL_TRACE = {

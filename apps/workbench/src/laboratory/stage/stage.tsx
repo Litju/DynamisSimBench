@@ -76,7 +76,7 @@ const PRESET_LABELS: Record<ViewPreset, string> = {
   plan: "Plan",
 };
 
-export function Stage() {
+export function Stage({ comparison = false }: { comparison?: boolean } = {}) {
   const data = useLabData();
   const theme = useUiStore((state) => state.theme);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -537,9 +537,9 @@ export function Stage() {
       data-figure={figureMode === "anatomical" && figure !== null ? "anatomical" : "scientific"}
     >
       <div className="lab-stage-controls">
-        <Disclosure className="lab-model-control" label={<><Layers size={15} aria-hidden />Recordings &amp; model</>}>
+        {!comparison && <Disclosure className="lab-model-control" label={<><Layers size={15} aria-hidden />Recordings &amp; model</>}>
           <Rail />
-        </Disclosure>
+        </Disclosure>}
         <Disclosure className="lab-camera-control" label={<><Camera size={15} aria-hidden />View · {PRESET_LABELS[view]}</>}>
           <div className="lab-stage-tools" role="toolbar" aria-label="View">
             {VIEW_PRESETS.map((preset, i) => (

@@ -346,14 +346,15 @@ describe("the workbench cannot mutate authority", () => {
     }
   });
 
-  it("has no write verb in the HTTP client except root selection and the three run commands", () => {
+  it("only posts root selection, run commands and bounded experiment requests", () => {
     const client = sourceOf("api/client.ts");
 
     expect(client).not.toMatch(/method:\s*["'](?:PUT|PATCH|DELETE)["']/i);
     // Root selection, and the run service's three commands: preflight (admits, starts nothing),
     // start (asks the service to execute in the isolated worker) and cancel. None of them writes
     // authority: source documents are never sent, and evidence is sealed by the service.
-    expect([...client.matchAll(/method:\s*["']POST["']/g)]).toHaveLength(4);
+    expect([...client.matchAll(/method:\s*["']POST["']/g)]).toHaveLength(5);
+    expect(client).toContain("/workspaces/${encodeURIComponent(workspaceId)}/experiments");
     expect(client).toContain('"/workspaces/open"');
     expect(client).toContain("`${runPath(workspaceId)}/preflight`");
     expect(client).toContain("`${runPath(workspaceId, runId)}/cancel`");
