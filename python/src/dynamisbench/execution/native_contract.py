@@ -64,6 +64,7 @@ __all__ = [
     "MAX_NATIVE_TOTAL_BYTES",
     "NATIVE_DIRECTORY",
     "NATIVE_INDEX_FILE",
+    "NATIVE_VERIFICATION_FILE",
     "NATIVE_INDEX_SCHEMA",
     "NATIVE_POLICY_SCHEMA",
     "NATIVE_VALIDATOR_VERSION",
@@ -85,6 +86,7 @@ __all__ = [
 
 NATIVE_DIRECTORY: Final = "native"
 NATIVE_INDEX_FILE: Final = "index.json"
+NATIVE_VERIFICATION_FILE: Final = "verification.json"
 NATIVE_INDEX_SCHEMA: Final = "dynamisbench.native-index/1"
 NATIVE_POLICY_SCHEMA: Final = "dynamisbench.native-output-policy/1"
 NATIVE_VERIFICATION_SCHEMA: Final = "dynamisbench.native-verification/1"
@@ -410,9 +412,17 @@ def _canonical_json(raw: bytes, name: str, limit: int) -> dict[str, Any]:
 
 
 def _enumerate_native(
-    root: Path, policy: NativeOutputPolicy, expected: set[str]
+    root: Path,
+    policy: NativeOutputPolicy,
+    expected: set[str],
+    *,
+    ignore: frozenset[str] = frozenset(),
 ) -> dict[str, Path]:
-    """Enumerate the supervisor-owned native copy without following links."""
+    """Enumerate the supervisor-owned native copy without following links.
+
+    ``ignore`` admits the supervisor-authored verification record in a published set. It is
+    never ignored while validating the private pre-publication copy.
+    """
     try:
         info = root.lstat()
     except OSError as error:
@@ -420,7 +430,10 @@ def _enumerate_native(
     if is_link_or_reparse_point(root) or not stat.S_ISDIR(info.st_mode):
         _reject("the native output is not a plain directory")
     try:
-        entries = sorted(os.scandir(root), key=lambda entry: entry.name)
+        entries = sorted(
+            (entry for entry in os.scandir(root) if entry.name not in ignore),
+            key=lambda entry: entry.name,
+        )
     except OSError as error:
         _reject(f"the native directory could not be listed ({safe_native_detail(error)})")
     if len(entries) > policy.max_files + 1:
@@ -646,6 +659,7 @@ def validate_native_set(
     runtime_closure_digest: str,
     process_tree_empty: bool,
     stdin_delivered: bool,
+    allow_verification_file: bool = False,
 ) -> NativeVerification:
     """Validate a supervisor-owned native copy and return its verification record.
 
@@ -673,7 +687,25 @@ def validate_native_set(
         _reject("the native adapter version does not match the output descriptor")
 
     expected = {NATIVE_INDEX_FILE, *descriptor.names}
-    paths = _enumerate_native(root, policy, expected)
+    if allow_verification_file:
+        verification_path = root / NATIVE_VERIFICATION_FILE
+        try:
+            verification_info = verification_path.lstat()
+        except OSError as error:
+            _reject(
+                f"the published native verification record is absent ({safe_native_detail(error)})"
+            )
+        if (
+            is_link_or_reparse_point(verification_path)
+            or not stat.S_ISREG(verification_info.st_mode)
+            or verification_info.st_nlink != 1
+        ):
+            _reject("the published native verification record is not one regular file")
+        paths = _enumerate_native(
+            root, policy, expected, ignore=frozenset({NATIVE_VERIFICATION_FILE})
+        )
+    else:
+        paths = _enumerate_native(root, policy, expected)
     index_raw = _read_bounded(
         paths[NATIVE_INDEX_FILE], min(policy.max_json_bytes, MAX_WORKER_MESSAGE_BYTES)
     )

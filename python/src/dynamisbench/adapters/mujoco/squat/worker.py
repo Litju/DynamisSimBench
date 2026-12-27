@@ -197,9 +197,14 @@ def plan_for(configuration: case.SquatConfiguration) -> movement.RepetitionPlan:
     )
 
 
-def configured_model(configuration: case.SquatConfiguration) -> Any:
-    """The packaged model with the configured timestep and sole friction time constant."""
-    model = engine.load_model()
+def configured_model(configuration: case.SquatConfiguration, *, model: Any | None = None) -> Any:
+    """The model with the configured timestep and sole friction time constant.
+
+    The unprotected worker passes no model and compiles the packaged asset. The protected
+    worker passes the model compiled from the supervisor-verified input view.
+    """
+    if model is None:
+        model = engine.load_model()
     model.opt.timestep = configuration.timestep_s
     for pair in range(model.npair):
         model.pair_solreffriction[pair, 0] = configuration.sole_friction_time_constant_s
@@ -405,23 +410,32 @@ def write_native(
     directory: Path,
     request: WorkerRequest,
     configuration: case.SquatConfiguration,
+    *,
+    model: Any | None = None,
+    identity: SquatImplementationIdentity | None = None,
 ) -> dict[str, Any]:
-    """Run the configured repetition and write its native output into ``directory``."""
-    identity = _identity()
+    """Run the configured repetition and write its native output into ``directory``.
+
+    ``model`` and ``identity`` are supplied by the protected worker from the measured input
+    view and measured source snapshot. The unprotected worker leaves both unset and uses the
+    packaged model and installed identity.
+    """
+    if identity is None:
+        identity = _identity()
     verify_installed(request, identity)
     plan = plan_for(configuration)
-    model = configured_model(configuration)
+    configured = configured_model(configuration, model=model)
     record = engine.simulate_repetition(
-        model,
+        configured,
         plan,
         sample_period_s=case.SAMPLE_PERIOD_S,
         feedforward_dynamics_gain=configuration.internal_model_gain,
     )
     files = {
         native.SAMPLES_FILE: samples_table(record),
-        native.STATE_FILE: state_table(record, model),
+        native.STATE_FILE: state_table(record, configured),
         native.RECORD_FILE: _json_bytes(run_record(request, configuration, plan, record, identity)),
-        native.MODEL_FILE: _json_bytes(engine.describe_model(model)),
+        native.MODEL_FILE: _json_bytes(engine.describe_model(configured)),
     }
     target = directory / NATIVE_DIRECTORY
     target.mkdir(parents=False, exist_ok=False)

@@ -105,6 +105,7 @@ ADAPTER_SOURCE_FILES: Final = (
     "squat/movement.py",
     "squat/native.py",
     "squat/pins.py",
+    "squat/protected_worker.py",
     "squat/stance.py",
     "squat/worker.py",
     "dependencies.py",

@@ -321,7 +321,8 @@ jobs:
             tests/execution/test_protected_launch.py \
             tests/execution/test_protected_bootstrap.py \
             tests/execution/test_protected_profile.py \
-            tests/execution/test_protected_runtime.py
+            tests/execution/test_protected_runtime.py \
+            tests/execution/test_protected_squat_profile.py
         env:
           DYNAMISBENCH_REQUIRE_MUJOCO: "1"
       - uses: actions/upload-artifact@v4
@@ -434,6 +435,92 @@ jobs:
         with:
           name: res555-protected-supervisor-linux-x64
           path: python/evidence/res555-protected-supervisor/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Release the RES-555 Linux containment boundary
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          sudo umount /mnt/res555-scratch
+          sudo rmdir /sys/fs/cgroup/dynamisbench/supervisor
+          sudo rmdir /sys/fs/cgroup/dynamisbench
+
+  # RES-555 protected native squash producer: the real RES-595 squat worker under the
+  # protected AppContainer/Landlock+cgroup boundary, harvested and sealed by the supervisor.
+  # It is additional acceptance evidence, not one of the eight ADR-025 gates, and it runs on
+  # one pin because the adopted mechanism it exercises is the Linux mechanism. The hosted
+  # Windows runner is elevated, so the Windows protected execution is qualified on a
+  # non-elevated local principal and the hosted Windows job keeps the launch contracts.
+  res555-protected-squat-native:
+    name: res555-protected-squat-native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install locked dependencies
+        run: uv sync --frozen
+      - name: Provision the isolated MuJoCo worker environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv sync --frozen --project worker-mujoco
+          worker_python="$GITHUB_WORKSPACE/python/worker-mujoco/.venv/bin/python"
+          "$worker_python" -I -m dynamisbench.adapters.mujoco --identity \
+            > "$RUNNER_TEMP/mujoco-identity.json"
+          echo "DYNAMISBENCH_MUJOCO_PYTHON=$worker_python" >> "$GITHUB_ENV"
+          echo "DYNAMISBENCH_REQUIRE_MUJOCO=1" >> "$GITHUB_ENV"
+      - name: Provision the RES-555 Linux containment boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=/sys/fs/cgroup/dynamisbench
+          sudo mkdir -p "$root/supervisor"
+          for controller in pids memory cpu; do
+            if ! grep -qw "$controller" /sys/fs/cgroup/cgroup.subtree_control; then
+              echo "+$controller" | sudo tee /sys/fs/cgroup/cgroup.subtree_control >/dev/null
+            fi
+          done
+          for controller in pids memory cpu; do
+            if ! grep -qw "$controller" "$root/cgroup.subtree_control"; then
+              echo "+$controller" | sudo tee "$root/cgroup.subtree_control" >/dev/null
+            fi
+          done
+          grep -qw pids /sys/fs/cgroup/cgroup.subtree_control
+          grep -qw pids "$root/cgroup.subtree_control"
+          sudo chown -R "$(id -u):$(id -g)" "$root"
+          sudo umount /mnt/res555-scratch 2>/dev/null || true
+          sudo mkdir -p /mnt/res555-scratch
+          sudo mount -t tmpfs -o size=64m,nr_inodes=4096,nodev,nosuid,noexec tmpfs /mnt/res555-scratch
+          sudo chown "$(id -u):$(id -g)" /mnt/res555-scratch
+          echo "DYNAMISBENCH_CGROUP_ROOT=$root" >> "$GITHUB_ENV"
+          echo "DYNAMISBENCH_PROTECTED_SCRATCH_ROOT=/mnt/res555-scratch" >> "$GITHUB_ENV"
+      - name: Run the protected RES-595 squat-native qualification
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Bounded and instrumented: a test that runs longer than 300 s dumps every
+          # thread's stack, so a hang names its own cause instead of only failing the step.
+          timeout 5400 bash tools/res555_gate_b2/exec_in_cgroup.sh \
+            uv run --frozen pytest -q -x -o faulthandler_timeout=300 \
+            tests/execution/mujoco_squat/test_protected_squat_native.py
+        env:
+          DYNAMISBENCH_REQUIRE_MUJOCO: "1"
+          DYNAMISBENCH_REQUIRE_PROTECTED_ROUTE: "1"
+          DYNAMISBENCH_PROTECTED_ROUTE: "1"
+          DYNAMISBENCH_PROTECTED_SQUAT_EVIDENCE_DIR: evidence/res555-protected-squat-native
+      - uses: actions/upload-artifact@v4
+        with:
+          name: res555-protected-squat-native-linux-x64
+          path: python/evidence/res555-protected-squat-native/
           if-no-files-found: error
           retention-days: 90
       - name: Release the RES-555 Linux containment boundary

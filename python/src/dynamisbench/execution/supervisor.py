@@ -62,6 +62,8 @@ canonical quantities and assessments is a later normalization/evaluation respons
 
 from __future__ import annotations
 
+import dataclasses
+import json
 import os
 import queue
 import shutil
@@ -322,6 +324,125 @@ def _diagnostic_disagreements(
     return tuple(name for name, agrees in comparisons if not agrees)
 
 
+def _revalidate_published_native_set(bundle: StagingBundle, request: NativeHarvestRequest) -> None:
+    """Re-validate the exact published ``native/`` set before it is sealed.
+
+    A file removed, replaced or truncated after the harvest would otherwise be promoted
+    with a verification record that describes bytes no longer on disk. The descriptor,
+    index, payload hashes, Parquet structure and completed record are checked again from
+    the staging tree, and any refusal blocks the seal.
+    """
+    from dynamisbench.execution.native_contract import validate_native_set
+
+    if not request.is_bound():
+        raise ExecutionSealError(
+            f"run {bundle.run_id!r} has no bound native provenance to re-validate"
+        )
+    admission_binding_digest = request.admission_binding_digest
+    input_view_digest = request.input_view_digest
+    runtime_closure_digest = request.runtime_closure_digest
+    assert admission_binding_digest is not None
+    assert input_view_digest is not None
+    assert runtime_closure_digest is not None
+    try:
+        validate_native_set(
+            bundle.path / NATIVE_DIRECTORY,
+            policy=request.policy,
+            descriptor=request.descriptor,
+            run_id=request.run_id,
+            execution_fingerprint=request.execution_fingerprint,
+            adapter=request.adapter,
+            admission_binding_digest=admission_binding_digest,
+            input_view_digest=input_view_digest,
+            runtime_closure_digest=runtime_closure_digest,
+            process_tree_empty=True,
+            stdin_delivered=True,
+            allow_verification_file=True,
+        )
+    except NativeEvidenceError as error:
+        raise ExecutionSealError(
+            f"run {bundle.run_id!r} has a published native set that is no longer valid: {error}"
+        ) from error
+
+
+def _verify_sealed_input_view(bundle: StagingBundle, verification: NativeVerification) -> None:
+    """Require the sealed ``inputs/`` payload to be the view native verification bound.
+
+    ADR-026 D9-A makes the sealed bundle independent of the disposable cache. This check
+    reconstructs the protected view digest from the exact files that will be promoted and
+    refuses a seal whose inputs are missing, altered or extra.
+    """
+    from dynamisbench.adapters.mujoco.protected_contracts import read_bounded_regular
+    from dynamisbench.execution.protected_launch import protected_input_view_digest_values
+    from dynamisbench.identity import asset_sha256
+
+    root = bundle.path / "inputs"
+    try:
+        info = root.lstat()
+    except OSError as error:
+        raise ExecutionSealError(
+            f"run {bundle.run_id!r} has no sealed input view to match its native evidence"
+        ) from error
+    if is_link_or_reparse_point(root) or not stat.S_ISDIR(info.st_mode):
+        raise ExecutionSealError(f"run {bundle.run_id!r} has a linked sealed input view")
+    try:
+        top = {entry.name for entry in root.iterdir()}
+    except OSError as error:
+        raise ExecutionSealError(
+            f"run {bundle.run_id!r} has an unreadable sealed input view"
+        ) from error
+    if top != {"binding.json", "manifest.json", "definitions", "assets"}:
+        raise ExecutionSealError(f"run {bundle.run_id!r} has an unexpected sealed input-view entry")
+    for name in ("definitions", "assets"):
+        path = root / name
+        if is_link_or_reparse_point(path) or not stat.S_ISDIR(path.lstat().st_mode):
+            raise ExecutionSealError(
+                f"run {bundle.run_id!r} has a linked sealed input-view directory"
+            )
+    try:
+        binding_bytes = read_bounded_regular(root / "binding.json", limit=1024 * 1024)
+        manifest_bytes = read_bounded_regular(root / "manifest.json", limit=1024 * 1024)
+        files: list[tuple[str, int, str]] = []
+        for directory in ("definitions", "assets"):
+            base = root / directory
+            for current, directories, names in os.walk(base):
+                for name in list(directories):
+                    if is_link_or_reparse_point(Path(current) / name):
+                        raise ExecutionSealError(
+                            f"run {bundle.run_id!r} has a linked sealed input-view directory"
+                        )
+                for name in sorted(names):
+                    path = Path(current) / name
+                    entry_info = path.lstat()
+                    if is_link_or_reparse_point(path) or not stat.S_ISREG(entry_info.st_mode):
+                        raise ExecutionSealError(
+                            f"run {bundle.run_id!r} has a linked sealed input-view file"
+                        )
+                    data = read_bounded_regular(path, limit=1024 * 1024)
+                    files.append(
+                        (
+                            path.relative_to(root).as_posix(),
+                            len(data),
+                            asset_sha256(data).hex,
+                        )
+                    )
+        digest = protected_input_view_digest_values(
+            asset_sha256(binding_bytes).hex,
+            asset_sha256(manifest_bytes).hex,
+            tuple(files),
+        )
+    except ExecutionSealError:
+        raise
+    except Exception as error:  # noqa: BLE001 - an unreadable input view cannot seal
+        raise ExecutionSealError(
+            f"run {bundle.run_id!r} has an unreadable sealed input view"
+        ) from error
+    if digest != verification.input_view_digest:
+        raise ExecutionSealError(
+            f"run {bundle.run_id!r} has a sealed input view that is not the verified view"
+        )
+
+
 @final
 class SupervisedExecution:
     """One supervisor-authored execution result bound to the bundle it may seal.
@@ -343,7 +464,13 @@ class SupervisedExecution:
     in-memory secret could make a stronger claim honestly.
     """
 
-    __slots__ = ("_bundle", "_native_output", "_native_verification", "_result")
+    __slots__ = (
+        "_bundle",
+        "_native_output",
+        "_native_verification",
+        "_protected_native",
+        "_result",
+    )
 
     def __init__(self, *args: object, **kwargs: object) -> None:
         raise TypeError(
@@ -464,6 +591,9 @@ class SupervisedExecution:
                 raise ExecutionSealError(
                     f"run {self._result.run_id!r} has native evidence for another admission"
                 )
+            _revalidate_published_native_set(self._bundle, self._native_output)
+            if self._protected_native:
+                _verify_sealed_input_view(self._bundle, self._native_verification)
         return finalize_bundle(self._bundle, admissible)
 
 
@@ -473,6 +603,7 @@ def _supervised_execution(
     *,
     native_output: NativeHarvestRequest | None = None,
     native_verification: NativeVerification | None = None,
+    protected_native: bool = False,
 ) -> SupervisedExecution:
     """Create the one sealable handle for a supervisor-authored observation.
 
@@ -485,6 +616,7 @@ def _supervised_execution(
     object.__setattr__(handle, "_bundle", bundle)
     object.__setattr__(handle, "_native_output", native_output)
     object.__setattr__(handle, "_native_verification", native_verification)
+    object.__setattr__(handle, "_protected_native", protected_native)
     return handle
 
 
@@ -712,6 +844,7 @@ def _finish(
     observer: _LifecycleObserverDispatcher | None,
     native_output: NativeHarvestRequest | None = None,
     native_verification: NativeVerification | None = None,
+    protected_native: bool = False,
 ) -> SupervisedExecution:
     """Write the bounded diagnostic payload, close staging, and bind the sealable handle.
 
@@ -815,6 +948,7 @@ def _finish(
         bundle,
         native_output=native_output,
         native_verification=native_verification,
+        protected_native=protected_native,
     )
 
 
@@ -843,8 +977,18 @@ def _refused_without_process(
     )
 
 
-def _native_binding_refusals(request: WorkerRequest, native: NativeHarvestRequest) -> list[Refusal]:
-    """Require the native request to describe the admission actually being launched."""
+def _native_binding_refusals(
+    request: WorkerRequest,
+    native: NativeHarvestRequest,
+    *,
+    allow_unbound: bool,
+) -> list[Refusal]:
+    """Require the native request to describe the admission actually being launched.
+
+    An unprotected caller has no other provenance authority, so it must supply all three
+    digests. A protected caller may leave them unset: the supervisor derives them from the
+    measured attempt and validates the bound request again afterwards.
+    """
     refusals: list[Refusal] = []
     if native.run_id != request.run_id:
         refusals.append(
@@ -867,11 +1011,20 @@ def _native_binding_refusals(request: WorkerRequest, native: NativeHarvestReques
                 "the native harvest request has another adapter identity",
             )
         )
+    if not native.is_bound() and not allow_unbound:
+        refusals.append(
+            refusal(
+                RefusalCode.NATIVE_OUTPUT_REJECTED,
+                "the native harvest request has no supervisor-acquired provenance digests",
+            )
+        )
     for label, value in (
         ("admission binding", native.admission_binding_digest),
         ("input view", native.input_view_digest),
         ("runtime closure", native.runtime_closure_digest),
     ):
+        if value is None:
+            continue
         if len(value) != 64 or any(character not in "0123456789abcdef" for character in value):
             refusals.append(
                 refusal(
@@ -882,13 +1035,54 @@ def _native_binding_refusals(request: WorkerRequest, native: NativeHarvestReques
     return refusals
 
 
+def _protected_native_request(
+    native: NativeHarvestRequest,
+    protected_attempt: Any,
+) -> NativeHarvestRequest:
+    """Derive the native provenance digests from the measured protected attempt.
+
+    The caller-supplied native request describes only the policy, descriptor and run
+    identity. The three digests that authorize evidence are supervisor measurements: the
+    admission binding this attempt consumed, the exact input view the worker was allowed to
+    read, and the runtime closure that was measured before and after the attempt. A caller
+    that also supplied values may not disagree with the measurement.
+    """
+    from dynamisbench.execution import protected_launch
+
+    pre_view = getattr(protected_attempt, "pre_view", None)
+    if pre_view is None:
+        raise protected_launch.ProtectedLaunchError(
+            RefusalCode.NATIVE_OUTPUT_REJECTED,
+            "the protected attempt has no verified input view to bind native evidence to",
+        )
+    derived = dataclasses.replace(
+        native,
+        admission_binding_digest=protected_attempt.binding_sha256,
+        input_view_digest=protected_launch.protected_input_view_digest(pre_view),
+        runtime_closure_digest=protected_attempt.route.runtime.protected_digest,
+    )
+    for field, label in (
+        ("admission_binding_digest", "admission binding"),
+        ("input_view_digest", "input view"),
+        ("runtime_closure_digest", "runtime closure"),
+    ):
+        supplied = getattr(native, field)
+        if supplied is not None and supplied != getattr(derived, field):
+            raise protected_launch.ProtectedLaunchError(
+                RefusalCode.NATIVE_OUTPUT_REJECTED,
+                f"the native harvest request has a {label} digest that is not the measured "
+                "protected attempt's",
+            )
+    return derived
+
+
 def execute_preflighted(
     preflighted: PreflightedRun,
     *,
     cancel_event: threading.Event | None = None,
     observer: LifecycleObserver | None = None,
-    native_output: NativeHarvestRequest | None = None,
     protected: ProtectedRun | None = None,
+    native_output: NativeHarvestRequest | None = None,
 ) -> SupervisedExecution:
     """Launch, supervise and describe one preflight-admitted run.
 
@@ -900,20 +1094,19 @@ def execute_preflighted(
     a bounded join, so no observer can extend the worker's deadline, cancellation, cleanup
     or return path.
 
-    ``native_output`` is off by default. When a native-enabled caller supplies it, the
-    request must bind the exact run, fingerprint and adapter being launched. A completed
-    worker is harvested only after its process tree is proven empty and its complete
-    request was delivered; a missing, malformed or unverified set makes the run failed and
-    leaves no successful native seal. Failed, timed-out, cancelled and refused runs are
-    never harvested.
-
     :param protected: an explicitly opened protected route and its prepared inputs. It is
         ``None`` by default, and the default is the existing diagnostic worker. Passing one
         is an internal activation decision made by a trusted caller: this function is not
         reachable from the API, the CLI, the desktop shell or the workbench, and no
         environment variable enables the protected route. A protected refusal never falls
-        back to the diagnostic launch. The pinned reference route does not admit
-        ``native_output``; supplying both is refused before any process starts.
+        back to the diagnostic launch.
+    :param native_output: off by default. When a native-enabled caller supplies it, the
+        request must bind the exact run, fingerprint and adapter being launched. A completed
+        worker is harvested only after its process tree is proven empty and its complete
+        request was delivered; a missing, malformed or unverified set makes the run failed and
+        leaves no successful native seal. Failed, timed-out, cancelled and refused runs are
+        never harvested. With a protected route, the admission-binding, input-view and
+        runtime-closure digests come from the measured attempt rather than the caller.
     :raises PreflightRefusedError: if ``preflighted`` was refused or carries no request.
         Executing a refused run is a programming error, and silently starting one would
         defeat the admission gate.
@@ -924,8 +1117,8 @@ def execute_preflighted(
             preflighted,
             cancel_event=cancel_event,
             observer=dispatcher,
-            native_output=native_output,
             protected=protected,
+            native_output=native_output,
         )
     finally:
         dispatcher.close(_OBSERVER_CLOSE_SECONDS)
@@ -936,8 +1129,8 @@ def _execute_preflighted(
     *,
     cancel_event: threading.Event | None,
     observer: _LifecycleObserverDispatcher | None,
-    native_output: NativeHarvestRequest | None,
     protected: ProtectedRun | None = None,
+    native_output: NativeHarvestRequest | None = None,
 ) -> SupervisedExecution:
     """Supervise one admitted run on behalf of :func:`execute_preflighted`."""
     report = preflighted.report
@@ -950,7 +1143,11 @@ def _execute_preflighted(
     run = request.run_id
 
     if native_output is not None:
-        binding_refusals = _native_binding_refusals(request, native_output)
+        binding_refusals = _native_binding_refusals(
+            request,
+            native_output,
+            allow_unbound=protected is not None,
+        )
         if binding_refusals:
             return _refused_without_process(
                 request=request,
@@ -980,18 +1177,6 @@ def _execute_preflighted(
                     refusal(
                         RefusalCode.FORBIDDEN_PATH,
                         "the protected route belongs to a different workspace than the admission",
-                    )
-                ],
-                observer=observer,
-            )
-        if native_output is not None:
-            return _refused_without_process(
-                request=request,
-                state=RunLifecycleState.REFUSED,
-                refusals=[
-                    refusal(
-                        RefusalCode.NATIVE_OUTPUT_REJECTED,
-                        "the protected reference route does not admit native output",
                     )
                 ],
                 observer=observer,
@@ -1030,6 +1215,7 @@ def _execute_preflighted(
     stderr_bytes = b""
     stdout_bytes = b""
     native_verification: NativeVerification | None = None
+    native_bound: NativeHarvestRequest | None = None
     response: WorkerResponse | None = None
     response_matches = False
     protected_tree_closed = False
@@ -1215,6 +1401,45 @@ def _execute_preflighted(
                     stderr_bytes=b"",
                     observer=observer,
                 )
+            if native_output is not None:
+                # The attempt is the authority for native provenance: bind the caller's
+                # policy/descriptor selection to the admission, view and runtime this
+                # attempt just measured, and refuse before any process if the profile does
+                # not admit that output or the caller named different measurements.
+                try:
+                    native_bound = _protected_native_request(native_output, protected_attempt)
+                    bound_refusals = _native_binding_refusals(
+                        request, native_bound, allow_unbound=False
+                    )
+                    if bound_refusals:
+                        raise ProtectedLaunchError(
+                            RefusalCode.NATIVE_OUTPUT_REJECTED,
+                            "the derived protected native provenance is not valid",
+                        )
+                    admits = getattr(protected_attempt.route.profile, "admits_native_output", None)
+                    if admits is None or not admits(native_bound):
+                        raise ProtectedLaunchError(
+                            RefusalCode.NATIVE_OUTPUT_REJECTED,
+                            "the protected profile does not admit this native output policy",
+                        )
+                except ProtectedLaunchError as error:
+                    refusals.append(refusal(error.code, error.message))
+                    state = RunLifecycleState.REFUSED
+                    return _finish(
+                        bundle=bundle,
+                        request=request,
+                        state=state,
+                        refusals=refusals,
+                        worker_exit_code=None,
+                        worker_pid=None,
+                        worker_reaped=False,
+                        stdin_delivered=False,
+                        process_tree_cleaned=False,
+                        stdout_truncated=False,
+                        stderr_truncated=False,
+                        stderr_bytes=b"",
+                        observer=observer,
+                    )
             working_directory = protected_attempt.attempt
             command: list[str] = []
             launch_environment: dict[str, str] = {}
@@ -1474,6 +1699,56 @@ def _execute_preflighted(
                     )
                     if state is RunLifecycleState.COMPLETED:
                         state = RunLifecycleState.FAILED
+            # The protected worker writes native output only inside its measured scratch
+            # subtree. Harvest it from there, after the attempt's own post-exit view,
+            # runtime, sandbox, canary and scratch checks have settled. A changed view has
+            # already made the run FAILED, so a harvest never overrides it.
+            if (
+                native_bound is not None
+                and state is RunLifecycleState.COMPLETED
+                and exit_code == 0
+                and process_tree_cleaned
+                and stdin_delivered
+            ):
+                assert protected_attempt.scratch is not None
+                assert bundle is not None
+                try:
+                    native_verification = harvest_native_output(
+                        protected_attempt.scratch,
+                        bundle,
+                        native_bound,
+                        process_tree_empty=process_tree_cleaned,
+                        stdin_delivered=stdin_delivered,
+                    )
+                    record_path = bundle.path / NATIVE_DIRECTORY / "record.json"
+                    try:
+                        producer_record = json.loads(record_path.read_bytes())
+                    except (OSError, ValueError):
+                        raise NativeEvidenceError(
+                            "the harvested native set has no readable producer record"
+                        ) from None
+                    if not isinstance(producer_record, dict):
+                        raise NativeEvidenceError(
+                            "the harvested producer record is not a JSON object"
+                        )
+                    mismatches = protected_attempt.route.profile.native_record_refusals(
+                        producer_record, request
+                    )
+                    if mismatches:
+                        raise NativeEvidenceError(
+                            "the producer record is not this profile's authority: "
+                            + ", ".join(mismatches)
+                        )
+                    protected_attempt.persist_input_view(bundle)
+                    protected_attempt.record_native_verification(native_verification)
+                except (NativeEvidenceError, ProtectedLaunchError) as error:
+                    if isinstance(error, NativeEvidenceError):
+                        refusals.append(error.as_refusal())
+                    else:
+                        refusals.append(refusal(error.code, error.message))
+                    state = RunLifecycleState.FAILED
+                    native_verification = None
+                    shutil.rmtree(bundle.path / NATIVE_DIRECTORY, ignore_errors=True)
             if bundle is not None and protected_attempt.record is not None:
                 try:
                     protected_attempt.persist(
@@ -1496,10 +1771,10 @@ def _execute_preflighted(
                         state = RunLifecycleState.FAILED
         else:
             # Native bytes exist only after every process fact is already settled. A failed,
-            # timed-out, cancelled, refused, truncated or unreaped run is never harvested, so it
-            # cannot acquire a successful native seal later. The scratch directory is still
-            # alive here; the finally block removes it only after the supervisor-owned copy has
-            # been validated and published.
+            # timed-out, cancelled, refused, truncated or unreaped run is never harvested, so
+            # it cannot acquire a successful native seal later. The scratch directory is still
+            # alive here; the finally block removes it only after the supervisor-owned copy
+            # has been validated and published.
             if (
                 native_output is not None
                 and state is RunLifecycleState.COMPLETED
@@ -1591,6 +1866,7 @@ def _execute_preflighted(
         stderr_truncated=stderr_truncated,
         stderr_bytes=stderr_bytes,
         observer=observer,
-        native_output=native_output,
+        native_output=native_bound if native_bound is not None else native_output,
         native_verification=native_verification,
+        protected_native=native_bound is not None,
     )

@@ -60,6 +60,7 @@ __all__ = [
     "keyframe_state",
     "layout",
     "load_model",
+    "load_model_from_bytes",
     "momentum_probe",
     "posture_kinematics",
     "range_violation_deg",
@@ -111,6 +112,22 @@ def load_model() -> mujoco.MjModel:
             f"the running MuJoCo {engine_version()} is not the qualified {contract.ENGINE_VERSION}"
         )
     model = _compile(contract.model_bytes().decode("utf-8"))
+    verify_model(model, require_keyframe=True)
+    return model
+
+
+def load_model_from_bytes(data: bytes) -> mujoco.MjModel:
+    """Compile supervisor-verified materialized model bytes and verify their structure.
+
+    The caller has already bound ``data`` to the pinned model digest. This path never
+    reopens the packaged asset, so a materialized run cannot silently fall back to the
+    mutable package resource.
+    """
+    if engine_version() != contract.ENGINE_VERSION:
+        raise EngineError(
+            f"the running MuJoCo {engine_version()} is not the qualified {contract.ENGINE_VERSION}"
+        )
+    model = _compile(data.decode("utf-8"))
     verify_model(model, require_keyframe=True)
     return model
 
