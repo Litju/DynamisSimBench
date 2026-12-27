@@ -731,6 +731,8 @@ export interface WorkspaceFixture {
   readonly validReference: string;
   readonly invalidReference: string;
   readonly validDigest: string;
+  /** The sealed execution run, when the fixture carries the RES-569 canonical slice. */
+  readonly runId: string | null;
   dispose(): Promise<void>;
 }
 
@@ -740,11 +742,14 @@ interface WorkspaceDescription {
   readonly valid_reference: string;
   readonly invalid_reference: string;
   readonly valid_digest: string;
+  readonly run_id?: string | null;
 }
 
 /** Test-only failure injection after the temporary root exists and before it is populated. */
 export interface WorkspaceCreateOptions {
   readonly afterRootCreated?: (root: string) => void;
+  /** Seal one native squat execution and its derived RES-569 canonical bundle in this workspace. */
+  readonly canonicalSlice?: boolean;
 }
 
 /** Create two real temporary roots with one valid and one invalid authority document. */
@@ -759,10 +764,14 @@ export async function createWorkspaceFixture(
   }
   try {
     options.afterRootCreated?.(root);
-    const created = spawnSync(pythonExecutable(), [e2eWorkspaceTool(), "--root", root], {
+    const args = [e2eWorkspaceTool(), "--root", root];
+    if (options.canonicalSlice === true) {
+      args.push("--canonical-slice");
+    }
+    const created = spawnSync(pythonExecutable(), args, {
       cwd: repositoryRoot(),
       encoding: "utf8",
-      timeout: 60_000,
+      timeout: 120_000,
     });
     if (created.status !== 0) {
       throw new Error(
@@ -785,7 +794,10 @@ export async function createWorkspaceFixture(
       typeof description.evidence_root !== "string" ||
       typeof description.valid_reference !== "string" ||
       typeof description.invalid_reference !== "string" ||
-      typeof description.valid_digest !== "string"
+      typeof description.valid_digest !== "string" ||
+      (description.run_id !== undefined &&
+        description.run_id !== null &&
+        typeof description.run_id !== "string")
     ) {
       throw new Error("the workspace fixture description was incomplete");
     }
@@ -796,6 +808,7 @@ export async function createWorkspaceFixture(
       validReference: description.valid_reference,
       invalidReference: description.invalid_reference,
       validDigest: description.valid_digest,
+      runId: typeof description.run_id === "string" ? description.run_id : null,
       dispose: async () => {
         try {
           await rm(root, { recursive: true, force: true });

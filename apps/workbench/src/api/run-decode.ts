@@ -20,6 +20,8 @@ import {
   type AdapterIdentity,
   type BundleFile,
   type BundleVerification,
+  type CanonicalTraceSample,
+  type CanonicalTraceView,
   type CatalogueFactor,
   type CatalogueStudy,
   type DefinitionIdentity,
@@ -663,6 +665,84 @@ function decodeProvenance(value: unknown): ProvenanceView | null | undefined {
   };
 }
 
+function decodeCanonicalTraceSample(value: unknown): CanonicalTraceSample | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const t = finite(object.t);
+  const sampleValue = finite(object.value);
+  return t === null || sampleValue === null ? null : { t, value: sampleValue };
+}
+
+function decodeCanonicalTrace(value: unknown): CanonicalTraceView | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const quantityId = identifier(object.quantity_id);
+  const quantityVersion = text(object.quantity_version);
+  const label = text(object.label);
+  const description = text(object.description);
+  const unit = text(object.unit);
+  const frameId = identifier(object.frame_id);
+  const signConvention = text(object.sign_convention);
+  const samplingKind = identifier(object.sampling_kind);
+  const timeBasis = identifier(object.time_basis);
+  const transform = text(object.transform);
+  const source = identifier(object.source);
+  const rows = count(object.rows);
+  const seriesSha256 = digest(object.series_sha256);
+  const catalogueSchema = text(object.catalogue_schema);
+  const nativeSamplesSha256 = digest(object.native_samples_sha256);
+  const claim = text(object.claim);
+  const limitations = list(object.limitations, text);
+  const samples = list(object.samples, decodeCanonicalTraceSample);
+  if (
+    quantityId === null ||
+    quantityVersion === null ||
+    label === null ||
+    description === null ||
+    unit === null ||
+    frameId === null ||
+    signConvention === null ||
+    samplingKind === null ||
+    timeBasis === null ||
+    transform === null ||
+    source === null ||
+    rows === null ||
+    seriesSha256 === null ||
+    catalogueSchema === null ||
+    nativeSamplesSha256 === null ||
+    claim === null ||
+    limitations === null ||
+    samples === null ||
+    samples.length !== rows
+  ) {
+    return null;
+  }
+  return {
+    quantity_id: quantityId,
+    quantity_version: quantityVersion,
+    label,
+    description,
+    unit,
+    frame_id: frameId,
+    sign_convention: signConvention,
+    sampling_kind: samplingKind,
+    time_basis: timeBasis,
+    transform,
+    source,
+    rows,
+    series_sha256: seriesSha256,
+    catalogue_schema: catalogueSchema,
+    native_samples_sha256: nativeSamplesSha256,
+    claim,
+    limitations,
+    samples,
+  };
+}
+
 function decodeAdapterCheck(value: unknown): AdapterCheckView | null {
   const object = asObject(value);
   if (object === null) {
@@ -726,7 +806,18 @@ export function decodeRunEvidenceResponse(value: unknown): RunEvidenceResponse |
   const metrics = assessment.metrics === undefined ? [] : list(assessment.metrics, decodeMetric);
   const adapterChecks = assessment.adapter_checks === undefined ? [] : list(assessment.adapter_checks, decodeAdapterCheck);
   const claim = assessment.claim ?? runRecord.claim ?? null;
-  if (configuration === null || metrics === null || adapterChecks === null || (claim !== null && text(claim) === null)) {
+  let canonicalTrace: CanonicalTraceView | null = null;
+  if (object.canonical_trace !== undefined && object.canonical_trace !== null) {
+    canonicalTrace = decodeCanonicalTrace(object.canonical_trace);
+  }
+  if (
+    configuration === null ||
+    metrics === null ||
+    adapterChecks === null ||
+    (claim !== null && text(claim) === null) ||
+    (canonicalTrace === null && object.canonical_trace !== undefined && object.canonical_trace !== null) ||
+    (status !== "verified" && canonicalTrace !== null)
+  ) {
     return null;
   }
   // A verified run has both seals, its provenance and its verification; anything less is not.
@@ -747,5 +838,6 @@ export function decodeRunEvidenceResponse(value: unknown): RunEvidenceResponse |
     metrics,
     adapter_checks: adapterChecks,
     claim: claim === null ? null : (claim as string),
+    canonical_trace: canonicalTrace,
   };
 }

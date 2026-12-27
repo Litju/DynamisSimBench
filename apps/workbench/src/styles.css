@@ -1910,6 +1910,48 @@ code,
   font: italic 12px var(--font-display);
   color: var(--codex-ink-3);
 }
+.lab-trace-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 5px 18px;
+  margin: 10px 0 12px;
+  font-size: 12px;
+}
+.lab-trace-meta div {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+.lab-trace-meta dt {
+  flex: 0 0 auto;
+  color: var(--codex-ink-4);
+  font: 600 10px var(--font-sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.lab-trace-meta dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--codex-ink-2);
+}
+.lab-trace-scroll {
+  max-height: 18rem;
+  overflow: auto;
+  border: 1px solid var(--codex-hair);
+}
+.lab-trace-table caption {
+  padding: 6px 8px;
+  text-align: left;
+  font: italic 12px var(--font-display);
+  color: var(--codex-ink-3);
+}
+.lab-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--codex-ink-2);
+}
 .lab-folio-foot {
   margin: 14px 0 0;
   font: 10.5px var(--font-mono);

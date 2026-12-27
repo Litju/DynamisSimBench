@@ -18,10 +18,16 @@ import { useEffect, useState } from "react";
 
 import { ApiClientError } from "../api/errors";
 import type { LaboratoryCheck } from "../api/laboratory-types";
-import { apiQueryKeys, runEvidenceOptions } from "../api/queries";
-import type { BundleVerification, RunEvidenceResponse } from "../api/run-types";
+import { apiQueryKeys, runEvidenceOptions, runListOptions } from "../api/queries";
+import type {
+  BundleVerification,
+  CanonicalTraceView,
+  RunEvidenceResponse,
+  RunListResponse,
+} from "../api/run-types";
 import { useLabData } from "./data";
 import { Seal } from "./folio-analysis";
+import { LIVE_WORKSPACE_RUN_EVIDENCE_AVAILABLE } from "./m1-capabilities";
 import { formatNumber, shortDigest } from "./series";
 import { useLaboratoryStore } from "./store";
 
@@ -53,10 +59,29 @@ export const LIMITATIONS = [
 ];
 
 export function RecordFolio() {
-  const { ref, workspaceId, entries } = useLabData();
+  const { ref, workspaceId, entries, client } = useLabData();
   const evidenceRunId = useLaboratoryStore((state) => state.evidenceRunId);
   const inspectEvidence = useLaboratoryStore((state) => state.inspectEvidence);
-  const runIds = entries.filter((entry) => entry.ref.source === "run").map((entry) => entry.ref.id);
+  const runs = useQuery({
+    ...(workspaceId === null || !LIVE_WORKSPACE_RUN_EVIDENCE_AVAILABLE
+      ? {
+          queryKey: apiQueryKeys.runs(workspaceId ?? "none"),
+          queryFn: (): Promise<RunListResponse> =>
+            Promise.reject(new Error("workspace-run evidence reads are not enabled")),
+          enabled: false,
+        }
+      : runListOptions(client, workspaceId)),
+    enabled: workspaceId !== null && LIVE_WORKSPACE_RUN_EVIDENCE_AVAILABLE,
+    retry: false,
+  });
+  const catalogueRunIds = entries
+    .filter((entry) => entry.ref.source === "run")
+    .map((entry) => entry.ref.id);
+  const liveRunIds =
+    workspaceId !== null && LIVE_WORKSPACE_RUN_EVIDENCE_AVAILABLE && runs.data !== undefined
+      ? runs.data.runs.map((entry) => entry.run_id)
+      : [];
+  const runIds = [...new Set([...liveRunIds, ...catalogueRunIds])];
   const target = workspaceId === null ? null : (evidenceRunId ?? (ref.source === "run" ? ref.id : null));
   return (
     <div className="lab-folio lab-evidence">
@@ -324,7 +349,7 @@ function BundleCard({ title, bundle, pigment }: { title: string; bundle: BundleV
   );
 }
 
-function RunEvidenceView({ evidence, verifiedAt }: { evidence: RunEvidenceResponse; verifiedAt: number }) {
+export function RunEvidenceView({ evidence, verifiedAt }: { evidence: RunEvidenceResponse; verifiedAt: number }) {
   const provenance = evidence.provenance;
   const definitions = provenance === null ? [] : Object.entries(provenance.definitions);
   const chain = provenance === null
@@ -546,6 +571,8 @@ function RunEvidenceView({ evidence, verifiedAt }: { evidence: RunEvidenceRespon
           {evidence.failure !== null ? <p className="lab-refusal">{evidence.failure}</p> : null}
         </section>
 
+        {evidence.canonical_trace ? <CanonicalTrace trace={evidence.canonical_trace} /> : null}
+
         <section className="lab-card lab-colophon" aria-labelledby="run-colophon-title">
           <h2 id="run-colophon-title" className="lab-card-title lab-display">
             Colophon
@@ -574,6 +601,98 @@ uv run python tools/mujoco_squat_authority.py \
         <BundleCard title="Derived bundle" bundle={evidence.derived} pigment="verdigris" />
       </div>
     </div>
+  );
+}
+
+function CanonicalTrace({ trace }: { trace: CanonicalTraceView }) {
+  return (
+    <section className="lab-card lab-trace" aria-labelledby="run-trace-title">
+      <h2 id="run-trace-title" className="lab-card-title lab-display">
+        Canonical trace
+      </h2>
+      <p className="lab-marginal">
+        RES-569 first canonical slice · one mapped quantity with explicit unit, frame, sign, time and transform provenance
+      </p>
+      <dl className="lab-trace-meta">
+        <div>
+          <dt>Quantity</dt>
+          <dd>
+            <code>{trace.quantity_id}</code> @ {trace.quantity_version}
+          </dd>
+        </div>
+        <div>
+          <dt>Label</dt>
+          <dd>{trace.label}</dd>
+        </div>
+        <div>
+          <dt>Unit</dt>
+          <dd>{trace.unit}</dd>
+        </div>
+        <div>
+          <dt>Frame</dt>
+          <dd>{trace.frame_id}</dd>
+        </div>
+        <div>
+          <dt>Sign</dt>
+          <dd>{trace.sign_convention}</dd>
+        </div>
+        <div>
+          <dt>Sampling</dt>
+          <dd>
+            {trace.sampling_kind} · {trace.time_basis}
+          </dd>
+        </div>
+        <div>
+          <dt>Transform</dt>
+          <dd>
+            {trace.transform} ← {trace.source}
+          </dd>
+        </div>
+        <div>
+          <dt>Rows</dt>
+          <dd>{trace.rows}</dd>
+        </div>
+        <div>
+          <dt>Series SHA-256</dt>
+          <dd>
+            <span className="lab-digest" title={trace.series_sha256}>
+              {shortDigest(trace.series_sha256, 16)}…
+            </span>
+          </dd>
+        </div>
+      </dl>
+      <div className="lab-trace-scroll">
+        <table className="lab-table lab-trace-table" aria-label="Canonical trace">
+          <caption>
+            {trace.quantity_id} ({trace.unit}) · {trace.rows} samples · native source {trace.source}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">t (s)</th>
+              <th scope="col" className="num">
+                {trace.quantity_id} ({trace.unit})
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {trace.samples.map((sample) => (
+              <tr key={sample.t}>
+                <td className="num">{formatNumber(sample.t, 2)}</td>
+                <td className="num">{formatSmall(sample.value)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="lab-note">
+        <strong>Slice claim:</strong> {trace.claim}
+      </p>
+      <ul className="lab-note">
+        {trace.limitations.map((limitation) => (
+          <li key={limitation}>{limitation}</li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
