@@ -97,18 +97,13 @@ def load_reference_series_cases() -> tuple[ReferenceSeriesCase, ...]:
     for item in raw_cases:
         if not isinstance(item, dict):
             raise ValueError("a reference series case is not an object")
-        left_raw = item["left"]
-        right_raw = item["right"]
-        left = ComparisonSeries(
-            quantity_id=quantity_id,
-            t=tuple(float(value) for value in left_raw["t"]),
-            values=tuple(float(value) for value in left_raw["values"]),
-        )
-        right = ComparisonSeries(
-            quantity_id=quantity_id,
-            t=tuple(float(value) for value in right_raw["t"]),
-            values=tuple(float(value) for value in right_raw["values"]),
-        )
+        left_raw = dict(item["left"])
+        right_raw = dict(item["right"])
+        if not isinstance(left_raw, dict) or not isinstance(right_raw, dict):
+            raise ValueError("a reference series side is not an object")
+        left_us = ComparisonSeries.model_validate({"quantity_id": quantity_id, **left_raw})
+        right_us = ComparisonSeries.model_validate({"quantity_id": quantity_id, **right_raw})
+        left, right = left_us, right_us
         cases.append(
             ReferenceSeriesCase(
                 case_id=str(item["case_id"]),

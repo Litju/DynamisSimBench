@@ -5,6 +5,19 @@
       "description": "A 2e-4 rad oscillatory difference stays within the predeclared 1e-3 rad tolerance.",
       "expected_status": "agreement_within_declared_tolerance",
       "left": {
+        "mapping": {
+          "canonical_source": "joint.knee-flexion-left",
+          "frame_id": "joint-hinge",
+          "native_source": "joint.knee_flexion_l.angle",
+          "sampling_kind": "uniform",
+          "sign_convention": "anatomical flexion/dorsiflexion: a larger value is more of the named anatomical motion on the declared joint and side",
+          "sign_transform": "identity",
+          "time_basis": "relative_to_start",
+          "transform": "joint-angle-sign-map@1.0.0",
+          "unit": "1"
+        },
+        "sample_period_s": 0.01,
+        "source_native_evidence_digest": "0a0bc05bf8d97d3734f88910be4b3ca112ebe50f68a55259bfa16490a802a404",
         "t": [
           0.0,
           0.01,
@@ -53,6 +66,19 @@
         ]
       },
       "right": {
+        "mapping": {
+          "canonical_source": "joint.knee-flexion-left",
+          "frame_id": "joint-hinge",
+          "native_source": "coordinate.knee_flexion.angle",
+          "sampling_kind": "uniform",
+          "sign_convention": "anatomical flexion/dorsiflexion: a larger value is more of the named anatomical motion on the declared joint and side",
+          "sign_transform": "negate",
+          "time_basis": "relative_to_start",
+          "transform": "joint-angle-sign-map@1.0.0",
+          "unit": "1"
+        },
+        "sample_period_s": 0.01,
+        "source_native_evidence_digest": "0b2e6bd609c275296f274816cc588c12b42c7735759a3fe2042bf2b4ce2b7e63",
         "t": [
           0.0,
           0.01,
@@ -106,6 +132,19 @@
       "description": "A 3.5e-3 rad peak difference exceeds the predeclared 1e-3 rad tolerance and must be reported, not tuned away.",
       "expected_status": "discrepancy_observed",
       "left": {
+        "mapping": {
+          "canonical_source": "joint.knee-flexion-left",
+          "frame_id": "joint-hinge",
+          "native_source": "joint.knee_flexion_l.angle",
+          "sampling_kind": "uniform",
+          "sign_convention": "anatomical flexion/dorsiflexion: a larger value is more of the named anatomical motion on the declared joint and side",
+          "sign_transform": "identity",
+          "time_basis": "relative_to_start",
+          "transform": "joint-angle-sign-map@1.0.0",
+          "unit": "1"
+        },
+        "sample_period_s": 0.01,
+        "source_native_evidence_digest": "0a0bc05bf8d97d3734f88910be4b3ca112ebe50f68a55259bfa16490a802a404",
         "t": [
           0.0,
           0.01,
@@ -154,6 +193,19 @@
         ]
       },
       "right": {
+        "mapping": {
+          "canonical_source": "joint.knee-flexion-left",
+          "frame_id": "joint-hinge",
+          "native_source": "coordinate.knee_flexion.angle",
+          "sampling_kind": "uniform",
+          "sign_convention": "anatomical flexion/dorsiflexion: a larger value is more of the named anatomical motion on the declared joint and side",
+          "sign_transform": "negate",
+          "time_basis": "relative_to_start",
+          "transform": "joint-angle-sign-map@1.0.0",
+          "unit": "1"
+        },
+        "sample_period_s": 0.01,
+        "source_native_evidence_digest": "0b2e6bd609c275296f274816cc588c12b42c7735759a3fe2042bf2b4ce2b7e63",
         "t": [
           0.0,
           0.01,

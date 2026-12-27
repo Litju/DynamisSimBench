@@ -19,7 +19,7 @@
     },
     {
       "case_id": "adapter_version",
-      "description": "An adapter version outside the version pin is refused.",
+      "description": "An adapter version outside the pin is refused.",
       "expected_code": "adapter_identity_mismatch",
       "set": {
         "right.adapter_version": "0.2.0"
@@ -34,7 +34,142 @@
         "right.adapter_version": "0.1.0",
         "right.engine": "mujoco",
         "right.engine_version": "3.17.0",
-        "right.mapping.transform": "joint-angle-sign-map@1.0.0"
+        "right.mapping.canonical_source": "joint.knee-flexion-left",
+        "right.mapping.frame_id": "joint-hinge",
+        "right.mapping.native_source": "joint.knee_flexion_l.angle",
+        "right.mapping.sign_convention": "anatomical flexion/dorsiflexion: a larger value is more of the named anatomical motion on the declared joint and side",
+        "right.mapping.sign_transform": "identity",
+        "right.mapping.transform": "joint-angle-sign-map@1.0.0",
+        "right.mapping.unit": "1"
+      }
+    },
+    {
+      "case_id": "side_order_invalid",
+      "description": "Swapping the canonical sides reverses right-left and is refused.",
+      "expected_code": "side_order_invalid",
+      "set": {
+        "convergence_records": [
+          {
+            "control": "timestep-refinement",
+            "detail": "Halving the declared integration step changed the angle by 1.2e-5 rad.",
+            "observed": 1.2e-05,
+            "passed": true,
+            "side": "right",
+            "threshold": 0.0001
+          },
+          {
+            "control": "solver-convergence",
+            "detail": "Solver residual below the predeclared 1e-6 threshold.",
+            "observed": 8e-07,
+            "passed": true,
+            "side": "right",
+            "threshold": 1e-06
+          },
+          {
+            "control": "solver-accuracy",
+            "detail": "IK solver reached the declared 1e-5 accuracy on the synthetic trial.",
+            "observed": 7e-07,
+            "passed": true,
+            "side": "left",
+            "threshold": 1e-05
+          }
+        ],
+        "left": {
+          "adapter_id": "dynamisbench.opensim.scaling-ik",
+          "adapter_version": "0.1.0",
+          "benchmark_id": "db.comparison.fixture-opensim",
+          "benchmark_semantic_digest": "d66c4dc36005e61fd2a7fb84e2bf36a429ced381d5775177254ae6a48dad824e",
+          "benchmark_version": "1.0.0",
+          "engine": "opensim_moco",
+          "engine_version": "4.6",
+          "execution_fingerprint": "6368cf47395173738a212ff7f36d93feb997b8506ec54096d440741a242163d1",
+          "implementation_digest": "a6dac7322c9bc630ba2719210b36301e81e6fc7b228d290d4aa63fbbf91f3306",
+          "mapping": {
+            "canonical_source": "joint.knee-flexion-left",
+            "frame_id": "joint-hinge",
+            "native_source": "coordinate.knee_flexion.angle",
+            "sampling_kind": "uniform",
+            "sign_convention": "anatomical flexion/dorsiflexion: a larger value is more of the named anatomical motion on the declared joint and side",
+            "sign_transform": "negate",
+            "time_basis": "relative_to_start",
+            "transform": "joint-angle-sign-map@1.0.0",
+            "unit": "1"
+          },
+          "native_evidence_digest": "0b2e6bd609c275296f274816cc588c12b42c7735759a3fe2042bf2b4ce2b7e63",
+          "native_evidence_sealed": true,
+          "native_evidence_verified": true,
+          "operation": "inverse_kinematics",
+          "parameters": [
+            {
+              "name": "p.comparison.gravity",
+              "unit": "m*s^-2",
+              "value": 9.80665
+            },
+            {
+              "name": "p.comparison.sample-period",
+              "unit": "s",
+              "value": 0.01
+            }
+          ],
+          "realization_id": "rl.comparison.fixture-opensim",
+          "realization_semantic_digest": "f620ba9f54f1214cf3f2dc23b05ad43c1fee00c5d0062e7ac84d5f839c59faa6",
+          "realization_version": "1.0.0",
+          "scenario_id": "sc.comparison.fixture-opensim-joint-trajectory",
+          "scenario_semantic_digest": "e0498c96e0c665309b395ac1ab6a0f9dcd1e522580a3d47d2ccb1322847be1b0",
+          "scenario_version": "1.0.0"
+        },
+        "right": {
+          "adapter_id": "dynamisbench.mujoco.squat",
+          "adapter_version": "0.1.0",
+          "benchmark_id": "db.comparison.fixture-mujoco",
+          "benchmark_semantic_digest": "3d1ecb3996a3f55e87f8f705d2a67b6a1ca9a8bff870f629354a0ba974307885",
+          "benchmark_version": "1.0.0",
+          "engine": "mujoco",
+          "engine_version": "3.17.0",
+          "execution_fingerprint": "c87052ced7961217bac191a6e301c12948dfb29f86a34d8d9f455d0617a43a5f",
+          "implementation_digest": "b4022a1b7fb39665ee59a19c14379912279693321ec6cced6480d40b2336d31b",
+          "mapping": {
+            "canonical_source": "joint.knee-flexion-left",
+            "frame_id": "joint-hinge",
+            "native_source": "joint.knee_flexion_l.angle",
+            "sampling_kind": "uniform",
+            "sign_convention": "anatomical flexion/dorsiflexion: a larger value is more of the named anatomical motion on the declared joint and side",
+            "sign_transform": "identity",
+            "time_basis": "relative_to_start",
+            "transform": "joint-angle-sign-map@1.0.0",
+            "unit": "1"
+          },
+          "native_evidence_digest": "0a0bc05bf8d97d3734f88910be4b3ca112ebe50f68a55259bfa16490a802a404",
+          "native_evidence_sealed": true,
+          "native_evidence_verified": true,
+          "operation": "forward_dynamics",
+          "parameters": [
+            {
+              "name": "p.comparison.gravity",
+              "unit": "m*s^-2",
+              "value": 9.80665
+            },
+            {
+              "name": "p.comparison.sample-period",
+              "unit": "s",
+              "value": 0.01
+            }
+          ],
+          "realization_id": "rl.comparison.fixture-mujoco",
+          "realization_semantic_digest": "142ec9b7fa039cbae1b11cdea3c9f1ad1d0584a8f99ff7b3e08a71d006d3a58e",
+          "realization_version": "1.0.0",
+          "scenario_id": "sc.comparison.fixture-mujoco-joint-trajectory",
+          "scenario_semantic_digest": "4ced9ad34a01ca52da491e2fdaed7961678826457f1e7a0ecff2ac3270a4685b",
+          "scenario_version": "1.0.0"
+        }
+      }
+    },
+    {
+      "case_id": "operation_not_admitted",
+      "description": "An operation not in the pinned adapter's admitted set is refused.",
+      "expected_code": "operation_not_admitted",
+      "set": {
+        "right.operation": "forward_dynamics"
       }
     },
     {
@@ -42,7 +177,7 @@
       "description": "An operation absent from the capability matrix is refused.",
       "expected_code": "unknown_operation",
       "set": {
-        "operation": "unspecified_operation"
+        "right.operation": "unspecified_operation"
       }
     },
     {
@@ -50,7 +185,16 @@
       "description": "A capability row declared non-comparable refuses the comparison.",
       "expected_code": "operation_not_comparable",
       "set": {
-        "operation": "muscle_models"
+        "left.operation": "muscle_models",
+        "right.operation": "muscle_models"
+      }
+    },
+    {
+      "case_id": "operation_pair_not_declared",
+      "description": "An undeclared cross-operation pair is refused.",
+      "expected_code": "operation_pair_not_declared",
+      "set": {
+        "right.operation": "model_scaling"
       }
     },
     {
@@ -67,6 +211,30 @@
       "expected_code": "quantity_not_comparable",
       "set": {
         "quantity_id": "q.comparison.muscle-activation"
+      }
+    },
+    {
+      "case_id": "quantity_not_applicable",
+      "description": "A comparable quantity outside the operation pair's applicability is refused.",
+      "expected_code": "quantity_not_applicable",
+      "set": {
+        "frame_transform_id": "world-frame-map",
+        "left.mapping.canonical_source": "force.ground-reaction-left",
+        "left.mapping.frame_id": "world",
+        "left.mapping.native_source": "grf.left.xyz",
+        "left.mapping.sign_convention": "external force on the model along the positive world axis",
+        "left.mapping.sign_transform": "identity",
+        "left.mapping.transform": "world-frame-map@1.0.0",
+        "left.mapping.unit": "m*kg*s^-2",
+        "quantity_id": "q.comparison.ground-reaction-force",
+        "right.mapping.canonical_source": "force.ground-reaction-left",
+        "right.mapping.frame_id": "world",
+        "right.mapping.native_source": "external.foot.force.xyz",
+        "right.mapping.sign_convention": "external force on the model along the positive world axis",
+        "right.mapping.sign_transform": "identity",
+        "right.mapping.transform": "world-frame-map@1.0.0",
+        "right.mapping.unit": "m*kg*s^-2",
+        "tolerance.unit": "m*kg*s^-2"
       }
     },
     {
@@ -90,13 +258,19 @@
       "description": "A world-frame quantity without the declared frame transform is refused.",
       "expected_code": "frame_transform_missing",
       "set": {
+        "left.mapping.canonical_source": "body.thigh.origin",
         "left.mapping.frame_id": "world",
+        "left.mapping.native_source": "body.thigh.position.xyz",
         "left.mapping.sign_convention": "along the positive canonical world axis",
+        "left.mapping.sign_transform": "identity",
         "left.mapping.transform": "world-frame-map@1.0.0",
         "left.mapping.unit": "m",
         "quantity_id": "q.comparison.segment-origin-position",
+        "right.mapping.canonical_source": "body.thigh.origin",
         "right.mapping.frame_id": "world",
+        "right.mapping.native_source": "body.thigh.origin.xyz",
         "right.mapping.sign_convention": "along the positive canonical world axis",
+        "right.mapping.sign_transform": "identity",
         "right.mapping.transform": "world-frame-map@1.0.0",
         "right.mapping.unit": "m",
         "tolerance.unit": "m"
@@ -108,13 +282,19 @@
       "expected_code": "unknown_frame_transform",
       "set": {
         "frame_transform_id": "unknown-frame-map",
+        "left.mapping.canonical_source": "body.thigh.origin",
         "left.mapping.frame_id": "world",
+        "left.mapping.native_source": "body.thigh.position.xyz",
         "left.mapping.sign_convention": "along the positive canonical world axis",
+        "left.mapping.sign_transform": "identity",
         "left.mapping.transform": "world-frame-map@1.0.0",
         "left.mapping.unit": "m",
         "quantity_id": "q.comparison.segment-origin-position",
+        "right.mapping.canonical_source": "body.thigh.origin",
         "right.mapping.frame_id": "world",
+        "right.mapping.native_source": "body.thigh.origin.xyz",
         "right.mapping.sign_convention": "along the positive canonical world axis",
+        "right.mapping.sign_transform": "identity",
         "right.mapping.transform": "world-frame-map@1.0.0",
         "right.mapping.unit": "m",
         "tolerance.unit": "m"
@@ -134,6 +314,41 @@
       "expected_code": "sign_convention_mismatch",
       "set": {
         "right.mapping.sign_convention": "opposite rotation sign"
+      }
+    },
+    {
+      "case_id": "definition_mismatch",
+      "description": "Two sides declaring different canonical source definitions are refused.",
+      "expected_code": "definition_mismatch",
+      "set": {
+        "right.mapping.canonical_source": "joint.hip-flexion-left"
+      }
+    },
+    {
+      "case_id": "benchmark_mismatch",
+      "description": "A shared benchmark identifier with a different semantic digest is refused.",
+      "expected_code": "benchmark_mismatch",
+      "set": {
+        "right.benchmark_id": "db.comparison.fixture-mujoco",
+        "right.benchmark_version": "1.0.0"
+      }
+    },
+    {
+      "case_id": "scenario_mismatch",
+      "description": "A shared scenario identifier with a different semantic digest is refused.",
+      "expected_code": "scenario_mismatch",
+      "set": {
+        "right.scenario_id": "sc.comparison.fixture-mujoco-joint-trajectory",
+        "right.scenario_version": "1.0.0"
+      }
+    },
+    {
+      "case_id": "realization_mismatch",
+      "description": "A shared realization identifier with a different semantic digest is refused.",
+      "expected_code": "realization_mismatch",
+      "set": {
+        "right.realization_id": "rl.comparison.fixture-mujoco",
+        "right.realization_version": "1.0.0"
       }
     },
     {
@@ -171,7 +386,7 @@
       }
     },
     {
-      "case_id": "tolerance_not_prededared",
+      "case_id": "tolerance_not_predeclared",
       "description": "A tolerance not declared before observation is refused.",
       "expected_code": "tolerance_not_predeclared",
       "set": {
@@ -199,6 +414,7 @@
       "description": "A failed convergence control refuses the comparison.",
       "expected_code": "convergence_failed",
       "set": {
+        "convergence_records.0.observed": 0.05,
         "convergence_records.0.passed": false
       }
     },

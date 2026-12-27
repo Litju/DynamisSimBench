@@ -103,12 +103,29 @@ class EnginePin(DomainModel):
     identity_binding: NonEmptyText
 
 
+class AdapterAdmission(DomainModel):
+    """The operations one version-pinned DynamisBench adapter is admitted to execute.
+
+    Engine capability (what the engine can do in principle) is separate from the adapter
+    admission (what this repository's qualified worker actually implements and declares).
+    A proposal side must name a pinned adapter identity and an operation in its admitted set.
+    """
+
+    engine: Literal["mujoco", "opensim_moco"]
+    adapter_id: Token
+    adapter_version: Token
+    admitted_operations: Annotated[tuple[Token, ...], unique_items()] = Field(min_length=1)
+    qualification: NonEmptyText
+
+
 class CapabilityMatrixRow(DomainModel):
     """One capability row comparing MuJoCo and OpenSim/Moco.
 
     ``capability_family`` names the accepted engine/SUT capability family the operation
     belongs to (``forward_dynamics``, ``analysis``, etc.). Engine capability is kept
     distinct from what the currently admitted DynamisBench adapter advertises.
+    ``applicable_quantities`` and ``mandatory_controls`` make the protocol's structured
+    matching rules executable rather than prose only.
     """
 
     operation: Token
@@ -122,6 +139,9 @@ class CapabilityMatrixRow(DomainModel):
     comparison: ComparisonClassification
     comparison_notes: NonEmptyText
     matching_requirements: tuple[NonEmptyText, ...] = ()
+    applicable_quantities: tuple[Token, ...] = ()
+    mandatory_controls: tuple[Token, ...] = ()
+    same_definition_identity: bool = True
 
 
 class EngineMapping(DomainModel):
@@ -222,9 +242,16 @@ class FrameTransform(DomainModel):
     def _matrix_is_three_dimensional_and_rigid(self) -> Self:
         if len(self.matrix) != 3 or any(len(row) != 3 for row in self.matrix):
             raise ValueError("a frame transform matrix must be 3 x 3")
-        if abs(self.determinant - 1.0) > 1e-9:
-            raise ValueError("a frame transform must preserve orientation (determinant 1)")
         rows = self.matrix
+        computed = (
+            rows[0][0] * (rows[1][1] * rows[2][2] - rows[1][2] * rows[2][1])
+            - rows[0][1] * (rows[1][0] * rows[2][2] - rows[1][2] * rows[2][0])
+            + rows[0][2] * (rows[1][0] * rows[2][1] - rows[1][1] * rows[2][0])
+        )
+        if abs(computed - 1.0) > 1e-9:
+            raise ValueError("a frame transform must preserve orientation (determinant 1)")
+        if abs(self.determinant - computed) > 1e-9:
+            raise ValueError("the declared determinant does not equal the matrix determinant")
         for i in range(3):
             for j in range(3):
                 dot = sum(rows[i][k] * rows[j][k] for k in range(3))
@@ -248,6 +275,27 @@ class EventMappingRow(DomainModel):
         if not self.comparable and not self.requirements:
             raise ValueError("a non-comparable event must state its non-comparability reason")
         return self
+
+
+class OperationPairRule(DomainModel):
+    """One declared cross-operation comparison rule between the two engines.
+
+    Some comparisons pair different operations: for example a MuJoCo forward-dynamics
+    trajectory against an OpenSim inverse-kinematics trajectory inferred from declared
+    marker observations. Such a pair is admissible only when this table declares it and its
+    matching requirements are satisfied; the claim ceiling notes that differences combine
+    model, task and solver effects.
+    """
+
+    pair_id: Token
+    mujoco_operation: Token
+    opensim_moco_operation: Token
+    classification: ComparisonClassification
+    description: NonEmptyText
+    matching_requirements: tuple[NonEmptyText, ...] = ()
+    applicable_quantities: tuple[Token, ...] = ()
+    same_definition_identity: bool = False
+    claim_note: NonEmptyText
 
 
 class NumericalControls(DomainModel):
@@ -284,8 +332,12 @@ class ComparisonProtocol(DomainModel):
     scope: NonEmptyText
     sources: tuple[NonEmptyText, ...] = Field(min_length=1)
     engines: Annotated[tuple[EnginePin, ...], keyed_by("engine"), Field(min_length=2)]
+    adapters: Annotated[tuple[AdapterAdmission, ...], keyed_by("adapter_id"), Field(min_length=2)]
     capability_matrix: Annotated[
         tuple[CapabilityMatrixRow, ...], keyed_by("operation"), Field(min_length=1)
+    ]
+    operation_pairs: Annotated[
+        tuple[OperationPairRule, ...], keyed_by("pair_id"), Field(min_length=1)
     ]
     canonical_quantities: Annotated[
         tuple[CanonicalQuantityRow, ...], keyed_by("quantity_id"), Field(min_length=1)
@@ -304,15 +356,73 @@ class ComparisonProtocol(DomainModel):
 
     @model_validator(mode="after")
     def _protocol_is_complete_and_engine_pinned(self) -> Self:
-        engines = {pin.engine for pin in self.engines}
-        if engines != {"mujoco", "opensim"}:
+        engines = {pin.engine: pin for pin in self.engines}
+        if set(engines) != {"mujoco", "opensim"}:
             raise ValueError("the protocol must pin exactly the MuJoCo and OpenSim/Moco engines")
-        for row in self.capability_matrix:
-            if row.comparison is not ComparisonClassification.NOT_COMPARABLE and not (
-                row.matching_requirements
+        operations = {row.operation: row for row in self.capability_matrix}
+        quantities = {row.quantity_id for row in self.canonical_quantities}
+        transform_names = {row.transform_id for row in self.frame_transforms}
+        adapters = {row.adapter_id: row for row in self.adapters}
+        for pin in self.engines:
+            expected_engine = "mujoco" if pin.engine == "mujoco" else "opensim_moco"
+            admission = adapters.get(pin.adapter_id)
+            if (
+                admission is None
+                or admission.engine != expected_engine
+                or admission.adapter_version != pin.adapter_version
             ):
                 raise ValueError(
-                    f"comparable capability row {row.operation!r} must state its matching "
+                    f"engine pin {pin.engine!r} does not match an adapter admission record"
+                )
+        for row in self.capability_matrix:
+            if row.comparison is not ComparisonClassification.NOT_COMPARABLE:
+                if not row.matching_requirements:
+                    raise ValueError(
+                        f"comparable capability row {row.operation!r} must state its matching "
+                        "requirements"
+                    )
+                if not row.applicable_quantities:
+                    raise ValueError(
+                        f"comparable capability row {row.operation!r} must declare applicable "
+                        "quantities"
+                    )
+                if not row.mandatory_controls:
+                    raise ValueError(
+                        f"comparable capability row {row.operation!r} must declare mandatory "
+                        "controls"
+                    )
+            unknown = sorted(set(row.applicable_quantities) - quantities)
+            if unknown:
+                raise ValueError(
+                    f"capability row {row.operation!r} names unknown quantities {unknown}"
+                )
+        for admission in self.adapters:
+            unknown_operations = sorted(set(admission.admitted_operations) - set(operations))
+            if unknown_operations:
+                raise ValueError(
+                    f"adapter {admission.adapter_id!r} admits unknown operations "
+                    f"{unknown_operations}"
+                )
+        for pair in self.operation_pairs:
+            if pair.mujoco_operation not in operations:
+                raise ValueError(
+                    f"operation pair {pair.pair_id!r} names an unknown MuJoCo operation"
+                )
+            if pair.opensim_moco_operation not in operations:
+                raise ValueError(
+                    f"operation pair {pair.pair_id!r} names an unknown OpenSim operation"
+                )
+            unknown = sorted(set(pair.applicable_quantities) - quantities)
+            if unknown:
+                raise ValueError(
+                    f"operation pair {pair.pair_id!r} names unknown quantities {unknown}"
+                )
+            if (
+                pair.classification is not ComparisonClassification.NOT_COMPARABLE
+                and not pair.matching_requirements
+            ):
+                raise ValueError(
+                    f"comparable operation pair {pair.pair_id!r} must state its matching "
                     "requirements"
                 )
         for quantity in self.canonical_quantities:
@@ -320,6 +430,17 @@ class ComparisonProtocol(DomainModel):
                 raise ValueError(
                     f"comparable quantity {quantity.quantity_id!r} must state its matching "
                     "requirements"
+                )
+            for mapping in (quantity.mujoco, quantity.opensim_moco):
+                if mapping is None:
+                    continue
+                if mapping.transform_name in transform_names:
+                    continue
+                if mapping.transform_name == "joint-angle-sign-map":
+                    continue
+                raise ValueError(
+                    f"quantity {quantity.quantity_id!r} names undeclared transform "
+                    f"{mapping.transform_name!r}"
                 )
         return self
 
@@ -396,6 +517,9 @@ def _capability(
     comparison: ComparisonClassification,
     comparison_notes: str,
     matching: tuple[str, ...] = (),
+    applicable: tuple[str, ...] = (),
+    controls: tuple[str, ...] = (),
+    same_definition_identity: bool = True,
 ) -> CapabilityMatrixRow:
     return CapabilityMatrixRow(
         operation=operation,
@@ -409,6 +533,9 @@ def _capability(
         comparison=comparison,
         comparison_notes=comparison_notes,
         matching_requirements=matching,
+        applicable_quantities=applicable,
+        mandatory_controls=controls,
+        same_definition_identity=same_definition_identity,
     )
 
 
@@ -444,6 +571,76 @@ def _engine_pins() -> tuple[EnginePin, ...]:
                 "project; never installed in the application runtime."
             ),
             identity_binding=identity,
+        ),
+    )
+
+
+def _adapters() -> tuple[AdapterAdmission, ...]:
+    return (
+        AdapterAdmission(
+            engine="mujoco",
+            adapter_id="dynamisbench.mujoco.squat",
+            adapter_version="0.1.0",
+            admitted_operations=("forward_dynamics",),
+            qualification=(
+                "RES-595 fixed squat realization through the protected worker; advertises "
+                "the forward_dynamics capability only."
+            ),
+        ),
+        AdapterAdmission(
+            engine="opensim_moco",
+            adapter_id="dynamisbench.opensim.scaling-ik",
+            adapter_version="0.1.0",
+            admitted_operations=("model_scaling", "inverse_kinematics"),
+            qualification=(
+                "RES-1006 planar measurement-scaling and inverse-kinematics realization; "
+                "capability family analysis with explicit admitted operations only; no "
+                "forward dynamics, actuation, contacts or Moco is advertised."
+            ),
+        ),
+    )
+
+
+def _operation_pairs() -> tuple[OperationPairRule, ...]:
+    return (
+        OperationPairRule(
+            pair_id="pair.forward-dynamics-vs-inverse-kinematics",
+            mujoco_operation="forward_dynamics",
+            opensim_moco_operation="inverse_kinematics",
+            classification=ComparisonClassification.CONDITIONAL,
+            description=(
+                "Compare a MuJoCo forward-dynamics canonical joint trajectory with an "
+                "OpenSim inverse-kinematics joint trajectory inferred from declared marker "
+                "observations."
+            ),
+            matching_requirements=(
+                "Both sides publish the same canonical joint quantity definition: identical "
+                "canonical_source joint/side identifier, hinge axis and zero-pose mapping, "
+                "with the explicit sign transform declared per side.",
+                "Both series use the same canonical unit, frame, sign convention, relative "
+                "time basis and uniform 100 Hz sample grid with no interpolation.",
+                "The proposal declares the model difference explicitly: MuJoCo predicts the "
+                "motion by forward dynamics while OpenSim fits it to marker observations, so "
+                "a difference combines model realization, task and solver effects and cannot "
+                "be attributed to either engine alone.",
+                "Each side supplies its mandatory convergence controls (timestep refinement "
+                "and solver convergence for forward dynamics; solver accuracy for IK) and "
+                "sealed, verified native evidence.",
+                "A per-quantity tolerance is predeclared with written justification before "
+                "the two series are observed.",
+            ),
+            applicable_quantities=(
+                "q.comparison.joint-angle",
+                "q.comparison.joint-angular-velocity",
+                "q.comparison.segment-origin-position",
+                "q.comparison.segment-orientation",
+            ),
+            same_definition_identity=False,
+            claim_note=(
+                "Bounded canonical joint-trajectory difference between one declared MuJoCo "
+                "forward-dynamics realization and one declared OpenSim inverse-kinematics "
+                "realization; not engine equivalence or empirical validation."
+            ),
         ),
     )
 
@@ -488,6 +685,16 @@ def _capability_matrix() -> tuple[CapabilityMatrixRow, ...]:
                 "Compared canonical quantities are comparable rows of this protocol on an "
                 "identical time grid with predeclared tolerances.",
             ),
+            applicable=(
+                "q.comparison.joint-angle",
+                "q.comparison.joint-angular-velocity",
+                "q.comparison.segment-origin-position",
+                "q.comparison.segment-orientation",
+                "q.comparison.joint-generalized-force",
+                "q.comparison.ground-reaction-force",
+                "q.comparison.centre-of-pressure",
+            ),
+            controls=("timestep-refinement", "solver-convergence"),
         ),
         _capability(
             "actuation_torque",
@@ -519,6 +726,12 @@ def _capability_matrix() -> tuple[CapabilityMatrixRow, ...]:
                 "explicitly excluded from the comparison.",
                 "Commanded events and time origin are mapped to the same canonical event.",
             ),
+            applicable=(
+                "q.comparison.joint-generalized-force",
+                "q.comparison.joint-angle",
+                "q.comparison.joint-angular-velocity",
+            ),
+            controls=("timestep-refinement", "solver-convergence"),
         ),
         _capability(
             "muscle_models",
@@ -573,6 +786,11 @@ def _capability_matrix() -> tuple[CapabilityMatrixRow, ...]:
                 "Time samples coincide on the declared common grid; contact events are "
                 "reported, not aligned by interpolation.",
             ),
+            applicable=(
+                "q.comparison.ground-reaction-force",
+                "q.comparison.centre-of-pressure",
+            ),
+            controls=("timestep-refinement", "solver-convergence"),
         ),
         _capability(
             "contact_internal_state",
@@ -620,6 +838,13 @@ def _capability_matrix() -> tuple[CapabilityMatrixRow, ...]:
                 "feed a separately declared comparison only through the canonical "
                 "joint-angle rows."
             ),
+            applicable=(
+                "q.comparison.joint-angle",
+                "q.comparison.joint-angular-velocity",
+                "q.comparison.segment-origin-position",
+                "q.comparison.segment-orientation",
+            ),
+            controls=("solver-accuracy",),
         ),
         _capability(
             "model_scaling",
@@ -670,6 +895,11 @@ def _capability_matrix() -> tuple[CapabilityMatrixRow, ...]:
                 "Same residual-force policy and coordinate frame/sign conventions.",
                 "Predeclared tolerance with declared inertial-property uncertainty.",
             ),
+            applicable=(
+                "q.comparison.joint-generalized-force",
+                "q.comparison.joint-angle",
+            ),
+            controls=("solver-accuracy",),
         ),
         _capability(
             "trajectory_optimization",
@@ -890,8 +1120,8 @@ def _quantities() -> tuple[CanonicalQuantityRow, ...]:
                 unit="1",
                 frame="world (x anterior, y left, z up)",
                 sign="active body-to-world quaternion",
-                transform_name="world-frame-orientation-map",
-                summary="Identity in the canonical world frame.",
+                transform_name="world-frame-map",
+                summary="Identity orientation transform in the canonical world frame.",
                 notes=("MuJoCo quaternion ordering is w, x, y, z in the squat samples.",),
             ),
             opensim_moco=_mapping(
@@ -900,8 +1130,8 @@ def _quantities() -> tuple[CanonicalQuantityRow, ...]:
                 unit="1",
                 frame="ground (x forward, y up, z right)",
                 sign="OpenSim body rotation in ground; canonicalized to active body-to-world",
-                transform_name="world-frame-orientation-map",
-                summary="Compose the declared ground-to-canonical rotation on the left of the "
+                transform_name="world-frame-map",
+                summary="Apply the declared ground-to-canonical rotation on the left of the "
                 "OpenSim body rotation before publishing the quaternion.",
                 notes=("No raw component comparison across engine conventions.",),
             ),
@@ -1345,22 +1575,34 @@ def _numerical_controls() -> NumericalControls:
 def _acceptance() -> AcceptanceCriteria:
     return AcceptanceCriteria(
         admissibility=(
-            "Both sides bind the protocol's version-pinned engine and adapter identities "
-            "with measured implementation digests.",
-            "The requested operation is declared in the capability matrix and is "
-            "comparable or conditional with every matching requirement satisfied.",
+            "The proposal orders the canonical sides: left is the MuJoCo side and right is "
+            "the OpenSim/Moco side; the signed residual is right - left and a reversed "
+            "ordering is refused.",
+            "Both sides bind the protocol's version-pinned engine and adapter admission "
+            "identities with measured implementation digests; each side's operation is in "
+            "that adapter's admitted operations.",
+            "Same-operation comparisons use a comparable or conditional capability row; "
+            "cross-operation comparisons use a declared operation pair rule and both "
+            "matching requirements are satisfied. The selected canonical quantity is "
+            "applicable to that row or pair.",
             "The selected canonical quantity is declared comparable, the same canonical "
             "unit/frame/sign/time basis/sampling is published by both sides, any required "
-            "frame transform is declared, and the quantity's matching requirements are met.",
-            "The parameter case matches on canonical parameters and units; benchmark, "
-            "scenario and realization semantic digests are recorded per side.",
+            "frame transform is declared, both sides declare the same canonical source "
+            "definition and its per-side sign transform, and the quantity's matching "
+            "requirements are met.",
+            "The parameter case matches on canonical parameters and units. Benchmark and "
+            "scenario definitions must match when the rule requires shared definition "
+            "identity; a shared identifier or version with a different semantic digest is "
+            "always a mismatch.",
             "Both sides have sealed and verified successful native evidence, preserved "
             "unchanged, with a recorded native evidence digest.",
-            "Mandatory convergence controls have passing convergence records.",
+            "Each mandatory convergence control has a record whose observed value is <= its "
+            "predeclared threshold and whose passed flag agrees with that comparison.",
             "A per-quantity tolerance with written justification and "
             "declared_before_observation=true is recorded before comparing the series.",
-            "The common time grid matches within the grid tolerance and all compared values "
-            "are finite.",
+            "The common time grid matches within the grid tolerance, each series declares "
+            "consistent canonical provenance and uniform sample period, and all compared "
+            "values are finite.",
         ),
         agreement=(
             "A comparison is admissible-first; agreement is a statement about the declared "
@@ -1381,10 +1623,11 @@ def _acceptance() -> AcceptanceCriteria:
         ),
         claim_ceiling=(
             "The protocol supports bounded numerical comparison of declared canonical "
-            "quantities between two named realizations of a declared benchmark on a "
+            "quantities between two named realizations and their declared operations on a "
             "declared configuration and grid. It does not establish model validity, "
             "subject-specific accuracy, empirical validity, solver correctness, "
-            "engine equivalence or interchangeability."
+            "engine equivalence or interchangeability; a cross-operation comparison "
+            "difference combines model, task and solver effects."
         ),
         prohibited_claims=(
             "interchangeable engines",
@@ -1418,7 +1661,9 @@ def comparison_protocol() -> ComparisonProtocol:
             "RES-565 gravity metadata correction and RES-569 first canonical quantity slice.",
         ),
         engines=_engine_pins(),
+        adapters=_adapters(),
         capability_matrix=_capability_matrix(),
+        operation_pairs=_operation_pairs(),
         canonical_quantities=_quantities(),
         frame_transforms=_frame_transforms(),
         event_mappings=_event_mappings(),
@@ -1450,8 +1695,8 @@ def comparison_protocol() -> ComparisonProtocol:
             "column metadata.",
             "A comparison records the protocol id/version and protocol semantic digest, both "
             "sides' definition and implementation digests, native evidence digests, the "
-            "predeclared tolerance, convergence records, compatibility decision and "
-            "discrepancy report.",
+            "published canonical mappings and series provenance, the predeclared tolerance, "
+            "convergence records, compatibility decision and discrepancy report.",
             "Native evidence, canonical derivation and the comparison report remain "
             "separate stages; an assessment or comparison never rewrites native bytes.",
             "Missing, unverified, failed or non-converged native evidence refuses the "

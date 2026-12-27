@@ -19,17 +19,17 @@ __all__ = [
 ]
 
 PROTOCOL_SEMANTIC_DIGEST: Final = SemanticDigest(
-    hex="b4c4cc0e72547a72fa977bc03b11cc688ff180354aa35fbe6f6ef0afa94f98ee"
+    hex="c21691f14aa0728392f1cb7c0312d2059eb434d2f2a15ebdbeb1c06d758f6148"
 )
 """Semantic SHA-256 of :func:`dynamisbench.comparison.comparison_protocol`."""
 
 REFERENCE_PROPOSAL_SHA256: Final = (
-    "0fd863d696a6d706d62391a4ff693c88f8c69c6511b9709fb1b2cab494089631"
+    "7b065ede590e0d5e7719e78011ac6b1e77e3329d13d66068efe4b8e188ac3c06"
 )
 """Raw-byte SHA-256 of the reference comparison proposal fixture."""
 
-REFERENCE_SERIES_SHA256: Final = "2b1f3f937ac7064cfa2d9ef5794b27387f3ca52e317ef10ec109e5643c7b8d6f"
+REFERENCE_SERIES_SHA256: Final = "729f59b8f921c9090ef0108efa4a314e487a18196962f80f817a9daba6b34f4a"
 """Raw-byte SHA-256 of the reference canonical series fixture."""
 
-MISMATCH_CASES_SHA256: Final = "f7041ea5eb024d6a28a657c4cd6a03b1fdc0cca033704152eea22869345c7fbb"
+MISMATCH_CASES_SHA256: Final = "5643944b0c35ec1ac1e5a05ff858ab8953e5263b1c21f0bfde5cd5f592ff61b0"
 """Raw-byte SHA-256 of the negative mismatch fixtures."""

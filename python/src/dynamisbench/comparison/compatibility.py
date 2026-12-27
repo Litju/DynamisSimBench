@@ -10,21 +10,18 @@ predeclared tolerance or parameters.
 
 from __future__ import annotations
 
-import hashlib
 import math
-from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from typing import Annotated, Final, Literal, Self
 
 from pydantic import Field, model_validator
 
 from dynamisbench.comparison.protocol import (
-    PROTOCOL_ID,
-    PROTOCOL_VERSION,
     CanonicalQuantityRow,
     CapabilityMatrixRow,
     ComparisonClassification,
     ComparisonProtocol,
+    OperationPairRule,
     comparison_protocol,
     protocol_digest,
 )
@@ -57,6 +54,8 @@ __all__ = [
 PROPOSAL_SCHEMA: Final = "dynamisbench.comparison-proposal/1"
 SERIES_SCHEMA: Final = "dynamisbench.comparison-series/1"
 REPORT_SCHEMA: Final = "dynamisbench.comparison-report/1"
+OUTCOME_SCHEMA: Final = "dynamisbench.comparison-outcome/1"
+DECISION_SCHEMA: Final = "dynamisbench.comparison-decision/1"
 
 _HEX64: Final = r"^[0-9a-f]{64}$"
 
@@ -65,13 +64,17 @@ class CompatibilityRefusalCode(StrEnum):
     """Every reason a comparison proposal is refused admission."""
 
     PROTOCOL_MISMATCH = "protocol_mismatch"
+    SIDE_ORDER_INVALID = "side_order_invalid"
+    SAME_ENGINE_SIDES = "same_engine_sides"
     ENGINE_IDENTITY_MISMATCH = "engine_identity_mismatch"
     ADAPTER_IDENTITY_MISMATCH = "adapter_identity_mismatch"
-    SAME_ENGINE_SIDES = "same_engine_sides"
+    OPERATION_NOT_ADMITTED = "operation_not_admitted"
     UNKNOWN_OPERATION = "unknown_operation"
     OPERATION_NOT_COMPARABLE = "operation_not_comparable"
+    OPERATION_PAIR_NOT_DECLARED = "operation_pair_not_declared"
     UNKNOWN_QUANTITY = "unknown_quantity"
     QUANTITY_NOT_COMPARABLE = "quantity_not_comparable"
+    QUANTITY_NOT_APPLICABLE = "quantity_not_applicable"
     UNIT_MISMATCH = "unit_mismatch"
     FRAME_MISMATCH = "frame_mismatch"
     FRAME_TRANSFORM_MISSING = "frame_transform_missing"
@@ -80,6 +83,10 @@ class CompatibilityRefusalCode(StrEnum):
     SIGN_CONVENTION_MISMATCH = "sign_convention_mismatch"
     TIME_BASIS_MISMATCH = "time_basis_mismatch"
     SAMPLING_MISMATCH = "sampling_mismatch"
+    DEFINITION_MISMATCH = "definition_mismatch"
+    BENCHMARK_MISMATCH = "benchmark_mismatch"
+    SCENARIO_MISMATCH = "scenario_mismatch"
+    REALIZATION_MISMATCH = "realization_mismatch"
     EVENT_MAPPING_MISMATCH = "event_mapping_mismatch"
     PARAMETER_CASE_MISMATCH = "parameter_case_mismatch"
     TOLERANCE_NOT_PREDECLARED = "tolerance_not_predeclared"
@@ -97,6 +104,10 @@ class DiscrepancyRefusalCode(StrEnum):
     GRID_MISMATCH = "grid_mismatch"
     NONFINITE_VALUE = "nonfinite_value"
     TOLERANCE_UNIT_MISMATCH = "tolerance_unit_mismatch"
+    TOLERANCE_NOT_PREDECLARED = "tolerance_not_predeclared"
+    QUANTITY_NOT_COMPARABLE = "quantity_not_comparable"
+    QUANTITY_MISMATCH = "quantity_mismatch"
+    PROVENANCE_MISMATCH = "provenance_mismatch"
 
 
 class CompatibilityRefusal(DomainModel):
@@ -116,7 +127,13 @@ class ParameterValue(DomainModel):
 
 
 class PublishedMapping(DomainModel):
-    """The canonical mapping one side declares it actually published."""
+    """The canonical mapping one side declares it actually published.
+
+    ``canonical_source`` names the shared canonical definition (for example a particular
+    joint and side). ``native_source`` names the engine-native channel. ``sign_transform``
+    is the explicit engine-to-canonical sign decision (``identity`` or ``negate``); it is
+    recorded, never inferred.
+    """
 
     unit: CanonicalUnitExpression
     frame_id: Token
@@ -124,15 +141,19 @@ class PublishedMapping(DomainModel):
     time_basis: ShortText
     sampling_kind: ShortText
     transform: ShortText
+    canonical_source: Token
+    native_source: Token
+    sign_transform: Literal["identity", "negate"]
 
 
 class ComparisonSide(DomainModel):
-    """One engine realization in a comparison proposal."""
+    """One engine realization and declared operation in a comparison proposal."""
 
     engine: Literal["mujoco", "opensim_moco"]
     engine_version: Token
     adapter_id: Token
     adapter_version: Token
+    operation: Token
     implementation_digest: Annotated[str, Field(pattern=_HEX64)]
     benchmark_id: Token
     benchmark_version: Token
@@ -168,7 +189,11 @@ class ToleranceSpec(DomainModel):
 
 
 class ConvergenceRecord(DomainModel):
-    """One side's declared numerical convergence observation."""
+    """One side's declared numerical convergence observation.
+
+    ``passed`` must agree with the declared threshold comparison so a record cannot assert
+    a pass while its own observed value exceeds its threshold.
+    """
 
     side: Literal["left", "right"]
     control: Token
@@ -177,14 +202,26 @@ class ConvergenceRecord(DomainModel):
     passed: bool
     detail: NonEmptyText
 
+    @model_validator(mode="after")
+    def _pass_flag_agrees_with_threshold(self) -> Self:
+        if self.passed != (self.observed <= self.threshold):
+            raise ValueError(
+                f"convergence control {self.control!r} passed={self.passed} disagrees with "
+                f"observed {self.observed} <= threshold {self.threshold}"
+            )
+        return self
+
 
 class ComparisonProposal(DomainModel):
-    """A proposed cross-engine comparison submitted to the protocol checker."""
+    """A proposed cross-engine comparison submitted to the protocol checker.
+
+    Left is canonically the MuJoCo side and right the OpenSim/Moco side; the signed
+    discrepancy report is right minus left. A reversed ordering is refused.
+    """
 
     schema_id: Literal["dynamisbench.comparison-proposal/1"] = PROPOSAL_SCHEMA
     protocol_id: Token
     protocol_version: Token
-    operation: Token
     quantity_id: Token
     left: ComparisonSide
     right: ComparisonSide
@@ -198,7 +235,7 @@ class ComparisonProposal(DomainModel):
 class CompatibilityDecision(DomainModel):
     """The protocol's closed decision about one proposal."""
 
-    schema_id: Literal["dynamisbench.comparison-decision/1"] = "dynamisbench.comparison-decision/1"
+    schema_id: Literal["dynamisbench.comparison-decision/1"] = DECISION_SCHEMA
     protocol_id: Token
     protocol_version: Token
     protocol_digest: Annotated[str, Field(pattern=_HEX64)]
@@ -215,12 +252,15 @@ class CompatibilityDecision(DomainModel):
 
 
 class ComparisonSeries(DomainModel):
-    """One canonical series on its declared time grid."""
+    """One canonical series on its declared uniform time grid with provenance."""
 
     schema_id: Literal["dynamisbench.comparison-series/1"] = SERIES_SCHEMA
     quantity_id: Token
     t: tuple[Annotated[float, Field(allow_inf_nan=False)], ...]
     values: tuple[Annotated[float, Field(allow_inf_nan=False)], ...]
+    sample_period_s: Annotated[float, Field(gt=0, allow_inf_nan=False)]
+    mapping: PublishedMapping
+    source_native_evidence_digest: Annotated[str, Field(pattern=_HEX64)]
 
     @model_validator(mode="after")
     def _columns_align(self) -> Self:
@@ -250,14 +290,31 @@ class DiscrepancyReport(DomainModel):
     protocol_id: Token
     protocol_version: Token
     protocol_digest: Annotated[str, Field(pattern=_HEX64)]
-    operation: Token
     quantity_id: Token
     unit: ShortText
     status: Literal[
         "agreement_within_declared_tolerance",
         "discrepancy_observed",
     ]
+    left_operation: Token
+    right_operation: Token
+    left_adapter_id: Token
+    right_adapter_id: Token
+    left_implementation_digest: Annotated[str, Field(pattern=_HEX64)]
+    right_implementation_digest: Annotated[str, Field(pattern=_HEX64)]
+    left_benchmark_semantic_digest: Annotated[str, Field(pattern=_HEX64)]
+    right_benchmark_semantic_digest: Annotated[str, Field(pattern=_HEX64)]
+    left_scenario_semantic_digest: Annotated[str, Field(pattern=_HEX64)]
+    right_scenario_semantic_digest: Annotated[str, Field(pattern=_HEX64)]
+    left_realization_semantic_digest: Annotated[str, Field(pattern=_HEX64)]
+    right_realization_semantic_digest: Annotated[str, Field(pattern=_HEX64)]
+    canonical_source: Token
+    left_native_source: Token
+    right_native_source: Token
+    left_sign_transform: Literal["identity", "negate"]
+    right_sign_transform: Literal["identity", "negate"]
     samples: int
+    sample_period_s: float
     grid_max_deviation_s: float
     tolerance_absolute: float
     tolerance_relative: float
@@ -270,40 +327,33 @@ class DiscrepancyReport(DomainModel):
     right_range: tuple[float, float]
     left_native_evidence_digest: Annotated[str, Field(pattern=_HEX64)]
     right_native_evidence_digest: Annotated[str, Field(pattern=_HEX64)]
+    convergence_records: tuple[ConvergenceRecord, ...]
     tolerance_justification: NonEmptyText
+    claim_ceiling: NonEmptyText
 
 
 class ComparisonOutcome(DomainModel):
     """The decision and, when admissible, the signed discrepancy report."""
 
-    schema_id: Literal["dynamisbench.comparison-outcome/1"] = "dynamisbench.comparison-outcome/1"
+    schema_id: Literal["dynamisbench.comparison-outcome/1"] = OUTCOME_SCHEMA
     decision: CompatibilityDecision
     report: DiscrepancyReport | None = None
 
 
 def _rows_by_id(
-    rows: Sequence[CapabilityMatrixRow] | Sequence[CanonicalQuantityRow],
+    rows: tuple[CapabilityMatrixRow, ...] | tuple[CanonicalQuantityRow, ...],
     field: str,
 ) -> dict[str, object]:
     return {str(getattr(row, field)): row for row in rows}
 
 
 def required_controls(operation: str, protocol: ComparisonProtocol) -> frozenset[str]:
-    """The convergence controls this protocol requires for one operation."""
+    """The convergence controls this protocol declares mandatory for one operation."""
     rows = _rows_by_id(protocol.capability_matrix, "operation")
     row = rows.get(operation)
     if not isinstance(row, CapabilityMatrixRow):
         return frozenset()
-    if row.capability_family == "forward_dynamics":
-        return frozenset({"timestep-refinement", "solver-convergence"})
-    if row.capability_family in {
-        "analysis",
-        "inverse_kinematics",
-        "inverse_dynamics",
-        "trajectory_optimization",
-    }:
-        return frozenset({"solver-accuracy"})
-    return frozenset()
+    return frozenset(row.mandatory_controls)
 
 
 def _refuse(
@@ -315,6 +365,25 @@ def _refuse(
     refusal_list.append(CompatibilityRefusal(code=code, field=field[:256], message=message[:256]))
 
 
+def _matching_pair(
+    proposal: ComparisonProposal, protocol: ComparisonProtocol
+) -> tuple[OperationPairRule | None, CapabilityMatrixRow | None]:
+    """The declared rule for this proposal's operation pair, or ``None``."""
+    capabilities = _rows_by_id(protocol.capability_matrix, "operation")
+    if proposal.left.operation == proposal.right.operation:
+        row = capabilities.get(proposal.left.operation)
+        return None, row if isinstance(row, CapabilityMatrixRow) else None
+    mujoco_side = proposal.left if proposal.left.engine == "mujoco" else proposal.right
+    opensim_side = proposal.left if proposal.left.engine == "opensim_moco" else proposal.right
+    for pair in protocol.operation_pairs:
+        if (
+            pair.mujoco_operation == mujoco_side.operation
+            and pair.opensim_moco_operation == opensim_side.operation
+        ):
+            return pair, None
+    return None, None
+
+
 def check_proposal(
     proposal: ComparisonProposal, protocol: ComparisonProtocol | None = None
 ) -> CompatibilityDecision:
@@ -323,37 +392,25 @@ def check_proposal(
     refusals: list[CompatibilityRefusal] = []
     digest = protocol_digest(active)
 
-    if proposal.protocol_id != PROTOCOL_ID or proposal.protocol_version != PROTOCOL_VERSION:
+    if proposal.protocol_id != active.protocol_id or proposal.protocol_version != (
+        active.protocol_version
+    ):
         _refuse(
             refusals,
             CompatibilityRefusalCode.PROTOCOL_MISMATCH,
             "protocol",
             f"proposal names {proposal.protocol_id}@{proposal.protocol_version}, not the "
-            f"pinned {PROTOCOL_ID}@{PROTOCOL_VERSION}",
+            f"active {active.protocol_id}@{active.protocol_version}",
         )
 
-    engines = {pin.engine: pin for pin in active.engines}
-    for label, side in (("left", proposal.left), ("right", proposal.right)):
-        expected_engine = "mujoco" if side.engine == "mujoco" else "opensim"
-        pin = engines.get(expected_engine)
-        if pin is None or side.engine_version != pin.engine_version:
-            _refuse(
-                refusals,
-                CompatibilityRefusalCode.ENGINE_IDENTITY_MISMATCH,
-                f"{label}.engine_version",
-                f"{side.engine} version {side.engine_version!r} is not the pinned "
-                f"{pin.engine_version if pin else 'unknown'!r}",
-            )
-        if pin is not None and (
-            side.adapter_id != pin.adapter_id or side.adapter_version != pin.adapter_version
-        ):
-            _refuse(
-                refusals,
-                CompatibilityRefusalCode.ADAPTER_IDENTITY_MISMATCH,
-                f"{label}.adapter",
-                f"{side.adapter_id}@{side.adapter_version} is not the pinned "
-                f"{pin.adapter_id}@{pin.adapter_version}",
-            )
+    if proposal.left.engine != "mujoco" or proposal.right.engine != "opensim_moco":
+        _refuse(
+            refusals,
+            CompatibilityRefusalCode.SIDE_ORDER_INVALID,
+            "sides",
+            "a proposal must order left = MuJoCo and right = OpenSim/Moco; the signed "
+            "residual is right - left",
+        )
     if {proposal.left.engine, proposal.right.engine} != {"mujoco", "opensim_moco"}:
         _refuse(
             refusals,
@@ -362,21 +419,81 @@ def check_proposal(
             "a comparison must pair a MuJoCo side with an OpenSim/Moco side",
         )
 
+    engines = {pin.engine: pin for pin in active.engines}
+    adapters = {row.adapter_id: row for row in active.adapters}
     capabilities = _rows_by_id(active.capability_matrix, "operation")
-    capability = capabilities.get(proposal.operation)
-    if not isinstance(capability, CapabilityMatrixRow):
-        _refuse(
-            refusals,
-            CompatibilityRefusalCode.UNKNOWN_OPERATION,
-            "operation",
-            f"operation {proposal.operation!r} is not declared in the capability matrix",
-        )
-    elif capability.comparison is ComparisonClassification.NOT_COMPARABLE:
+    side_rows: dict[str, CapabilityMatrixRow | None] = {}
+    for label, side in (("left", proposal.left), ("right", proposal.right)):
+        engine_key = "mujoco" if side.engine == "mujoco" else "opensim"
+        pin = engines.get(engine_key)
+        admission = adapters.get(side.adapter_id)
+        if pin is None or side.engine_version != pin.engine_version:
+            _refuse(
+                refusals,
+                CompatibilityRefusalCode.ENGINE_IDENTITY_MISMATCH,
+                f"{label}.engine_version",
+                f"{side.engine} version {side.engine_version!r} is not the pinned "
+                f"{pin.engine_version if pin else 'unknown'!r}",
+            )
+        if (
+            admission is None
+            or admission.engine != side.engine
+            or admission.adapter_version != side.adapter_version
+            or (pin is not None and (side.adapter_id != pin.adapter_id))
+        ):
+            _refuse(
+                refusals,
+                CompatibilityRefusalCode.ADAPTER_IDENTITY_MISMATCH,
+                f"{label}.adapter",
+                f"{side.adapter_id}@{side.adapter_version} is not a pinned adapter admission "
+                f"for {side.engine}",
+            )
+        row = capabilities.get(side.operation)
+        side_rows[label] = row if isinstance(row, CapabilityMatrixRow) else None
+        if row is None:
+            _refuse(
+                refusals,
+                CompatibilityRefusalCode.UNKNOWN_OPERATION,
+                f"{label}.operation",
+                f"operation {side.operation!r} is not declared in the capability matrix",
+            )
+        elif admission is not None and side.operation not in admission.admitted_operations:
+            _refuse(
+                refusals,
+                CompatibilityRefusalCode.OPERATION_NOT_ADMITTED,
+                f"{label}.operation",
+                f"adapter {side.adapter_id}@{side.adapter_version} does not admit operation "
+                f"{side.operation!r}",
+            )
+
+    pair_rule, same_rule = _matching_pair(proposal, active)
+    if same_rule is None and pair_rule is None:
+        both_known = all(side_rows[label] is not None for label in ("left", "right"))
+        if both_known and proposal.left.operation != proposal.right.operation:
+            _refuse(
+                refusals,
+                CompatibilityRefusalCode.OPERATION_PAIR_NOT_DECLARED,
+                "operations",
+                f"no operation pair rule declares ({proposal.left.operation!r}, "
+                f"{proposal.right.operation!r})",
+            )
+    rule_comparison: ComparisonClassification | None = None
+    applicable_quantities: tuple[str, ...] = ()
+    same_definition_identity = False
+    if same_rule is not None:
+        rule_comparison = same_rule.comparison
+        applicable_quantities = same_rule.applicable_quantities
+        same_definition_identity = same_rule.same_definition_identity
+    elif pair_rule is not None:
+        rule_comparison = pair_rule.classification
+        applicable_quantities = pair_rule.applicable_quantities
+        same_definition_identity = pair_rule.same_definition_identity
+    if rule_comparison is ComparisonClassification.NOT_COMPARABLE:
         _refuse(
             refusals,
             CompatibilityRefusalCode.OPERATION_NOT_COMPARABLE,
-            "operation",
-            f"operation {proposal.operation!r} is not comparable under this protocol",
+            "operations",
+            "the declared operation combination is not comparable under this protocol",
         )
 
     quantities = _rows_by_id(active.canonical_quantities, "quantity_id")
@@ -405,6 +522,14 @@ def check_proposal(
             f"{quantity.non_comparability_reason}",
         )
     else:
+        if applicable_quantities and proposal.quantity_id not in applicable_quantities:
+            _refuse(
+                refusals,
+                CompatibilityRefusalCode.QUANTITY_NOT_APPLICABLE,
+                "quantity_id",
+                f"quantity {proposal.quantity_id!r} is not applicable to the declared "
+                "operation combination",
+            )
         expected_unit = quantity.unit.expression
         if proposal.tolerance.unit != expected_unit:
             _refuse(
@@ -423,19 +548,15 @@ def check_proposal(
                     "frame_transform_id",
                     f"frame transform {proposal.frame_transform_id!r} is not declared",
                 )
-        mappings = {"left": proposal.left.mapping, "right": proposal.right.mapping}
-        engine_rows = {
-            "left": quantity.mujoco,
-            "right": quantity.opensim_moco,
-        }
-        for label, published in mappings.items():
-            expected = engine_rows[label]
+        for label, side in (("left", proposal.left), ("right", proposal.right)):
+            published = side.mapping
+            expected = quantity.mujoco if side.engine == "mujoco" else quantity.opensim_moco
             if expected is None:
                 _refuse(
                     refusals,
                     CompatibilityRefusalCode.QUANTITY_NOT_COMPARABLE,
                     f"{label}.mapping",
-                    f"quantity {proposal.quantity_id!r} has no {label} engine mapping",
+                    f"quantity {proposal.quantity_id!r} has no {side.engine} mapping",
                 )
                 continue
             if published.unit != expected_unit:
@@ -469,9 +590,6 @@ def check_proposal(
                         "frame_transform_id",
                         f"{label} requires the declared world-frame-map transform",
                     )
-                elif proposal.frame_transform_id not in transforms:
-                    # Already reported as unknown transform; keep the rule explicit.
-                    pass
             if published.sign_convention != quantity.sign_convention.positive_direction:
                 _refuse(
                     refusals,
@@ -495,6 +613,80 @@ def check_proposal(
                     f"{label} sampling kind {published.sampling_kind!r} is not "
                     f"{quantity.sampling.kind.value!r}",
                 )
+
+    if proposal.left.mapping.canonical_source != proposal.right.mapping.canonical_source:
+        _refuse(
+            refusals,
+            CompatibilityRefusalCode.DEFINITION_MISMATCH,
+            "mapping.canonical_source",
+            "the two sides publish different canonical source definitions",
+        )
+
+    benchmark_left = (
+        proposal.left.benchmark_id,
+        proposal.left.benchmark_version,
+        proposal.left.benchmark_semantic_digest,
+    )
+    benchmark_right = (
+        proposal.right.benchmark_id,
+        proposal.right.benchmark_version,
+        proposal.right.benchmark_semantic_digest,
+    )
+    if same_definition_identity:
+        if benchmark_left != benchmark_right:
+            _refuse(
+                refusals,
+                CompatibilityRefusalCode.BENCHMARK_MISMATCH,
+                "benchmark",
+                "the operation rule requires the same benchmark release and semantic digest",
+            )
+    elif (
+        proposal.left.benchmark_id == proposal.right.benchmark_id
+        and benchmark_left != benchmark_right
+    ):
+        _refuse(
+            refusals,
+            CompatibilityRefusalCode.BENCHMARK_MISMATCH,
+            "benchmark",
+            "a shared benchmark identifier or version has a different semantic digest",
+        )
+    scenario_left = (
+        proposal.left.scenario_id,
+        proposal.left.scenario_version,
+        proposal.left.scenario_semantic_digest,
+    )
+    scenario_right = (
+        proposal.right.scenario_id,
+        proposal.right.scenario_version,
+        proposal.right.scenario_semantic_digest,
+    )
+    if same_definition_identity:
+        if scenario_left != scenario_right:
+            _refuse(
+                refusals,
+                CompatibilityRefusalCode.SCENARIO_MISMATCH,
+                "scenario",
+                "the operation rule requires the same scenario definition and semantic digest",
+            )
+    elif (
+        proposal.left.scenario_id == proposal.right.scenario_id and scenario_left != scenario_right
+    ):
+        _refuse(
+            refusals,
+            CompatibilityRefusalCode.SCENARIO_MISMATCH,
+            "scenario",
+            "a shared scenario identifier or version has a different semantic digest",
+        )
+    if proposal.left.realization_id == proposal.right.realization_id and (
+        proposal.left.realization_version != proposal.right.realization_version
+        or proposal.left.realization_semantic_digest != proposal.right.realization_semantic_digest
+    ):
+        _refuse(
+            refusals,
+            CompatibilityRefusalCode.REALIZATION_MISMATCH,
+            "realization",
+            "a shared realization identifier or version has a different semantic digest",
+        )
 
     left_parameters = {(item.name, item.value, item.unit) for item in proposal.left.parameters}
     right_parameters = {(item.name, item.value, item.unit) for item in proposal.right.parameters}
@@ -541,8 +733,11 @@ def check_proposal(
                 f"{label} native evidence is not independently verified",
             )
 
-    required = required_controls(proposal.operation, active)
     for label in ("left", "right"):
+        row = side_rows[label]
+        if row is None:
+            continue
+        required = set(row.mandatory_controls)
         records = [item for item in proposal.convergence_records if item.side == label]
         failing = [item for item in records if not item.passed]
         if failing:
@@ -571,6 +766,39 @@ def check_proposal(
     )
 
 
+def _check_grid(
+    series: ComparisonSeries,
+    *,
+    label: str,
+    grid_tolerance: float,
+) -> None:
+    if not series.t:
+        raise DiscrepancyError(DiscrepancyRefusalCode.EMPTY_SERIES, f"{label} has no samples")
+    if len(series.t) != len(series.values):
+        raise DiscrepancyError(
+            DiscrepancyRefusalCode.LENGTH_MISMATCH,
+            f"{label} values and times differ",
+        )
+    for value in series.values:
+        if not math.isfinite(value):
+            raise DiscrepancyError(
+                DiscrepancyRefusalCode.NONFINITE_VALUE, f"a {label} value is not finite"
+            )
+    if abs(series.t[0]) > grid_tolerance:
+        raise DiscrepancyError(
+            DiscrepancyRefusalCode.GRID_MISMATCH,
+            f"{label} does not start at relative time zero",
+        )
+    for index in range(1, len(series.t)):
+        step = series.t[index] - series.t[index - 1]
+        if abs(step - series.sample_period_s) > grid_tolerance:
+            raise DiscrepancyError(
+                DiscrepancyRefusalCode.GRID_MISMATCH,
+                f"{label} time step {step!r} s is not the declared sample period "
+                f"{series.sample_period_s!r} s",
+            )
+
+
 def analyze_discrepancy(
     *,
     left: ComparisonSeries,
@@ -582,52 +810,76 @@ def analyze_discrepancy(
 ) -> DiscrepancyReport:
     """Compute the signed right-minus-left discrepancy on identical samples.
 
-    The time arrays must agree sample-by-sample within the protocol grid tolerance;
-    no interpolation, re-gridding or sample substitution is performed. A tolerance
-    excess greater than zero is reported as ``discrepancy_observed``.
+    The time arrays must agree sample-by-sample within the protocol grid tolerance and
+    each series must be uniform on its declared sample period; no interpolation,
+    re-gridding or sample substitution is performed. The tolerance must be predeclared,
+    and the series must carry the exact canonical mapping and native evidence digest of
+    their proposal sides. A tolerance excess greater than zero is reported as
+    ``discrepancy_observed``.
     """
     active = protocol if protocol is not None else comparison_protocol()
     grid_tolerance = (
         active.numerical_controls.grid_tolerance_s if grid_tolerance_s is None else grid_tolerance_s
     )
+    if not tolerance.declared_before_observation:
+        raise DiscrepancyError(
+            DiscrepancyRefusalCode.TOLERANCE_NOT_PREDECLARED,
+            "a tolerance must be declared before observing the two series",
+        )
     quantities = _rows_by_id(active.canonical_quantities, "quantity_id")
     quantity = quantities.get(proposal.quantity_id)
     if not isinstance(quantity, CanonicalQuantityRow):
         raise DiscrepancyError(
-            DiscrepancyRefusalCode.TOLERANCE_UNIT_MISMATCH,
+            DiscrepancyRefusalCode.QUANTITY_NOT_COMPARABLE,
             "the proposal quantity is not declared by the protocol",
+        )
+    if not quantity.comparable:
+        raise DiscrepancyError(
+            DiscrepancyRefusalCode.QUANTITY_NOT_COMPARABLE,
+            f"quantity {proposal.quantity_id!r} is non-comparable",
         )
     if tolerance.unit != quantity.unit.expression:
         raise DiscrepancyError(
             DiscrepancyRefusalCode.TOLERANCE_UNIT_MISMATCH,
             f"tolerance unit {tolerance.unit!r} is not {quantity.unit.expression!r}",
         )
-    if not left.t or not right.t:
-        raise DiscrepancyError(DiscrepancyRefusalCode.EMPTY_SERIES, "a series has no samples")
+    if left.quantity_id != proposal.quantity_id or right.quantity_id != proposal.quantity_id:
+        raise DiscrepancyError(
+            DiscrepancyRefusalCode.QUANTITY_MISMATCH,
+            "a series names another quantity than the proposal",
+        )
+    if (
+        left.mapping != proposal.left.mapping
+        or right.mapping != proposal.right.mapping
+        or left.source_native_evidence_digest != proposal.left.native_evidence_digest
+        or right.source_native_evidence_digest != proposal.right.native_evidence_digest
+    ):
+        raise DiscrepancyError(
+            DiscrepancyRefusalCode.PROVENANCE_MISMATCH,
+            "a series canonical mapping or native evidence digest is not its proposal side",
+        )
+    _check_grid(left, label="left", grid_tolerance=grid_tolerance)
+    _check_grid(right, label="right", grid_tolerance=grid_tolerance)
+    if left.sample_period_s != right.sample_period_s:
+        raise DiscrepancyError(
+            DiscrepancyRefusalCode.GRID_MISMATCH,
+            "the two series declare different sample periods",
+        )
     if len(left.t) != len(right.t):
         raise DiscrepancyError(
             DiscrepancyRefusalCode.LENGTH_MISMATCH,
             f"left has {len(left.t)} samples and right has {len(right.t)}",
         )
-    if len(left.values) != len(left.t) or len(right.values) != len(right.t):
-        raise DiscrepancyError(DiscrepancyRefusalCode.LENGTH_MISMATCH, "values and times differ")
     grid_deviation = max(abs(a - b) for a, b in zip(left.t, right.t, strict=True))
     if grid_deviation > grid_tolerance:
         raise DiscrepancyError(
             DiscrepancyRefusalCode.GRID_MISMATCH,
             f"time stamps differ by {grid_deviation!r} s, above {grid_tolerance!r} s",
         )
-    for series in (left, right):
-        for value in series.values:
-            if not math.isfinite(value):
-                raise DiscrepancyError(
-                    DiscrepancyRefusalCode.NONFINITE_VALUE, "a series value is not finite"
-                )
 
     residuals: list[float] = []
     excesses: list[float] = []
-    for t_value, a, b in zip(left.t, left.values, right.values, strict=True):
-        del t_value
+    for a, b in zip(left.values, right.values, strict=True):
         residual = b - a
         allowance = tolerance.absolute + tolerance.relative * max(abs(a), abs(b))
         residuals.append(residual)
@@ -641,13 +893,30 @@ def analyze_discrepancy(
         protocol_id=active.protocol_id,
         protocol_version=active.protocol_version,
         protocol_digest=protocol_digest(active),
-        operation=proposal.operation,
         quantity_id=proposal.quantity_id,
         unit=quantity.unit.expression,
         status=(
             "agreement_within_declared_tolerance" if max_excess <= 0.0 else "discrepancy_observed"
         ),
+        left_operation=proposal.left.operation,
+        right_operation=proposal.right.operation,
+        left_adapter_id=proposal.left.adapter_id,
+        right_adapter_id=proposal.right.adapter_id,
+        left_implementation_digest=proposal.left.implementation_digest,
+        right_implementation_digest=proposal.right.implementation_digest,
+        left_benchmark_semantic_digest=proposal.left.benchmark_semantic_digest,
+        right_benchmark_semantic_digest=proposal.right.benchmark_semantic_digest,
+        left_scenario_semantic_digest=proposal.left.scenario_semantic_digest,
+        right_scenario_semantic_digest=proposal.right.scenario_semantic_digest,
+        left_realization_semantic_digest=proposal.left.realization_semantic_digest,
+        right_realization_semantic_digest=proposal.right.realization_semantic_digest,
+        canonical_source=proposal.left.mapping.canonical_source,
+        left_native_source=proposal.left.mapping.native_source,
+        right_native_source=proposal.right.mapping.native_source,
+        left_sign_transform=proposal.left.mapping.sign_transform,
+        right_sign_transform=proposal.right.mapping.sign_transform,
         samples=len(residuals),
+        sample_period_s=left.sample_period_s,
         grid_max_deviation_s=grid_deviation,
         tolerance_absolute=tolerance.absolute,
         tolerance_relative=tolerance.relative,
@@ -660,7 +929,9 @@ def analyze_discrepancy(
         right_range=(min(right.values), max(right.values)),
         left_native_evidence_digest=proposal.left.native_evidence_digest,
         right_native_evidence_digest=proposal.right.native_evidence_digest,
+        convergence_records=proposal.convergence_records,
         tolerance_justification=tolerance.justification,
+        claim_ceiling=active.acceptance_criteria.claim_ceiling,
     )
 
 
@@ -675,11 +946,6 @@ def evaluate_comparison(
     decision = check_proposal(proposal, active)
     if not decision.admissible:
         return ComparisonOutcome(decision=decision, report=None)
-    if left.quantity_id != proposal.quantity_id or right.quantity_id != proposal.quantity_id:
-        raise DiscrepancyError(
-            DiscrepancyRefusalCode.GRID_MISMATCH,
-            "a series names another quantity than the proposal",
-        )
     report = analyze_discrepancy(
         left=left,
         right=right,
@@ -688,15 +954,3 @@ def evaluate_comparison(
         protocol=active,
     )
     return ComparisonOutcome(decision=decision, report=report)
-
-
-def fixture_digest(data: bytes) -> str:
-    """SHA-256 of one raw fixture byte string, for pin checks."""
-    return hashlib.sha256(data).hexdigest()
-
-
-def lookup_fixture(mapping: Mapping[str, object], key: str) -> object:
-    """Narrow one fixture object, refusing a missing key."""
-    if key not in mapping:
-        raise KeyError(f"fixture lacks {key!r}")
-    return mapping[key]

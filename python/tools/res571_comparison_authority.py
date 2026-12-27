@@ -93,7 +93,7 @@ def write_pins() -> int:
             rf"\g<1>{seen[key]}\g<2>",
             text,
         )
-    PINS_PATH.write_text(text, encoding="utf-8")
+    PINS_PATH.write_text(text, encoding="utf-8", newline="\n")
     print(json.dumps(seen, indent=2))
     return 0
 
@@ -144,6 +144,7 @@ def summary() -> dict[str, Any]:
             "mismatch_cases": fixture_sha256(MISMATCH_CASES_FIXTURE),
         },
         "engines": [pin.model_dump(mode="json") for pin in protocol.engines],
+        "adapters": [row.model_dump(mode="json") for row in protocol.adapters],
         "capability_matrix": [
             {
                 "operation": row.operation,
@@ -151,9 +152,13 @@ def summary() -> dict[str, Any]:
                 "mujoco": row.mujoco.value,
                 "opensim_moco": row.opensim_moco.value,
                 "comparison": row.comparison.value,
+                "applicable_quantities": list(row.applicable_quantities),
+                "mandatory_controls": list(row.mandatory_controls),
+                "same_definition_identity": row.same_definition_identity,
             }
             for row in protocol.capability_matrix
         ],
+        "operation_pairs": [row.model_dump(mode="json") for row in protocol.operation_pairs],
         "canonical_quantities": [
             {
                 "quantity_id": row.quantity_id,

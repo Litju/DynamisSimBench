@@ -87,6 +87,49 @@ def test_capability_matrix_covers_the_required_operations_and_boundaries() -> No
     # Admitted adapter capability is distinguished from engine capability.
     assert rows["forward_dynamics"].opensim_moco_notes
     assert "not admitted" in rows["forward_dynamics"].opensim_moco_notes
+    assert rows["forward_dynamics"].applicable_quantities
+    assert rows["forward_dynamics"].mandatory_controls == (
+        "timestep-refinement",
+        "solver-convergence",
+    )
+    assert rows["inverse_kinematics"].mandatory_controls == ("solver-accuracy",)
+
+
+def test_adapter_admissions_and_operation_pairs_are_version_pinned() -> None:
+    protocol = comparison_protocol()
+    adapters = {row.adapter_id: row for row in protocol.adapters}
+    assert set(adapters) == {
+        "dynamisbench.mujoco.squat",
+        "dynamisbench.opensim.scaling-ik",
+    }
+    assert adapters["dynamisbench.mujoco.squat"].admitted_operations == ("forward_dynamics",)
+    assert set(adapters["dynamisbench.opensim.scaling-ik"].admitted_operations) == {
+        "model_scaling",
+        "inverse_kinematics",
+    }
+    for pin in protocol.engines:
+        matched = adapters[pin.adapter_id]
+        assert matched.adapter_version == pin.adapter_version
+    pair = protocol.operation_pairs[0]
+    assert pair.pair_id == "pair.forward-dynamics-vs-inverse-kinematics"
+    assert pair.mujoco_operation == "forward_dynamics"
+    assert pair.opensim_moco_operation == "inverse_kinematics"
+    assert pair.classification is ComparisonClassification.CONDITIONAL
+    assert pair.same_definition_identity is False
+    assert pair.applicable_quantities
+    assert pair.matching_requirements
+    assert "claim_note" not in pair.model_dump(mode="json") or pair.claim_note
+
+
+def test_protocol_refuses_unknown_adapter_or_pair_operation() -> None:
+    payload = comparison_protocol().model_dump(mode="json")
+    payload["adapters"][0]["admitted_operations"] = ("unknown_operation",)
+    with pytest.raises(ValidationError, match="unknown operations"):
+        ComparisonProtocol.model_validate(payload)
+    payload = comparison_protocol().model_dump(mode="json")
+    payload["operation_pairs"][0]["mujoco_operation"] = "unknown_operation"
+    with pytest.raises(ValidationError, match="unknown MuJoCo operation"):
+        ComparisonProtocol.model_validate(payload)
 
 
 def test_canonical_quantities_declare_units_frames_signs_and_comparability() -> None:
@@ -114,8 +157,15 @@ def test_canonical_quantities_declare_units_frames_signs_and_comparability() -> 
         row = quantities[quantity_id]
         assert row.comparable is False
         assert row.non_comparability_reason
-        assert row.mujoco is None or row.opensim_moco is None or row.mujoco is not None
+        assert row.mujoco is None and row.opensim_moco is None
     assert len(quantities) >= 10
+    orientation = quantities["q.comparison.segment-orientation"]
+    assert orientation.mujoco is not None and orientation.opensim_moco is not None
+    assert orientation.mujoco.transform_name == "world-frame-map"
+    assert orientation.opensim_moco.transform_name == "world-frame-map"
+    assert orientation.mujoco.transform_name in {
+        transform.transform_id for transform in comparison_protocol().frame_transforms
+    }
 
 
 def test_protocol_refuses_a_comparable_quantity_without_mappings() -> None:
@@ -229,6 +279,21 @@ def test_protocol_summary_record_matches_the_pinned_authority() -> None:
         report["status"] == report["expected_status"]
         for report in summary["reference_series_reports"]
     )
+
+
+def test_fixture_bytes_are_lf_with_a_final_newline() -> None:
+    from dynamisbench.comparison.fixtures import fixture_bytes
+
+    for name in (
+        REFERENCE_PROPOSAL_FIXTURE,
+        REFERENCE_SERIES_FIXTURE,
+        MISMATCH_CASES_FIXTURE,
+    ):
+        raw = fixture_bytes(name)
+        assert b"\r" not in raw, name
+        assert raw.endswith(b"\n") and not raw.endswith(b"\n\n"), name
+    attributes = (REPO_ROOT / ".gitattributes").read_text(encoding="utf-8")
+    assert "python/src/dynamisbench/comparison/fixtures/*.json text eol=lf" in attributes
 
 
 def test_qualification_receipt_matches_the_pinned_protocol_and_fixtures() -> None:

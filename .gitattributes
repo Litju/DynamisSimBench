@@ -13,3 +13,6 @@
 # checkout, an editor, or a future line-ending policy cannot rewrite them. A gate in
 # python/tests/identity/test_golden_corpus.py asserts the same property on the bytes.
 python/tests/fixtures/identity/canonical/*.jcs text eol=lf
+
+# RES-571 comparison fixtures are raw-byte pinned protocol authority (LF, final newline).
+python/src/dynamisbench/comparison/fixtures/*.json text eol=lf
