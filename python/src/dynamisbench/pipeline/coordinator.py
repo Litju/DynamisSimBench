@@ -75,7 +75,7 @@ class PipelineError(Exception):
     """A run request cannot be prepared: bounded, operator-readable, no path."""
 
 
-class RunBusy(PipelineError):
+class RunBusyError(PipelineError):
     """The worker is in use. A queued attempt can wait without consuming a retry."""
 
 
@@ -520,7 +520,7 @@ class RunCoordinator:
             if self._closed:
                 raise PipelineError("the application is stopping; no run can start")
             if any(progress.state in _ACTIVE for progress in self._runs.values()):
-                raise RunBusy("a run is already executing in this session; wait or cancel it")
+                raise RunBusyError("a run is already executing in this session; wait or cancel it")
             run_id = self._next_run_id(workspace, prepared, reserve=True)
             progress = self._runs[run_id]
             thread = threading.Thread(

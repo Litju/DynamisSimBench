@@ -162,6 +162,12 @@ def test_reconstruct_two_revisions_and_refuse_modified_metadata(tmp_path: Path) 
     model = source / "source/realizations/realization/input.json"
     definition = json.loads(model.read_text())
     definition["description"] = "Revised input"
+    definition["engine_configuration"] = [{"name": "integrator", "value": "implicitfast"}]
+    definition["version"] = "1.1.0"
+    study = source / "source/studies/study/input.json"
+    revised_study = json.loads(study.read_text())
+    revised_study["realizations"][0]["version"] = "1.1.0"
+    study.write_text(json.dumps(revised_study))
     model.write_text(json.dumps(definition))
     b = service.experiment(space, {"action": "preview", **STIFFNESS})
     export = tmp_path / "experiment.json"
@@ -221,7 +227,7 @@ def test_late_cancel_does_not_overwrite_terminal_state() -> None:
 def test_busy_slot_requeues_without_spending_attempt(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from dynamisbench.pipeline.coordinator import PipelineError, RunBusy
+    from dynamisbench.pipeline.coordinator import PipelineError, RunBusyError
 
     write_workspace(tmp_path)
     ws = open_workspace(tmp_path / "source", tmp_path / "evidence")
@@ -233,7 +239,7 @@ def test_busy_slot_requeues_without_spending_attempt(
     def busy_then_refuse(*args: Any, **kwargs: Any) -> None:
         seen.append(kwargs["attempt"])
         if len(seen) == 1:
-            raise RunBusy("busy")
+            raise RunBusyError("busy")
         raise PipelineError("admission refused")
 
     monkeypatch.setattr(service.coordinator, "prepare", busy_then_refuse)
@@ -246,4 +252,36 @@ def test_busy_slot_requeues_without_spending_attempt(
     assert [a for row in result["instances"] for a in row["attempts"]] == [
         {"state": "refused", "reason": "admission refused", "run_id": None}
     ]
+    service.close()
+
+
+def test_preview_requires_asset_bytes_and_declared_identity(tmp_path: Path) -> None:
+    import hashlib
+
+    m1(tmp_path)
+    model = tmp_path / "source/realizations/realization/input.json"
+    asset = tmp_path / "source/realizations/model.xml"
+    asset.write_bytes(b"<mujoco/>")
+    definition = json.loads(model.read_text())
+    declaration = {
+        "asset_id": "geometry",
+        "path": "realizations/model.xml",
+        "description": "Synthetic geometry",
+    }
+    definition["assets"] = [declaration]
+    model.write_text(json.dumps(definition))
+    service = LocalRunService()
+    space = open_workspace(tmp_path / "source", tmp_path / "evidence")
+    request = {"action": "preview", **STIFFNESS}
+    with pytest.raises(RunServiceError, match="asset"):
+        service.experiment(space, request)
+    declaration["sha256"] = hashlib.sha256(asset.read_bytes()).hexdigest()
+    model.write_text(json.dumps(definition))
+    original = service.experiment(space, request)
+    asset.write_bytes(b"<mujoco><worldbody/></mujoco>")
+    with pytest.raises(RunServiceError, match="asset"):
+        service.experiment(space, request)
+    declaration["sha256"] = hashlib.sha256(asset.read_bytes()).hexdigest()
+    model.write_text(json.dumps(definition))
+    assert service.experiment(space, request)["digest"] != original["digest"]
     service.close()

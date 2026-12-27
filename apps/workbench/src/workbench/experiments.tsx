@@ -71,7 +71,7 @@ function Workbench({client, workspace}: {client:ApiClient;workspace:string}) {
   const b = useRevision(client,workspace,"b");
   const left = a.snapshot, right = b.snapshot;
   const diff = useMemo(()=>left && right ? compareInputs(left,right) : null,[left?.plan.digest,right?.plan.digest]);
-  const portable = ({study_id,axes,plan}:Snapshot):Revision => ({study_id,axes,plan});
+  const portable = (s:Snapshot):Revision => ({slot:s === left ? "A" : "B", study_id:s.study_id,axes:s.axes,plan:s.plan});
   const report = left ? manifest(portable(left), right && portable(right)) : right && manifest(portable(right));
   const stale = [a,b].some(ctrl=>ctrl.command.isPending || ctrl.status.isError || ctrl.command.isError);
   return <div className="xp wb-results">
@@ -95,8 +95,8 @@ function Workbench({client, workspace}: {client:ApiClient;workspace:string}) {
     {([a,b] as const).map((ctrl,i)=>ctrl.snapshot &&
       <Register key={i} controller={ctrl} snapshot={ctrl.snapshot} name={i ? "Revision B" : "Baseline A"}/>)}
     <RunComparison key={[left?.space,right?.space,left?.plan.digest,right?.plan.digest].join(":")}
-      client={client} spaceA={left?.space ?? workspace} spaceB={right?.space ?? left?.space ?? workspace}
-      left={left && portable(left)} right={right && portable(right)}
+      client={client} spaceA={left?.space ?? right?.space ?? workspace} spaceB={right?.space ?? left?.space ?? workspace}
+      left={left ? portable(left) : right && portable(right)} right={left && right && portable(right)}
       blocked={stale ? "Resolve the pending or failed request before comparing." : diff?.reasons[0]}/>
   </div>;
 }
@@ -159,20 +159,20 @@ function Register({controller, snapshot, name}:{controller:Controller;snapshot:S
       {begun && <button disabled={command.isPending} onClick={()=>void status.refetch()}>Refresh</button>}
     </div>
     <p>Plan <code>{plan.digest}</code></p>
-    <p>{study_id} · One worker at a time. Every launch repeats admission. Excluded instances stay in the manifest.</p>
+    <p>{study_id} · Replicates start at zero. One worker at a time. Every launch repeats admission. Excluded instances stay in the manifest.</p>
     {status.isError && <p role="alert">Batch status unavailable. Refresh before acting.</p>}
     <div className="xp-table" tabIndex={0}><table><thead><tr><th>Case</th><th>Factors</th><th>Environment · seed</th><th>Fingerprint</th><th>Attempts</th></tr></thead>
     <tbody>{plan.instances.map(row=>{
       const current=row.attempts.at(-1);
       const action=current && terminal.includes(current.state) ? "retry" : "cancel";
-      return <tr key={row.ordinal}><th>{row.case_id}<small>Replica {row.replicate+1}</small></th>
+      return <tr key={row.ordinal}><th>{row.case_id}<small>Replicate {row.replicate}</small></th>
         <td>{Object.entries(row.values).map(([k,v])=><div key={k}>{k} · {v} {row.units[k]}</div>)}</td>
         <td>{row.environment}<small>Seed {row.seed}</small></td>
         <td><details><summary>{row.fingerprint.slice(0,12)}…</summary><code>{row.fingerprint}</code></details></td>
         <td>{row.exclusion || (!current && "Planned")}
           {row.attempts.map((a,i)=><div key={i}><strong>{i+1} · {a.state}</strong> {a.run_id}<small>{a.reason}</small></div>)}
           {current && current.state!=="completed" && <button disabled={disabled || current.state==="canceling" || (action==="retry" && row.attempts.length>=8)}
-            onClick={()=>send({action,digest:plan.digest,ordinal:row.ordinal,attempt:row.attempts.length})}>{action==="retry"?"Retry":"Cancel"} {row.case_id} · {row.replicate+1}</button>}
+            onClick={()=>send({action,digest:plan.digest,ordinal:row.ordinal,attempt:row.attempts.length})}>{action==="retry"?"Retry":"Cancel"} {row.case_id} · replicate {row.replicate}</button>}
         </td></tr>;
     })}</tbody></table></div>
   </section>;

@@ -872,7 +872,7 @@ export function decodeExperiment(value: unknown): ExperimentPlan | null {
     if (!d) return null;
     const kind = identifier(d.kind);
     const id = identifier(d.identifier);
-    const version = identifier(d.version);
+    const version = text(d.version);
     const sha = digest(d.semantic_digest);
     const raw = d.canonical_json;
     if (!kind || !id || !version || !sha || typeof raw !== "string" || raw.length > 2_000_000) return null;

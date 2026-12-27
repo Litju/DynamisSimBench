@@ -21,6 +21,7 @@ materialized what a subprocess would run.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import stat
 from dataclasses import dataclass
@@ -103,6 +104,32 @@ def _validate_asset_declarations(realization: RealizationDefinition) -> None:
             raise MaterializationError(
                 MaterializationRefusalCode.INPUT_SET_INCOMPLETE,
                 f"asset {asset.asset_id!r} declares no SHA-256 content identity",
+            )
+
+
+def verify_declared_assets(workspace: Workspace, realization: RealizationDefinition) -> None:
+    """Check a planning snapshot against source bytes without publishing or executing."""
+    _validate_asset_declarations(realization)
+    total = 0
+    for asset in realization.assets:
+        digest = hashlib.sha256()
+        size = 0
+        with _open_source(
+            _source_path(workspace, asset.path), max_bytes=MAX_BYTES_PER_ASSET
+        ) as stream:
+            while chunk := stream.read(65536):
+                size += len(chunk)
+                total += len(chunk)
+                if size > MAX_BYTES_PER_ASSET or total > MAX_TOTAL_ASSET_BYTES:
+                    raise MaterializationError(
+                        MaterializationRefusalCode.INPUT_LIMIT_EXCEEDED,
+                        "The declared assets exceed the input budget.",
+                    )
+                digest.update(chunk)
+        if digest.hexdigest() != asset.sha256:
+            raise MaterializationError(
+                MaterializationRefusalCode.INPUT_SOURCE_CHANGED,
+                "The model bytes do not match the declared asset SHA-256.",
             )
 
 

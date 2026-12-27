@@ -33,9 +33,17 @@ test("preview immutable revisions, reject incompatible inputs and export the ord
   const model=files.get("realization")!;
   const revision=JSON.parse(await readFile(model,"utf8"));
   revision.description="Revised external model";
+  revision.engine_configuration=[{name:"integrator",value:"implicitfast"}];
+  revision.version="1.1.0";
+  const studyPath=files.get("study")!;
+  const study=JSON.parse(await readFile(studyPath,"utf8"));
+  study.realizations[0].version=revision.version;
+  await writeFile(studyPath,JSON.stringify(study));
   await writeFile(model,JSON.stringify(revision));
   await b.getByRole("button",{name:"Preview Revision B"}).click();
   await expect(page.locator(".xp-diff")).toContainText("Revised external model");
+  await expect(page.locator(".xp-diff")).toContainText("implicitfast");
+  await expect(b.locator(".xp-snapshot")).toContainText("1.1.0");
   const digestA=await a.locator(".xp-snapshot code").innerText();
   const digestB=await b.locator(".xp-snapshot code").innerText();
   expect(digestA).not.toBe(digestB);

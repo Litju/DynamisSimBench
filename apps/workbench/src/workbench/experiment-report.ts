@@ -1,6 +1,7 @@
 import type { ExperimentPlan, RunEvidenceResponse } from "../api/run-types";
 
 export interface Revision {
+  slot?: "A" | "B";
   study_id: string;
   axes: string[];
   plan: ExperimentPlan;
@@ -52,7 +53,8 @@ export function association(revision: Revision | undefined, run: RunEvidenceResp
       row.replicate !== link.replicate || row.seed !== link.seed ||
       row.case_id !== run.case_id || run.study?.semantic_digest !== documentOf(revision.plan,"study").semantic_digest ||
       (attempt && attempt.run_id !== run.run_id)) return null;
-  return "Instance " + link.ordinal + " · " + row.case_id + " · replicate " + link.replicate + " · attempt " + link.attempt;
+  return (attempt ? "Current batch" : "Historical sealed plan") + " · instance " + link.ordinal + " · " + row.case_id +
+    " · replicate " + link.replicate + " · attempt " + link.attempt;
 }
 
 export function compatibleTraces(a: RunEvidenceResponse, b: RunEvidenceResponse) {
@@ -104,8 +106,8 @@ export function manifest(a: Revision, b?: Revision, pair?: [RunEvidenceResponse,
 
 export function textReport(data: ReturnType<typeof manifest>) {
   const lines = ["DynamisSimBench · Experiment", data.scope, data.method, data.interpretation];
-  data.revisions.forEach(({plan, axes}, i) => {
-    lines.push("", (i ? "Revision B" : "Baseline A") + " · " + plan.digest, ...axes);
+  data.revisions.forEach(({plan, axes, slot}, i) => {
+    lines.push("", (i || slot === "B" ? "Revision B" : "Baseline A") + " · " + plan.digest, ...axes);
     for (const d of plan.documents) lines.push([d.kind, d.identifier, d.version, d.semantic_digest].join(" · "));
     for (const r of plan.instances) {
       lines.push("", [r.case_id, "replicate " + r.replicate, "seed " + r.seed, r.environment, r.fingerprint].join(" · "));

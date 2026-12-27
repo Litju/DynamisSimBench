@@ -4,15 +4,28 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
 
 from dynamisbench.adapters.mujoco.squat import contract, pins
+from dynamisbench.domain.spec.realizations import RealizationDefinition
+from dynamisbench.materialization.schema import (
+    MAX_ASSETS,
+    MAX_BYTES_PER_ASSET,
+    MAX_TOTAL_ASSET_BYTES,
+)
 from dynamisbench.pipeline.service import LocalRunService, RunServiceError
-from dynamisbench.workspace import SourceCategory, initialize_workspace, open_workspace
+from dynamisbench.workspace import (
+    PersistenceClass,
+    SourceCategory,
+    initialize_workspace,
+    open_workspace,
+    validate_logical_reference,
+)
 
-# Filenames and destinations are fixed here. Manifest strings are never paths.
+# Source document destinations are fixed by type. Assets use the workspace path validator.
 _FOLDERS = {
     "benchmark": "benchmarks/benchmark",
     "study": "studies/study",
@@ -22,7 +35,7 @@ _FOLDERS = {
 }
 
 
-def _rebuild(revision: dict[str, Any], root: Path) -> dict[str, Any]:
+def _rebuild(revision: dict[str, Any], root: Path, assets: Path | None) -> dict[str, Any]:
     source, evidence = root / "source", root / "evidence"
     initialize_workspace(source, evidence, sources=tuple(SourceCategory))
     expected = revision["plan"]
@@ -33,6 +46,40 @@ def _rebuild(revision: dict[str, Any], root: Path) -> dict[str, Any]:
         folder = source / _FOLDERS[doc["kind"]]
         folder.mkdir(exist_ok=True, parents=True)
         (folder / f"snapshot_{index}.json").write_text(doc["canonical_json"], encoding="utf-8")
+    if any(
+        doc["kind"] == "realization"
+        and doc["semantic_digest"] == pins.REALIZATION_SEMANTIC_DIGEST.hex
+        for doc in docs
+    ):
+        asset = source / pins.MODEL_SOURCE_PATH
+        asset.parent.mkdir(parents=True, exist_ok=True)
+        asset.write_bytes(contract.model_bytes())
+    elif assets is not None:
+        model = next(doc for doc in docs if doc["kind"] == "realization")
+        definition = RealizationDefinition.model_validate_json(model["canonical_json"])
+        if len(definition.assets) > MAX_ASSETS:
+            raise ValueError("Asset count exceeds policy")
+        total = 0
+        for item in definition.assets:
+            if not item.sha256:
+                raise ValueError("An external model asset has no content identity")
+            segments = validate_logical_reference(
+                item.path, persistence_class=PersistenceClass.SOURCE_AUTHORITY
+            )
+            target = source.joinpath(*segments)
+            target.parent.mkdir(exist_ok=True, parents=True)
+            # Only portable, typed asset paths in the fresh private tree. Refuse collisions.
+            origin = assets / str(item.sha256)
+            if not origin.is_file() or origin.is_symlink():
+                raise ValueError("Missing external asset")
+            with origin.open("rb") as src, target.open("xb") as out:
+                size = 0
+                while chunk := src.read(65536):
+                    size += len(chunk)
+                    total += len(chunk)
+                    if size > MAX_BYTES_PER_ASSET or total > MAX_TOTAL_ASSET_BYTES:
+                        raise ValueError("Asset exceeds policy")
+                    out.write(chunk)
     service = LocalRunService()
     try:
         result = service.experiment(
@@ -50,18 +97,116 @@ def _rebuild(revision: dict[str, Any], root: Path) -> dict[str, Any]:
         for key in current:
             if key not in ("attempts", "exclusion") and current[key] != recorded[key]:
                 raise ValueError(f"Recompiled instance {key} mismatch")
-    if any(
-        doc["kind"] == "realization"
-        and doc["semantic_digest"] == pins.REALIZATION_SEMANTIC_DIGEST.hex
-        for doc in docs
-    ):
-        asset = source / pins.MODEL_SOURCE_PATH
-        asset.parent.mkdir(parents=True, exist_ok=True)
-        asset.write_bytes(contract.model_bytes())
     return result
 
 
-def reproduce(manifest: Path, destination: Path) -> dict[str, Any]:
+def _compare(
+    data: dict[str, Any], results: list[dict[str, Any]], path: Path, roots: list[Path]
+) -> None:
+    """Re-read original sealed bundles and rebuild the report without trusting exported values."""
+    if len(roots) not in (1, 2) or len(data["evidence"]) != 2:
+        raise ValueError("Provide --evidence for each original evidence directory")
+    verified = []
+    service = LocalRunService()
+    try:
+        for i, ref in enumerate(data["evidence"]):
+            run_id = ref["run_id"]
+            if not re.fullmatch(r"run-[0-9a-f]{10}-[0-9]{3}", run_id):
+                raise ValueError("Invalid run identifier")
+            slot = min(i, len(results) - 1)
+            workspace = open_workspace(
+                path / ("A", "B")[slot] / "source", roots[min(i, len(roots) - 1)]
+            )
+            run = service.evidence(workspace, run_id)
+            if run["status"] != "verified" or not run["canonical_trace"]:
+                raise ValueError("No verified canonical trace")
+            fingerprint = run["provenance"]["execution_fingerprint"]
+            if not any(row["fingerprint"] == fingerprint for row in results[slot]["instances"]):
+                raise ValueError("Execution fingerprint does not match the recompiled grid")
+            link = run["run_record"].get("experiment")
+            if (
+                ref["execution"] != run["execution"]["evidence_digest"]
+                or ref["derived"] != run["derived"]["evidence_digest"]
+                or ref["trace"] != run["canonical_trace"]
+                or ref.get("experiment") != link
+                or ref["metrics"] != run["assessment"]["metrics"]
+                or ref["checks"] != run["assessment"]["adapter_checks"]
+                or ref["provenance"]["execution_fingerprint"] != fingerprint
+            ):
+                raise ValueError("Comparison differs from sealed evidence")
+            checks = [
+                {
+                    k: v
+                    for k, v in check.items()
+                    if k not in ("version", "applicability", "capability")
+                }
+                for check in run["verification"]
+            ]
+            if checks != ref["verification"]:
+                raise ValueError("Verification record mismatch")
+            verified.append(run)
+    finally:
+        service.close()
+    a, b = [r["canonical_trace"] for r in verified]
+    if any(
+        a[k] != b[k]
+        for k in (
+            "quantity_id",
+            "quantity_version",
+            "unit",
+            "frame_id",
+            "sign_convention",
+            "sampling_kind",
+            "time_basis",
+            "transform",
+            "source",
+        )
+    ):
+        raise ValueError("Incompatible canonical metadata")
+    rows = []
+    for x, y in zip(a["samples"], b["samples"], strict=True):
+        if x["t"] != y["t"]:
+            raise ValueError("Different time grids")
+        rows.append(
+            {"t": x["t"], "a": x["value"], "b": y["value"], "residual": y["value"] - x["value"]}
+        )
+    if rows != data["samples"]:
+        raise ValueError("Exported residuals differ from verified samples")
+    report = [
+        "DynamisSimBench · Reproduced comparison",
+        a["quantity_id"] + " · " + a["unit"],
+        "B minus A on identical timestamps",
+    ]
+    for r in verified:
+        report.extend(
+            [r["run_id"], r["execution"]["evidence_digest"], r["derived"]["evidence_digest"]]
+        )
+        for item in [
+            *r["verification"],
+            *r["assessment"]["metrics"],
+            *r["assessment"]["adapter_checks"],
+        ]:
+            report.append(f"{item['label']} · {item['status']} · {item['value']} {item['unit']}")
+    report.append("time (s)\tA\tB\tB minus A")
+    report.extend("\t".join(map(str, row.values())) for row in rows)
+    (path / "comparison.txt").write_text("\n".join(report), encoding="utf-8")
+    (path / "comparison.json").write_text(
+        json.dumps(
+            {"runs": [r["run_id"] for r in verified], "samples": rows, "evidence": verified},
+            allow_nan=False,
+            sort_keys=True,
+        ),
+        encoding="utf-8",
+    )
+
+
+def reproduce(
+    manifest: Path,
+    destination: Path,
+    *,
+    assets: Path | None = None,
+    evidence: list[Path] | None = None,
+) -> dict[str, Any]:
     """Reconstruct only source authority. Existing destinations are never reused."""
     if manifest.stat().st_size > 16 * 1024 * 1024:
         raise ValueError("Manifest exceeds 16 MiB")
@@ -74,14 +219,18 @@ def reproduce(manifest: Path, destination: Path) -> dict[str, Any]:
         path = Path(temp) / "reconstructed"
         path.mkdir()
         results = [
-            _rebuild(item, path / slot)
+            _rebuild(item, path / slot, assets)
             for item, slot in zip(data["revisions"], ("A", "B"), strict=False)
         ]
+        if data.get("evidence") is not None:
+            _compare(data, results, path, evidence or [])
         # Commit only the verified workspace inputs. No downloaded run or verdict is trusted.
         path.rename(destination)
     models = [next(d for d in p["documents"] if d["kind"] == "realization") for p in results]
     return {
-        "scope": "Recompiled plans only. No results, verdicts or external assets imported.",
+        "scope": "Recompiled inputs and reproduced the comparison from sealed evidence."
+        if data.get("evidence") is not None
+        else "Recompiled plans only. No run results imported.",
         "plans": [
             {
                 "digest": p["digest"],
@@ -98,9 +247,25 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
     parser.add_argument("destination", type=Path)
+    parser.add_argument(
+        "--assets", type=Path, help="Directory containing model assets named by SHA-256"
+    )
+    parser.add_argument(
+        "--evidence",
+        type=Path,
+        action="append",
+        help="Sealed evidence root, once for shared runs or once per side",
+    )
     args = parser.parse_args()
     try:
-        print(json.dumps(reproduce(args.manifest, args.destination), sort_keys=True))
+        print(
+            json.dumps(
+                reproduce(
+                    args.manifest, args.destination, assets=args.assets, evidence=args.evidence
+                ),
+                sort_keys=True,
+            )
+        )
     except (KeyError, ValueError, TypeError, RunServiceError, OSError) as error:
         parser.exit(
             2,

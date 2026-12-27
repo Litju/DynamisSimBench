@@ -11,9 +11,11 @@ from dynamisbench.adapters.mujoco.squat import case, pins
 from dynamisbench.cli_support import CliInputError
 from dynamisbench.execution.protected_squat_profile import experiment_clock
 from dynamisbench.identity import canonical_semantic_bytes, semantic_sha256
+from dynamisbench.materialization.errors import MaterializationError
+from dynamisbench.materialization.materialize import verify_declared_assets
 from dynamisbench.pipeline import squat
 from dynamisbench.pipeline.authority import load_workspace_authority
-from dynamisbench.pipeline.coordinator import PipelineError, RunBusy, RunCoordinator
+from dynamisbench.pipeline.coordinator import PipelineError, RunBusyError, RunCoordinator
 from dynamisbench.planning import PlanningContext, plan_study
 from dynamisbench.planning.errors import PlanningError
 from dynamisbench.planning.plan import PlannedRun, StudyPlan
@@ -98,6 +100,13 @@ def _documents(workspace: Workspace, plan: StudyPlan) -> list[dict[str, str]]:
         matches = [x for x in candidates if semantic_sha256(x).hex == digest]
         if len(matches) != 1:
             raise PipelineError("Authority changed during compilation. Preview again.")
+        if kind == "realization":
+            try:
+                verify_declared_assets(workspace, matches[0])
+            except (MaterializationError, OSError) as error:
+                raise PipelineError(
+                    "Model asset missing, unpinned, unreadable or different from declared SHA-256."
+                ) from error
         payload = canonical_semantic_bytes(matches[0])
         total += len(payload)
         if total > 2_000_000:
@@ -326,7 +335,7 @@ class ExperimentQueue:
                         )
                     if not progress["active"]:
                         break
-            except RunBusy:
+            except RunBusyError:
                 with self.lock:
                     if attempt.state == "preparing":
                         attempt.state = "queued"
