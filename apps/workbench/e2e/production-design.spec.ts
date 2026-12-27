@@ -77,6 +77,8 @@ test("approved shell preserves selection, pane controls and latest source status
   await expect(other).toBeFocused();
   await expect(other).toHaveAttribute("tabindex", "0");
   await expect(source).toHaveAttribute("tabindex", "-1");
+  await expect(source).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText(/Selection hidden by filters/)).toHaveCount(0);
   await page.keyboard.press("Tab");
   await expect(list.locator(":focus")).toHaveCount(0);
   await page.keyboard.press("Shift+Tab");
@@ -105,6 +107,11 @@ test("approved shell preserves selection, pane controls and latest source status
   await page.getByLabel("Laboratory layout").selectOption("side");
   await expect(page.getByLabel("Laboratory layout")).toHaveValue("side");
   await page.getByLabel("Laboratory layout").selectOption("bottom");
+  const invalidOnly = page.getByRole("checkbox", { name: "Invalid only" });
+  await invalidOnly.check();
+  await expect(page.getByText(/Selection hidden by filters/)).toBeVisible();
+  await invalidOnly.uncheck();
+  await expect(page.getByText(/Selection hidden by filters/)).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Re-read", exact: true }),
   ).toBeVisible();

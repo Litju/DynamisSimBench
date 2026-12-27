@@ -114,7 +114,7 @@ export function ExplorerPane({
           setInvalidOnly={setInvalidOnly}
           shown={visible.length}
           total={counts.total}
-          selectionHidden={selectedId !== null && tabStop !== selectedId}
+          selectionHidden={selectedId !== null && !visible.some(item => item.artifact_id === selectedId)}
         />
       )}
 
