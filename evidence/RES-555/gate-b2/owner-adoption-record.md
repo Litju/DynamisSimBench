@@ -176,6 +176,35 @@ The exact manifest payload and regeneration command remain in
 [`adapter-manifest-reacceptance.md`](./adapter-manifest-reacceptance.md) and
 [`adapter-manifest-candidate.json`](./adapter-manifest-candidate.json).
 
+### Re-accepted 11-file adapter identity and 14-file schema-2 production identity (2026-12-27)
+
+PR #46 (RES-625; merge commit `05f7fe155c846b2283538417fec49f61f2d686b1`, code commit
+`48ccab3bc9a1c60632f4116bcebbd37b4e0fe`) added
+`dynamisbench/adapters/mujoco/platform_identity.py` to `reference.ADAPTER_SOURCE_FILES` and
+changed `reference.py` to use `host_machine()`. Both are bound adapter source files, so the
+2026-11-25 ten-file adapter digests and the 2026-11-26 13-file schema-2 digests no longer
+reproduce from the reconciled source. The old digests remain in this record as historical
+and are not current authority.
+
+In the RES-555 owner decision request on 2026-12-27 the owner selected **"Re-accept new
+digests"**: conditional acceptance of the new 11-file adapter identity and 14-file schema-2
+production identity for the fixed pinned MuJoCo reference only, under the same conditions
+(no PR #35 merge, no production activation or Done transition, named independent human
+review still required).
+
+| Platform | Re-accepted adapter digest (`.../1`, 11 files) | Re-accepted schema-2 digest (`.../2`, 14 files) |
+|---|---|---|
+| Windows x86-64 | `8c3127a42001b021f57d00e7a52e61078cac5dd1c80b1e809f3aeda677948ef0` | `ca0b21d6367200795e0fa29f677fb3a323aa3b5d55aad5cf49f1ab5e11dc94bb` |
+| Linux x86-64 | `f87d25530985396fc41fdc84fbb1dc2c3b12876cc85d59fe13f0268f32b77599` | `f8ba8cd9cae69cc2db4dd6e36455de55ed7666fe2fd00fd948e96bab0b579ea3` |
+
+The changed bound bytes are the new `platform_identity.py`
+(`ed4cf316303fb04dd106ac637720327d06351cfbb611923545c93a387ef2067a`) and the updated
+`reference.py` (`ad3139adfe4ff718464d15d576c8394455f10eecad53dee5c5c08a7f28701d86`); every
+other bound file is byte-for-byte unchanged. The exact payload and regeneration command are
+in
+[`adapter-manifest-reacceptance.md`](./adapter-manifest-reacceptance.md) and
+[`adapter-manifest-candidate.json`](./adapter-manifest-candidate.json).
+
 ### Pinned numerical reference
 
 **Proposed:** accept `f585292...` as the only eligible trajectory and the numeric values in
@@ -246,6 +275,8 @@ The owner is asked to choose one:
 | Linear RES-555 reference / decision comment | [RES-555](https://linear.app/alignerr-cmj/issue/RES-555/db-33-content-addressed-modeldefinition-materialization-worker-input), conditionally adopted D3/D4 `f240705a`, schema-2 acceptance `a6712040` |
 | Adapter identity re-accepted (Windows digest / Linux digest) | **Windows `4a907d4262ceca66588188ddcc37894ec488a55f0756886864c89bc5f99827b8`; Linux `7993ac96c91de71a7b5f8770d444c318d6c1283de5b8f0f0d1c615d7c6afe097`** |
 | Adapter schema-2 production identity accepted? | **YES, CONDITIONALLY, 2026-11-26 — Windows `86d5e912fa876208e156bfe13f91be6a5cfde7f0aefcc9e0bbf3aedbc7051f20`; Linux `9ea31547f2246e2a8eedcaefcac8ae767086711c96ad79d5da835f72e5bc2ea1`. Supervisor dual-binding implementation requires named human review and qualification before merge.** |
+| Adapter identity re-accepted after RES-625 (11-file, 2026-12-27) | **YES, CONDITIONALLY — Windows `8c3127a42001b021f57d00e7a52e61078cac5dd1c80b1e809f3aeda677948ef0`; Linux `f87d25530985396fc41fdc84fbb1dc2c3b12876cc85d59fe13f0268f32b77599`; pinned MuJoCo reference only, same conditions.** |
+| Adapter schema-2 production identity re-accepted after RES-625 (14-file, 2026-12-27) | **YES, CONDITIONALLY — Windows `ca0b21d6367200795e0fa29f677fb3a323aa3b5d55aad5cf49f1ab5e11dc94bb`; Linux `f8ba8cd9cae69cc2db4dd6e36455de55ed7666fe2fd00fd948e96bab0b579ea3`; same conditions as 2026-11-26.** |
 | Persisted supervisor record name/schema | **`protected-consumption.json` / `dynamisbench.protected-consumption/1`** (accepted conditionally; worker sidecar remains `scratch/consumption.json`) |
 | Windows production principal (non-elevated required? accepted residual?) | **Non-elevated required for production. The hosted elevated CI token remains mechanism evidence only; a non-elevated principal or an explicit residual acceptance and re-qualification is still required.** |
 | Linux delegated cgroup + dedicated scratch required? | **Yes for production.** |

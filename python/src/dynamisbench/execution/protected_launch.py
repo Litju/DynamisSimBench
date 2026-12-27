@@ -952,13 +952,13 @@ class ProtectedRun:
 
 
 def _verify_production_identity(profile: PinnedReferenceProfile, source_root: Path) -> str:
-    """Independently bind all 13 approved production files before any worker can run.
+    """Independently bind all 14 approved production files before any worker can run.
 
-    The historical protocol-v1 request/worker still checks its ten-file adapter identity.
+    The historical protocol-v1 request/worker still checks its eleven-file adapter identity.
     The owner-approved schema-2 identity is an additional, mandatory supervisor check of
     the exact worker, contract and bootstrap bytes in the measured execution snapshot.
     Keeping the two checks separate preserves WorkerRequest/WorkerResponse v1 without
-    rewriting the files whose SHA-256 values were approved on 2026-11-26.
+    rewriting the files whose SHA-256 values were re-accepted on 2026-12-27.
     """
     try:
         digest, _payload = expanded_implementation_identity(
@@ -977,7 +977,7 @@ def _verify_production_identity(profile: PinnedReferenceProfile, source_root: Pa
     if digest != profile.production_implementation_digest:
         raise ProtectedLaunchError(
             RefusalCode.ADAPTER_ENGINE_MISMATCH,
-            "the 13-file protected implementation is not the conditionally accepted "
+            "the 14-file protected implementation is not the conditionally accepted "
             "schema-2 identity",
         )
     return digest
@@ -1806,7 +1806,7 @@ class ProtectedAttempt:
             refusals.append(
                 refusal(
                     RefusalCode.ADAPTER_ENGINE_MISMATCH,
-                    "the 13-file production identity cannot be verified after execution",
+                    "the 14-file production identity cannot be verified after execution",
                 )
             )
         else:

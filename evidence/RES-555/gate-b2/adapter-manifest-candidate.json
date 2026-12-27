@@ -1,11 +1,11 @@
 {
   "accepted_identity": {
     "digests": {
-      "linux-x86-64": "7993ac96c91de71a7b5f8770d444c318d6c1283de5b8f0f0d1c615d7c6afe097",
-      "windows-x86-64": "4a907d4262ceca66588188ddcc37894ec488a55f0756886864c89bc5f99827b8"
+      "linux-x86-64": "f87d25530985396fc41fdc84fbb1dc2c3b12876cc85d59fe13f0268f32b77599",
+      "windows-x86-64": "8c3127a42001b021f57d00e7a52e61078cac5dd1c80b1e809f3aeda677948ef0"
     },
     "schema": "dynamisbench.mujoco.implementation-identity/1",
-    "source_file_count": 10,
+    "source_file_count": 11,
     "source_files": [
       "__init__.py",
       "__main__.py",
@@ -13,6 +13,7 @@
       "diagnostics.py",
       "identity.py",
       "physics.py",
+      "platform_identity.py",
       "reference_case.py",
       "reference.py",
       "worker.py",
@@ -20,10 +21,10 @@
     ]
   },
   "candidate_identity": {
-    "file_count": 13,
+    "file_count": 14,
     "platforms": {
       "linux-x86-64": {
-        "implementation_digest": "9ea31547f2246e2a8eedcaefcac8ae767086711c96ad79d5da835f72e5bc2ea1",
+        "implementation_digest": "f8ba8cd9cae69cc2db4dd6e36455de55ed7666fe2fd00fd948e96bab0b579ea3",
         "payload": {
           "adapter_id": "dynamisbench.mujoco.reference",
           "adapter_version": "0.1.0",
@@ -196,8 +197,12 @@
               "sha256": "dc5863387a42299fee3dbb1f2f79402404aa63b97fe13ef1216fa4fc455fee95"
             },
             {
+              "path": "platform_identity.py",
+              "sha256": "ed4cf316303fb04dd106ac637720327d06351cfbb611923545c93a387ef2067a"
+            },
+            {
               "path": "reference.py",
-              "sha256": "a2b85244ed6df8981ef25d16626f927dd75bfa180b603ae3dd5ff523c78f20bb"
+              "sha256": "ad3139adfe4ff718464d15d576c8394455f10eecad53dee5c5c08a7f28701d86"
             },
             {
               "path": "reference_case.py",
@@ -211,7 +216,7 @@
         }
       },
       "windows-x86-64": {
-        "implementation_digest": "86d5e912fa876208e156bfe13f91be6a5cfde7f0aefcc9e0bbf3aedbc7051f20",
+        "implementation_digest": "ca0b21d6367200795e0fa29f677fb3a323aa3b5d55aad5cf49f1ab5e11dc94bb",
         "payload": {
           "adapter_id": "dynamisbench.mujoco.reference",
           "adapter_version": "0.1.0",
@@ -384,8 +389,12 @@
               "sha256": "dc5863387a42299fee3dbb1f2f79402404aa63b97fe13ef1216fa4fc455fee95"
             },
             {
+              "path": "platform_identity.py",
+              "sha256": "ed4cf316303fb04dd106ac637720327d06351cfbb611923545c93a387ef2067a"
+            },
+            {
               "path": "reference.py",
-              "sha256": "a2b85244ed6df8981ef25d16626f927dd75bfa180b603ae3dd5ff523c78f20bb"
+              "sha256": "ad3139adfe4ff718464d15d576c8394455f10eecad53dee5c5c08a7f28701d86"
             },
             {
               "path": "reference_case.py",
@@ -413,12 +422,13 @@
       "diagnostics.py",
       "identity.py",
       "physics.py",
+      "platform_identity.py",
       "reference.py",
       "reference_case.py",
       "worker.py"
     ]
   },
-  "declaration": "Owner conditionally accepted both 13-file schema-2 digests for the fixed MuJoCo reference on 2026-11-26. The protected supervisor verifies schema-2 in addition to the preserved protocol-v1 10-file worker identity. Human review and merge remain blocked.",
+  "declaration": "Owner conditionally re-accepted both 14-file schema-2 digests and both 11-file adapter digests for the fixed MuJoCo reference on 2026-12-27, after RES-625 changed reference.py and added platform_identity.py. The earlier 2026-11-25 and 2026-11-26 digests are historical. The protected supervisor verifies schema-2 in addition to the preserved protocol-v1 adapter identity. Human review and merge remain blocked.",
   "dependency_closure_digest": "6a2f7ad6b36c71ac3c17466934843666efe35d743502be64837bb322f8275d5c",
   "schema": "dynamisbench.res555.adapter-manifest-candidate/1",
   "status": "owner-accepted-conditional-dual-binding"
