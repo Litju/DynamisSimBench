@@ -25,7 +25,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // The opaque workspace the shell is in, so moving between its views never drops it.
   const workspaceId = workspaceContext(pathname, search);
   // The scientific contexts switch the workspace route's view; nowhere else do they act.
-  const onWorkspace = pathname.startsWith("/workspace/") && !pathname.endsWith("/results");
+  const onWorkspace = /^\/workspace\/[^/]+\/?$/.test(pathname);
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme;
     return () => { delete document.documentElement.dataset.theme; };
@@ -110,6 +110,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           >
             Laboratory
           </Link>
+          {workspaceId !== null && (
+            <Link to="/workspace/$workspaceId/experiments" params={{ workspaceId }} activeProps={{ "data-active": "true" }}>
+              Experiments
+            </Link>
+          )}
           {workspaceId !== null && (
             <Link to="/workspace/$workspaceId/results" params={{ workspaceId }} activeProps={{ "data-active": "true" }}>
               External results

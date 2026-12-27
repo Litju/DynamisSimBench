@@ -21,6 +21,8 @@
 import type { QueryClient } from "@tanstack/react-query";
 import {
   createRouter,
+  createRoute,
+  lazyRouteComponent,
   type RouterHistory,
 } from "@tanstack/react-router";
 
@@ -31,8 +33,14 @@ import { rootRoute } from "./routes/root";
 import { workspaceRoute } from "./routes/workspace";
 import type { RouterContext } from "./routes/context";
 
+const experimentsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/workspace/$workspaceId/experiments",
+  component: lazyRouteComponent(() => import("./workbench/experiments"), "ExperimentsPage"),
+});
+
 export const routeTree = rootRoute.addChildren([
-  landingRoute, workspaceRoute, externalResultsRoute, laboratoryRoute,
+  landingRoute, workspaceRoute, externalResultsRoute, laboratoryRoute, experimentsRoute,
 ]);
 
 /**

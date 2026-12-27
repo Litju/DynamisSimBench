@@ -57,11 +57,14 @@ import {
   decodePreflightResponse,
   decodeRunEvidenceResponse,
   decodeRunListResponse,
+  decodeExperiment,
   decodeRunProgressResponse,
   decodeStudyCatalogueResponse,
 } from "./run-decode";
 import type {
   PreflightResponse,
+  ExperimentCommand,
+  ExperimentPlan,
   RunConfigurationRequest,
   RunEvidenceResponse,
   RunListResponse,
@@ -160,6 +163,7 @@ export interface ApiClient {
   laboratoryFigure(): Promise<Uint8Array>;
   /** `GET /api/v1/workspaces/{workspaceId}/studies` */
   studyCatalogue(workspaceId: string): Promise<StudyCatalogueResponse>;
+  experiment(workspaceId: string, command: ExperimentCommand): Promise<ExperimentPlan>;
   /** `POST /api/v1/workspaces/{workspaceId}/runs/preflight` — plans and admits; starts nothing. */
   preflightRun(workspaceId: string, request: RunConfigurationRequest): Promise<PreflightResponse>;
   /** `POST /api/v1/workspaces/{workspaceId}/runs` — asks the run service to execute. */
@@ -410,6 +414,19 @@ export function createApiClient(
 
     async laboratoryFigure(): Promise<Uint8Array> {
       return await sendBinary("/laboratory/figure", FIGURE_MEDIA_TYPE, MAX_FIGURE_BYTES);
+    },
+
+    async experiment(workspaceId, command) {
+      const plan = await send(
+        `/workspaces/${encodeURIComponent(workspaceId)}/experiments`,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(command) },
+        decodeExperiment,
+      );
+      if (("digest" in command && plan.digest !== command.digest) ||
+          ("study_id" in command && !plan.documents.some(d => d.kind === "study" && d.identifier === command.study_id))) {
+        throw new ApiClientError("invalid_response", { status: 200 });
+      }
+      return plan;
     },
 
     async studyCatalogue(workspaceId: string): Promise<StudyCatalogueResponse> {

@@ -25,6 +25,7 @@ import {
   type CatalogueFactor,
   type CatalogueStudy,
   type DefinitionIdentity,
+  type ExperimentPlan,
   type MetricView,
   type OutcomeCounts,
   type PreflightResponse,
@@ -840,4 +841,57 @@ export function decodeRunEvidenceResponse(value: unknown): RunEvidenceResponse |
     claim: claim === null ? null : (claim as string),
     canonical_trace: canonicalTrace,
   };
+}
+
+/** A preview is data, never a new source of commands or workspace handles. */
+export function decodeExperiment(value: unknown): ExperimentPlan | null {
+  const obj = asObject(value);
+  if (!obj) return null;
+  const hash = digest(obj.digest);
+  const cases = count(obj.cases);
+  const replicates = count(obj.replicates);
+  const documents = list(obj.documents, item => {
+    const d = asObject(item);
+    if (!d) return null;
+    const kind = identifier(d.kind);
+    const id = identifier(d.identifier);
+    const version = identifier(d.version);
+    const sha = digest(d.semantic_digest);
+    const raw = d.canonical_json;
+    if (!kind || !id || !version || !sha || typeof raw !== "string" || raw.length > 2_000_000) return null;
+    try { if (!asObject(JSON.parse(raw))) return null; } catch { return null; }
+    return { kind, identifier: id, version, semantic_digest: sha, canonical_json: raw };
+  });
+  const instances = list(obj.instances, item => {
+    const row = asObject(item);
+    if (!row) return null;
+    const ordinal = count(row.ordinal);
+    const case_id = identifier(row.case_id);
+    const replicate = count(row.replicate);
+    const seed = identifier(row.seed);
+    const environment = identifier(row.environment);
+    const fingerprint = digest(row.fingerprint);
+    const values = numbers(row.values);
+    const units = record(row.units, identifier, text);
+    const quantities = record(row.quantities, identifier, identifier);
+    const exclusion = text(row.exclusion);
+    const attempts = list(row.attempts, raw => {
+      const a = asObject(raw);
+      if (!a) return null;
+      const state = oneOf([...RUN_PROGRESS_STATES, "queued", "preparing"] as const, a.state);
+      const run_id = nullable(a.run_id, runId);
+      const reason = text(a.reason);
+      return state && run_id !== undefined && reason !== null ? { state, run_id, reason } : null;
+    });
+    if (ordinal === null || !case_id || replicate === null || !seed || !/^-?\d+$/.test(seed) ||
+        !environment || !fingerprint || !values || !units || !quantities || exclusion === null ||
+        !attempts || attempts.length > 8 || (exclusion && attempts.length) ||
+        Object.keys(values).some(k => !units[k] || !quantities[k])) return null;
+    return { ordinal, case_id, replicate, seed, environment, fingerprint, values, units, quantities, exclusion, attempts };
+  });
+  if (!hash || !cases || !replicates || !documents || !instances?.length || instances.length > 128 ||
+      instances.some((row, index) => row.ordinal !== index || row.replicate >= replicates) ||
+      new Set(instances.map(r => r.case_id)).size !== cases ||
+      ["study", "realization", "benchmark"].some(k => documents.filter(d => d.kind === k).length !== 1)) return null;
+  return { digest: hash, cases, replicates, documents, instances };
 }

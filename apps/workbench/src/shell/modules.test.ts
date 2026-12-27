@@ -46,7 +46,6 @@ describe("the module groups", () => {
       "model-registry",
       "external-execution",
       "diagnostics-engine",
-      "experiments",
       "benchmark-packages",
       "evidence-browser",
       "extensions",
@@ -65,6 +64,11 @@ describe("resolving an entry", () => {
   };
 
   it("never resolves a planned or unsupported entry to a link", () => {
+    expect(resolveEntry(entry("experiments"), null).kind).toBe("blocked");
+    expect(resolveEntry(entry("experiments"), "ws1")).toEqual({
+      kind: "link", to: "/workspace/$workspaceId/experiments", params: { workspaceId: "ws1" },
+    });
+    expect(workspaceContext("/workspace/ws1/experiments", {})).toBe("ws1");
     expect(resolveEntry(entry("diagnostics-engine"), "ws1").kind).toBe("planned");
     expect(resolveEntry(entry("model-studio"), "ws1").kind).toBe("unsupported");
   });

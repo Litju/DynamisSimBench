@@ -75,6 +75,7 @@ function stubClient() {
     laboratoryFrames: vi.fn(),
     laboratoryFigure: vi.fn(),
     studyCatalogue: vi.fn(),
+    experiment: vi.fn(),
     preflightRun: vi.fn(),
     startRun: vi.fn(),
     runProgress: vi.fn(),

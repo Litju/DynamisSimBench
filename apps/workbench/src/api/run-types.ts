@@ -292,3 +292,29 @@ export interface RunEvidenceResponse {
   readonly claim: string | null;
   readonly canonical_trace?: CanonicalTraceView | null;
 }
+
+export type ExperimentCommand =
+  | { action: "preview"; study_id: string; axes: string[] }
+  | { action: "start"; study_id: string; axes: string[]; digest: string }
+  | { action: "status"; digest: string }
+  | { action: "cancel" | "retry"; digest: string; ordinal: number; attempt: number };
+
+export interface ExperimentPlan {
+  digest: string;
+  cases: number;
+  replicates: number;
+  documents: (DefinitionIdentity & { kind: string; canonical_json: string })[];
+  instances: {
+    ordinal: number;
+    case_id: string;
+    replicate: number;
+    seed: string;
+    environment: string;
+    fingerprint: string;
+    values: Record<string, number>;
+    units: Record<string, string>;
+    quantities: Record<string, string>;
+    exclusion: string;
+    attempts: { state: RunProgressState | "queued" | "preparing"; run_id: string | null; reason: string }[];
+  }[];
+}

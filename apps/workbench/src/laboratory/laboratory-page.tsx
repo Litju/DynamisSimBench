@@ -1,3 +1,4 @@
+import { usePlaybackClock } from "./clock";
 /**
  * The biomechanics laboratory: five folios over the squat model's recordings and runs.
  *
@@ -448,25 +449,6 @@ function StageRate() {
             : "stage unavailable (no WebGL2)"}
     </>
   );
-}
-
-/** Advance playback with the wall clock while playing; never synthesise a frame. */
-function usePlaybackClock() {
-  const playing = useLaboratoryStore((state) => state.playing);
-  useEffect(() => {
-    if (!playing) {
-      return;
-    }
-    let previous = performance.now();
-    let handle = requestAnimationFrame(function step(now) {
-      useLaboratoryStore.getState().tick((now - previous) / 1000);
-      previous = now;
-      if (useLaboratoryStore.getState().playing) {
-        handle = requestAnimationFrame(step);
-      }
-    });
-    return () => cancelAnimationFrame(handle);
-  }, [playing]);
 }
 
 function isEditable(target: EventTarget | null): boolean {
