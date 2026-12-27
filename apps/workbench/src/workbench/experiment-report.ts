@@ -52,7 +52,7 @@ export function association(revision: Revision | undefined, run: RunEvidenceResp
   if (!row || row.fingerprint!==run.provenance?.execution_fingerprint ||
       row.replicate !== link.replicate || row.seed !== link.seed ||
       row.case_id !== run.case_id || run.study?.semantic_digest !== documentOf(revision.plan,"study").semantic_digest ||
-      (attempt && attempt.run_id !== run.run_id)) return null;
+      (attempt && (attempt.run_id !== run.run_id || attempt.state !== "completed"))) return null;
   return (attempt ? "Current batch" : "Historical sealed plan") + " · instance " + link.ordinal + " · " + row.case_id +
     " · replicate " + link.replicate + " · attempt " + link.attempt;
 }
@@ -72,6 +72,8 @@ export function compatibleTraces(a: RunEvidenceResponse, b: RunEvidenceResponse)
         !r.derived.files.some(f=>f.path==="canonical/series.parquet" && f.sha256===trace.series_sha256))
       return "Evidence identity mismatch. Reverify both bundles and their series before comparing.";
   }
+  if (a.execution.evidence_digest === b.execution.evidence_digest)
+    return "Both selections refer to the same sealed execution. Choose two distinct runs.";
   for (const key of ["quantity_id", "quantity_version", "unit", "sign_convention", "frame_id", "sampling_kind", "time_basis", "transform", "source"] as const) {
     if (x[key] !== y[key]) return "Incompatible " + key.replaceAll("_", " ") + ".";
   }

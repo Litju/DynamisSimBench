@@ -182,6 +182,12 @@ def test_reconstruct_two_revisions_and_refuse_modified_metadata(tmp_path: Path) 
     assert result["plans"][0]["instances"] == 6
     with pytest.raises(ValueError, match="new destination"):
         reproduce(export, tmp_path / "clean")
+    export.write_text(
+        json.dumps({**manifest, "revisions": [{**STIFFNESS, "plan": b, "slot": "B"}]})
+    )
+    reproduce(export, tmp_path / "single")
+    assert (tmp_path / "single/B/source").is_dir()
+    assert not (tmp_path / "single/A").exists()
     a["instances"][0]["seed"] = "999"
     export.write_text(json.dumps(manifest))
     with pytest.raises(ValueError, match="seed mismatch"):
@@ -285,3 +291,41 @@ def test_preview_requires_asset_bytes_and_declared_identity(tmp_path: Path) -> N
     model.write_text(json.dumps(definition))
     assert service.experiment(space, request)["digest"] != original["digest"]
     service.close()
+
+
+def test_sealed_membership_and_distinct_execution_required(tmp_path: Path) -> None:
+    from tools.reproduce_experiment import _compare, _membership
+
+    m1(tmp_path)
+    ws = open_workspace(tmp_path / "source", tmp_path / "evidence")
+    plan = LocalRunService().experiment(ws, {"action": "preview", **STIFFNESS})
+    row = plan["instances"][1]
+    study = next(d for d in plan["documents"] if d["kind"] == "study")
+    link = {
+        "plan_digest": plan["digest"],
+        "ordinal": 1,
+        "attempt": 1,
+        "replicate": row["replicate"],
+        "seed": row["seed"],
+    }
+    record = {
+        "study": {k: study[k] for k in ("identifier", "version", "semantic_digest")},
+        "factor_case": {"case_id": row["case_id"], "values": row["values"]},
+        "experiment": link,
+    }
+    run = {
+        "run_id": "run-0000000000-001",
+        "run_record": record,
+        "provenance": {"execution_fingerprint": row["fingerprint"]},
+    }
+    assert _membership({"plan": plan}, run).startswith("Historical sealed plan")
+    row["attempts"].append({"state": "completed", "run_id": run["run_id"]})
+    assert _membership({"plan": plan}, run).startswith("Current batch")
+    row["attempts"][0]["run_id"] = "run-0000000000-002"
+    with pytest.raises(ValueError, match="Conflicting current attempt"):
+        _membership({"plan": plan}, run)
+    link["seed"] = "999"
+    with pytest.raises(ValueError, match="does not belong"):
+        _membership({"plan": plan}, run)
+    with pytest.raises(ValueError, match="distinct sealed executions"):
+        _compare({"evidence": [{"execution": "a" * 64}] * 2}, [plan], ["A"], tmp_path, [tmp_path])

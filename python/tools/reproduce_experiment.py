@@ -100,12 +100,67 @@ def _rebuild(revision: dict[str, Any], root: Path, assets: Path | None) -> dict[
     return result
 
 
+def _project_provenance(provenance: dict[str, Any]) -> dict[str, Any]:
+    """Match the workbench's projection while retaining all sealed provenance fields."""
+    projected = dict(provenance)
+    execution = projected.pop("execution")
+    projected.update(
+        execution_run_id=execution["run_id"],
+        execution_evidence_digest=execution["evidence_digest"],
+        execution_outcome=execution["outcome"],
+        native=execution["native"],
+        definitions={
+            kind: {**identity, "semantic_digest": identity["semantic_digest"]["hex"]}
+            for kind, identity in provenance["definitions"].items()
+        },
+    )
+    return projected
+
+
+def _membership(revision: dict[str, Any], run: dict[str, Any]) -> str:
+    plan = revision["plan"]
+    record = run["run_record"]
+    link = record.get("experiment")
+    if not link or link["plan_digest"] != plan["digest"]:
+        return "Historical run · no membership in this experiment claimed"
+    index, number = link["ordinal"], link["attempt"]
+    if not 0 <= index < len(plan["instances"]) or not 1 <= number <= 8:
+        raise ValueError("Invalid experiment position")
+    row = plan["instances"][index]
+    study = next(d for d in plan["documents"] if d["kind"] == "study")
+    if (
+        record["study"] != {k: study[k] for k in ("identifier", "version", "semantic_digest")}
+        or row["fingerprint"] != run["provenance"]["execution_fingerprint"]
+        or row["case_id"] != record["factor_case"]["case_id"]
+        or row["values"] != record["factor_case"]["values"]
+        or row["replicate"] != link["replicate"]
+        or row["seed"] != link["seed"]
+    ):
+        raise ValueError("Sealed attempt does not belong to this instance")
+    prefix = "Historical sealed plan"
+    if len(row["attempts"]) >= number:
+        attempt = row["attempts"][number - 1]
+        if attempt["run_id"] != run["run_id"] or attempt["state"] != "completed":
+            raise ValueError("Conflicting current attempt")
+        prefix = "Current batch"
+    return (
+        f"{prefix} · instance {index} · {row['case_id']} · replicate {link['replicate']}"
+        f" · attempt {number}"
+    )
+
+
 def _compare(
-    data: dict[str, Any], results: list[dict[str, Any]], path: Path, roots: list[Path]
+    data: dict[str, Any],
+    results: list[dict[str, Any]],
+    slots: list[str],
+    path: Path,
+    roots: list[Path],
 ) -> None:
     """Re-read original sealed bundles and rebuild the report without trusting exported values."""
     if len(roots) not in (1, 2) or len(data["evidence"]) != 2:
         raise ValueError("Provide --evidence for each original evidence directory")
+    if data["evidence"][0]["execution"] == data["evidence"][1]["execution"]:
+        raise ValueError("Choose distinct sealed executions")
     verified = []
     service = LocalRunService()
     try:
@@ -114,9 +169,7 @@ def _compare(
             if not re.fullmatch(r"run-[0-9a-f]{10}-[0-9]{3}", run_id):
                 raise ValueError("Invalid run identifier")
             slot = min(i, len(results) - 1)
-            workspace = open_workspace(
-                path / ("A", "B")[slot] / "source", roots[min(i, len(roots) - 1)]
-            )
+            workspace = open_workspace(path / slots[slot] / "source", roots[min(i, len(roots) - 1)])
             run = service.evidence(workspace, run_id)
             if run["status"] != "verified" or not run["canonical_trace"]:
                 raise ValueError("No verified canonical trace")
@@ -131,7 +184,12 @@ def _compare(
                 or ref.get("experiment") != link
                 or ref["metrics"] != run["assessment"]["metrics"]
                 or ref["checks"] != run["assessment"]["adapter_checks"]
-                or ref["provenance"]["execution_fingerprint"] != fingerprint
+                or ref["provenance"] != _project_provenance(run["provenance"])
+                or ref["case_id"] != run["run_record"]["factor_case"]["case_id"]
+                or ref.get("study") != run["run_record"].get("study")
+                or ref["membership"] != _membership(data["revisions"][slot], run)
+                or ref["status"] != run["status"]
+                or ref["reasons"] != run["reasons"]
             ):
                 raise ValueError("Comparison differs from sealed evidence")
             checks = [
@@ -218,12 +276,15 @@ def reproduce(
     with TemporaryDirectory(dir=destination.parent) as temp:
         path = Path(temp) / "reconstructed"
         path.mkdir()
+        slots = [item.get("slot", "AB"[i]) for i, item in enumerate(data["revisions"])]
+        if slots not in (["A"], ["B"], ["A", "B"]):
+            raise ValueError("Invalid revision slots")
         results = [
             _rebuild(item, path / slot, assets)
-            for item, slot in zip(data["revisions"], ("A", "B"), strict=False)
+            for item, slot in zip(data["revisions"], slots, strict=True)
         ]
         if data.get("evidence") is not None:
-            _compare(data, results, path, evidence or [])
+            _compare(data, results, slots, path, evidence or [])
         # Commit only the verified workspace inputs. No downloaded run or verdict is trusted.
         path.rename(destination)
     models = [next(d for d in p["documents"] if d["kind"] == "realization") for p in results]

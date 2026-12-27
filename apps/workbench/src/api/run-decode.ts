@@ -805,17 +805,15 @@ export function decodeRunEvidenceResponse(value: unknown): RunEvidenceResponse |
   }
   const factorCase = asObject(runRecord.factor_case);
   let experiment: RunEvidenceResponse["experiment"];
-  let study: DefinitionIdentity | undefined;
+  const study = decodeDefinition(runRecord.study);
   if (runRecord.experiment !== undefined) {
     const link = asObject(runRecord.experiment);
-    const identity = decodeDefinition(runRecord.study);
     const plan_digest = digest(link?.plan_digest);
     const ordinal = count(link?.ordinal), replicate = count(link?.replicate), attempt = count(link?.attempt);
     const seed = identifier(link?.seed);
-    if (!identity || !plan_digest || ordinal === null || ordinal >= 128 || replicate === null ||
+    if (!study || !plan_digest || ordinal === null || ordinal >= 128 || replicate === null ||
         !attempt || attempt > 8 || !seed || !/^-?\d+$/.test(seed)) return null;
     experiment = {plan_digest, ordinal, replicate, attempt, seed};
-    study = identity;
   }
   const caseId = factorCase === null ? null : identifier(factorCase.case_id);
   const configuration = factorCase === null ? {} : numbers(factorCase.values);
@@ -856,7 +854,8 @@ export function decodeRunEvidenceResponse(value: unknown): RunEvidenceResponse |
     adapter_checks: adapterChecks,
     claim: claim === null ? null : (claim as string),
     canonical_trace: canonicalTrace,
-    ...(experiment && study ? {experiment,study} : {}),
+    ...(study ? { study } : {}),
+    ...(experiment ? { experiment } : {}),
   };
 }
 
