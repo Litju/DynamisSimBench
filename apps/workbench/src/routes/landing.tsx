@@ -1,3 +1,4 @@
+import { ArrowRight, Box, FolderOpen } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 /**
  * The landing route: runtime status, and the explicit open-workspace flow.
@@ -40,19 +41,19 @@ function LandingPage() {
         </section>
       </header>
 
-      <div className="grid overflow-hidden rounded-lg border border-line bg-panel md:grid-cols-[1.15fr_1fr]">
+      <div className="wb-start grid gap-4 md:grid-cols-[1.15fr_1fr]">
         <section
           id="open-workspace"
           aria-labelledby="open-workspace-heading"
-          className="min-w-0 scroll-mt-4 p-5 lg:p-8"
+          className="wb-start-card min-w-0 scroll-mt-4"
         >
-          <p className="mb-2 font-mono text-xs uppercase tracking-widest text-accent">Local project</p>
+          <p className="wb-category"><FolderOpen size={16} aria-hidden />Local project</p>
           <h2 id="open-workspace-heading" className="mb-3 font-display text-3xl">
             Open workspace
           </h2>
           {client === null ? (
             <p className="text-sm text-ink-2">
-              A ready local API session is required to open a workspace. Launch DynamisBench
+              A ready local API session is required to open a workspace. Launch DynamisSimBench
               from the desktop app to connect to your local files.
             </p>
           ) : (
@@ -62,9 +63,9 @@ function LandingPage() {
 
         <section
           aria-labelledby="laboratory-heading"
-          className="flex flex-col items-start gap-3 border-t border-line bg-panel-2 p-5 md:border-t-0 md:border-l lg:p-8"
+          className="wb-start-card flex flex-col items-start gap-3"
         >
-          <p className="font-mono text-xs uppercase tracking-widest text-accent">Reference study</p>
+          <p className="wb-category"><Box size={16} aria-hidden />Reference study</p>
           <h2 id="laboratory-heading" className="font-display text-3xl">Biomechanics laboratory</h2>
           <p className="text-sm leading-relaxed text-ink-2">
             Replay a MuJoCo barbell back squat in 3D. Scrub the timeline to inspect joint motion
@@ -77,9 +78,9 @@ function LandingPage() {
           </p>
           <Link
             to="/laboratory"
-            className="mt-auto rounded-md border border-accent px-3 py-2 text-sm font-medium text-accent hover:bg-accent-soft focus-visible:outline-2"
+            className="wb-secondary mt-auto"
           >
-            Open the laboratory
+            Open the laboratory <ArrowRight size={15} aria-hidden />
           </Link>
         </section>
       </div>

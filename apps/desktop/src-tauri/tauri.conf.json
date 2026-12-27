@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "DynamisBench",
+  "productName": "DynamisSimBench",
   "version": "0.0.0",
   "identifier": "org.dynamisbench.workbench",
   "build": {
@@ -19,7 +19,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "DynamisBench",
+        "title": "DynamisSimBench",
         "width": 1280,
         "height": 800
       }

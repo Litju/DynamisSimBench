@@ -60,6 +60,9 @@ describe("the Evidence folio canonical trace", () => {
     expect(traceSection).toHaveTextContent(/Only q\.squat\.knee-flexion-left is normalized in this slice/);
     expect(traceSection).toHaveTextContent(/First RES-569 native-to-canonical research slice claim/);
 
+    const chart = screen.getByRole("img", { name: "Left knee flexion, rad." });
+    expect(chart.querySelector("[data-series]")).toHaveAttribute("data-series", TRACE.quantity_id);
+    expect(chart.querySelector(".lab-plot-playhead")).toBeNull();
     const table = screen.getByRole("table", { name: "Canonical trace" });
     expect(within(table).getByRole("columnheader", { name: "t (s)" })).toBeInTheDocument();
     expect(within(table).getByRole("columnheader", { name: "q.squat.knee-flexion-left (rad)" })).toBeInTheDocument();

@@ -1,6 +1,6 @@
-# DynamisBench
+# DynamisSimBench
 
-DynamisBench is a local-first scientific workbench for verification, validation,
+DynamisSimBench is a local-first scientific workbench for verification, validation,
 uncertainty quantification (VVUQ), benchmarking, and reproducible comparison of
 computational human-movement models, simulator realizations, controllers, and
 complete systems.
@@ -8,7 +8,7 @@ complete systems.
 ## Open the Windows workbench
 
 With Git, uv, Node.js, pnpm, Rust, Microsoft C++ build tools and WebView2 installed,
-double-click **Start-DynamisBench.cmd** in this checkout. The launcher synchronizes
+double-click **Start-DynamisSimBench.cmd** in this checkout. The launcher synchronizes
 the locked Python and JavaScript dependencies and starts Tauri in development mode.
 Leave the console open while working. The first build downloads dependencies and
 compiles the desktop shell. Port 5173 must be available.
@@ -87,7 +87,7 @@ duplicates, nonfinite levels, mixing explicit case files with a grid, and grids 
 ## Authority
 
 This repository is **not** the architectural authority. The living authority is the
-Linear project **P-RES-35 — DynamisBench**:
+Linear project **P-RES-35 — DynamisSimBench**:
 
 * Architecture & System Design
 * Architecture Decision Register (ADR-001 … ADR-025)
@@ -103,8 +103,7 @@ generated documents as a substitute for it. When implementation contradicts an
 accepted decision, stop and amend the decision explicitly — see
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Repository identity: `Litju/DynamisBench`. The local checkout directory name
-(`DynamisSimBench`) is not the project name.
+Repository identity: `Litju/DynamisSimBench`. The internal package, API and storage identifiers retain their existing names.
 
 ## Platform
 
@@ -255,7 +254,7 @@ Laboratory, Model Atlas, Analysis, and Evidence folios; the articulated anatomic
 asset and scientific segment geometry; a synchronized timeline, inspector and signal plots;
 and comparison and provenance views for the pinned packaged recordings. Workspace-run
 comparison and sealed-evidence readback remain unavailable in M1. Packaged records are labeled
-**diagnostic recordings, not sealed DynamisBench evidence**. Their files are checked against the
+**diagnostic recordings, not sealed DynamisSimBench evidence**. Their files are checked against the
 dataset manifest; this view does not rerun the historical MuJoCo worker. The underlying model is
 synthetic and has not been validated against measured human motion.
 

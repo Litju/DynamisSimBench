@@ -117,7 +117,7 @@ describe("RuntimeStatus", () => {
     controlled.publish({ phase: "ready", api: readyApiSession() });
 
     expect(await screen.findByText("Ready")).toBeInTheDocument();
-    expect(screen.getByText("DynamisBench 0.0.0, API v1.")).toBeInTheDocument();
+    expect(screen.getByText("DynamisSimBench 0.0.0, API v1.")).toBeInTheDocument();
     expect(fetch).toHaveBeenCalledWith(`${FIXTURE_ORIGIN}/api/v1/info`, expect.anything());
   });
 

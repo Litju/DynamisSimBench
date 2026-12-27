@@ -12,6 +12,7 @@
  * page itself executes nothing and computes no physics: it asks, and renders the answers.
  */
 
+import { Mark } from "../ui/mark";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -64,7 +65,7 @@ function SessionNotReady({ session }: { session: WorkbenchSession }) {
       {session.phase === "unavailable" ? (
         <p>
           A ready local API session is required to read the laboratory dataset. This is unavailable in an ordinary browser; open
-          the DynamisBench desktop application.
+          the DynamisSimBench desktop application.
         </p>
       ) : waiting ? (
         <p role="status">Waiting for the local API session to become ready before the laboratory is read…</p>
@@ -176,7 +177,7 @@ function describeFailure(error: unknown): string {
 function LoadingPlate({ state }: { state: LoadState }) {
   return (
     <section className="lab-loading" aria-live="polite" aria-busy={state.status === "loading"}>
-      <Emblem size={54} />
+      <Mark width={54} />
       {state.status === "error" ? (
         <>
           <h1>The laboratory could not be read</h1>
@@ -191,18 +192,6 @@ function LoadingPlate({ state }: { state: LoadState }) {
         </>
       )}
     </section>
-  );
-}
-
-export function Emblem({ size = 28 }: { size?: number }) {
-  // Circle, square and plumb: the measured figure, in one mark.
-  return (
-    <svg className="lab-emblem" width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
-      <circle cx="20" cy="20" r="17" />
-      <rect x="9" y="9" width="22" height="22" />
-      <line x1="20" y1="3" x2="20" y2="32" />
-      <circle cx="20" cy="34" r="2.6" className="lab-emblem-bob" />
-    </svg>
   );
 }
 
@@ -392,7 +381,7 @@ function Ribbon() {
             <dt>Dataset</dt>
             <dd title={index.manifest_sha256}>{index.dataset_id} · packaged, SHA-pinned</dd>
           </div>
-          <p className="lab-not-sealed">Diagnostic record — not sealed DynamisBench evidence</p>
+          <p className="lab-not-sealed">Diagnostic record — not sealed DynamisSimBench evidence</p>
         </>
       )}
     </dl>
@@ -474,7 +463,7 @@ function useLaboratoryKeyboard() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const store = useLaboratoryStore.getState();
-      if (store.folio !== "laboratory" || event.ctrlKey || event.metaKey || event.altKey || isEditable(event.target)) {
+      if (store.folio !== "laboratory" || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented || isEditable(event.target) || (event.target instanceof Element && event.target.closest("dialog, .wb-modules, .wb-places"))) {
         return;
       }
       const target = event.target instanceof HTMLElement ? event.target : null;

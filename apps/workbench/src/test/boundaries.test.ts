@@ -292,16 +292,7 @@ describe("the browser depends on nothing scientific", () => {
     "./styles.css",
     // The laboratory stage's renderer (reviewed addition): WebGL only, no addons.
     "three",
-    // The bundled letters (reviewed addition, SIL OFL 1.1): imported once, by `fonts.ts`.
-    "@fontsource/eb-garamond/latin-400.css",
-    "@fontsource/eb-garamond/latin-500.css",
-    "@fontsource/eb-garamond/latin-600.css",
-    "@fontsource/eb-garamond/latin-400-italic.css",
-    "@fontsource/ibm-plex-sans/latin-400.css",
-    "@fontsource/ibm-plex-sans/latin-500.css",
-    "@fontsource/ibm-plex-sans/latin-600.css",
-    "@fontsource/ibm-plex-mono/latin-400.css",
-    "@fontsource/ibm-plex-mono/latin-500.css",
+    "./studio.css",
   ]);
 
   const SCIENTIFIC = /dynamisbench|python|simulator|execution|evidence|mujoco|opensim|duckdb/i;

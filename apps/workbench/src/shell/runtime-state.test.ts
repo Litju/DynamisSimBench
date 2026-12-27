@@ -81,7 +81,7 @@ describe("runtimeState", () => {
 
     expect(runtimeState(ready, PENDING).id).toBe("connecting");
     expect(runtimeState(ready, SUCCESS).id).toBe("ready");
-    expect(runtimeState(ready, SUCCESS).detail).toBe("DynamisBench 0.0.0, API v1.");
+    expect(runtimeState(ready, SUCCESS).detail).toBe("DynamisSimBench 0.0.0, API v1.");
   });
 
   it("prefers the application's own message for a refused read", () => {
@@ -97,7 +97,7 @@ describe("runtimeState", () => {
     );
     expect(
       runtimeState({ phase: "ready", api: ready() }, { status: "error", error: withoutMessage }).detail,
-    ).toBe("The DynamisBench application API could not be reached.");
+    ).toBe("The DynamisSimBench application API could not be reached.");
   });
 
   it("never mentions a credential in any state", () => {

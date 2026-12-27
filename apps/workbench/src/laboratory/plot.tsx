@@ -18,7 +18,7 @@ export interface PlotSeries {
   readonly key: string;
   readonly label: string;
   readonly values: Float64Array | undefined;
-  /** A CSS colour, normally a `var(--codex-…)` pigment. */
+  /** A CSS colour, normally a `var(--dy-…)` pigment. */
   readonly color: string;
   readonly dashed?: boolean;
   readonly width?: number;
@@ -143,9 +143,9 @@ export function Plot(props: PlotProps) {
   }, [series, t, digits]);
 
   return (
-    <figure className="lab-plot" data-plot={title}>
+    <figure className="lab-plot" data-plot={title} data-linked={linked}>
       <figcaption>
-        <span className="lab-plot-title">{title}</span>
+        <span className="lab-plot-title" title={title}>{title}</span>
         {control}
         <span className="lab-plot-unit">{unit}</span>
       </figcaption>
@@ -156,7 +156,7 @@ export function Plot(props: PlotProps) {
           width={width}
           height={height}
           role="img"
-          aria-label={`${title}, ${unit}${note === undefined ? "" : `. ${note}`}. Click to seek.`}
+          aria-label={`${title}, ${unit}${note === undefined ? "" : `. ${note}`}.${linked ? " Click to seek." : ""}`}
           onPointerDown={(event) => {
             if (!linked) return;
             pause();
@@ -244,7 +244,7 @@ export function Plot(props: PlotProps) {
           )}
         </svg>
       </div>
-      <table className="sr-only">
+      {linked && <table className="sr-only">
         <caption>
           {title} ({unit}), every 0.5 s
         </caption>
@@ -268,8 +268,8 @@ export function Plot(props: PlotProps) {
             </tr>
           ))}
         </tbody>
-      </table>
-      {note !== undefined && <p className="lab-plot-note">{note}</p>}
+      </table>}
+      {note !== undefined && <p className="lab-plot-note" title={note}>{note}</p>}
     </figure>
   );
 }

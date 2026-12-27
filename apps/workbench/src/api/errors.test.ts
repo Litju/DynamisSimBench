@@ -36,7 +36,7 @@ describe("ApiClientError.apiMessage", () => {
     expect(error.status).toBe(500);
     expect(error.code).toBe("internal_error");
     expect(error.message).toBe(
-      "The DynamisBench application API refused the request (500 internal_error).",
+      "The DynamisSimBench application API refused the request (500 internal_error).",
     );
   });
 });

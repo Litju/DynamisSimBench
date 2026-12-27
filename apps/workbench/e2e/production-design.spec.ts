@@ -30,7 +30,7 @@ test("approved shell preserves selection, pane controls and latest source status
   await expect(
     page.getByRole("link", { name: "Open in the laboratory", exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("Explore the reference recordings")).toBeVisible();
+  await expect(page.getByText("Inspect a recording or run a study")).toBeVisible();
   await expect(page.getByLabel("Scientific context", { exact: true })).toContainText(
     "No runs yet",
   );

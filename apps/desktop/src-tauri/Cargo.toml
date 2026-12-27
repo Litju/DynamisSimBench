@@ -1,6 +1,6 @@
 [package]
 name = "dynamisbench-desktop"
-description = "DynamisBench thin desktop shell."
+description = "DynamisSimBench thin desktop shell."
 version = "0.0.0"
 edition = "2021"
 publish = false

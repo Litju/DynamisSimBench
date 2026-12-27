@@ -93,7 +93,7 @@ export function OpenWorkspaceForm({ client }: { client: ApiClient }) {
           type="submit"
           size="icon"
           disabled={open.isPending || sourceRoot.trim() === "" || evidenceRoot.trim() === ""}
-          className="w-auto px-3"
+          className="wb-primary w-auto px-3"
         >
           <FolderOpen aria-hidden className="h-4 w-4" />
           {open.isPending ? "Opening…" : "Open workspace"}

@@ -28,7 +28,7 @@ function ExternalResultsPage() {
   const { workspaceId } = externalResultsRoute.useParams();
   const client = useApiClient();
   return (
-    <section className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6" aria-labelledby="results-title">
+    <section className="wb-results mx-auto w-full max-w-6xl px-4 py-6 sm:px-6" aria-labelledby="results-title">
       <h1 id="results-title" className="text-2xl font-semibold">External results</h1>
       {client === null
         ? <p role="status" className="mt-3">The local workspace session is unavailable.</p>

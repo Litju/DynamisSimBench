@@ -1,5 +1,5 @@
 /**
- * The codex rail: the packaged recordings, the bound workspace's runs, the model tree, and the
+ * The recordings rail: the packaged recordings, the bound workspace's runs, the model tree, and the
  * stage layers. A run that is not verified is listed with its status and cannot be put on the
  * stage; its evidence can still be inspected.
  */
@@ -26,15 +26,15 @@ export const LAYER_LABELS: Record<Layer, string> = {
 };
 
 const LAYER_PIGMENTS: Record<Layer, string> = {
-  athlete: "var(--codex-bone)",
-  grf: "var(--codex-sanguine)",
-  com: "var(--codex-gold)",
-  support: "var(--codex-verdigris)",
-  plantar: "var(--codex-verdigris)",
-  barPath: "var(--codex-gold)",
-  comPath: "var(--codex-ochre)",
-  jointAxes: "var(--codex-lapis)",
-  floor: "var(--codex-ink-3)",
+  athlete: "var(--dy-clay)",
+  grf: "var(--dy-ember-ink)",
+  com: "var(--dy-ember)",
+  support: "var(--dy-plum)",
+  plantar: "var(--dy-plum)",
+  barPath: "var(--dy-ember)",
+  comPath: "var(--dy-soft)",
+  jointAxes: "var(--dy-iris)",
+  floor: "var(--dy-mute)",
 };
 
 /** "dt 1 ms · all 22 checks pass" / "6 checks fail" */
@@ -72,13 +72,13 @@ export function Rail() {
   const collapsed = useLaboratoryStore((state) => state.railCollapsed);
   const toggleRail = useLaboratoryStore((state) => state.toggleRail);
   return (
-    <aside className="lab-rail" aria-label="Codex" data-collapsed={collapsed}>
+    <aside className="lab-rail" aria-label="Recordings, model and layers" data-collapsed={collapsed}>
       <button
         type="button"
         className="lab-rail-toggle"
         onClick={toggleRail}
         aria-expanded={!collapsed}
-        aria-label={collapsed ? "Expand codex rail" : "Collapse codex rail"}
+        aria-label={collapsed ? "Expand recordings rail" : "Collapse recordings rail"}
       >
         {collapsed ? <ChevronsRight size={14} aria-hidden /> : <ChevronsLeft size={14} aria-hidden />}
       </button>

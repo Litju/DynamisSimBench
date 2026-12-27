@@ -424,8 +424,8 @@ function ExecutionCard({ workspaceId, study, draft }: { workspaceId: string; stu
   const current =
     checked !== undefined &&
     checked.study_id === request.study_id &&
-    sameConfiguration(checked.values, request.values) &&
-    preflight.data !== undefined;
+    checked.case_id === request.case_id &&
+    sameConfiguration(checked.values, request.values);
   const active = progress.data?.active === true || start.isPending;
   const canExecute = study.executable && current && preflight.data?.decision === "ready" && !active;
 

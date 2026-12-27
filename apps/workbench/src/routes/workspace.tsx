@@ -138,7 +138,7 @@ function WorkspaceWorkbench({ workspaceId }: { workspaceId: string }) {
         <p className="mt-2 text-sm text-slate-600">
           The local API session is not ready, so this workspace cannot be read.{" "}
           {session.phase === "unavailable"
-            ? "Open the workbench inside the DynamisBench desktop shell to start a session."
+            ? "Open the workbench inside the DynamisSimBench desktop shell to start a session."
             : "The workspace will become available when the session is ready again."}
         </p>
         <p className="mt-2 text-xs text-slate-500">

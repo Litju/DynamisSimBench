@@ -21,11 +21,12 @@ import { createAppRouter } from "../../src/router";
 import { SessionProvider } from "../../src/session/provider";
 import { defaultSessionSource } from "../../src/session/source";
 import "../../src/styles.css";
+import "../../src/studio.css";
 import { hasPlaywrightBridge, playwrightSessionSource } from "./bridge";
 
 const container = document.getElementById("root");
 if (container === null) {
-  throw new Error("DynamisBench Playwright harness root container is missing");
+  throw new Error("DynamisSimBench Playwright harness root container is missing");
 }
 
 const bridge = window.__dynamisbenchPlaywrightBridge;

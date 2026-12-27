@@ -68,7 +68,7 @@ describe("the Modules disclosure", () => {
       "/laboratory?folio=analysis",
     );
 
-    for (const name of ["Diagnostics", "Extensions", "Benchmark packages", "Model Studio"]) {
+    for (const name of ["Diagnostics", "Extensions", "Benchmark packages", "OpenSim", "Model Studio"]) {
       expect(within(panel).queryByRole("link", { name: new RegExp(name) })).not.toBeInTheDocument();
     }
     expect(within(panel).getAllByText("Planned").length).toBeGreaterThanOrEqual(7);
@@ -135,8 +135,8 @@ describe("the Modules disclosure", () => {
   it("numbers Laboratory folios as the Laboratory does", async () => {
     const { panel } = await openMenu("/");
 
-    expect(within(panel).getByRole("link", { name: /^Study & Runs, Laboratory folio I Reference/ })).toBeInTheDocument();
-    expect(within(panel).getByRole("link", { name: /^Evidence, Laboratory folio V Reference/ })).toBeInTheDocument();
+    expect(within(panel).getByRole("link", { name: /^Study & Runs, Laboratory folio I Configure and preflight/ })).toBeInTheDocument();
+    expect(within(panel).getByRole("link", { name: /^Evidence, Laboratory folio V Seals, provenance/ })).toBeInTheDocument();
     expect(within(panel).getByRole("link", { name: /Open workspace/ }).textContent).not.toMatch(/folio/);
   });
 

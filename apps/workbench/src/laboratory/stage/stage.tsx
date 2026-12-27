@@ -17,7 +17,7 @@ import { intersects, stackNotes, type Rect } from "./layout";
 import { useLabData } from "../data";
 import { figureMismatch, type FigureAsset } from "../figure/figure";
 import { laboratoryFigureOptions } from "../figure/query";
-import { PALETTES, groundOf } from "../palette";
+import { PALETTES } from "../palette";
 import { at, column, formatNumber, phaseAt } from "../series";
 import { FIGURE_MODES, VIEW_PRESETS, useLaboratoryStore, type FigureMode, type ViewPreset } from "../store";
 import { orbitDrag, orbitPan, orbitZoom, presetOrbit, type Orbit } from "./camera";
@@ -158,7 +158,7 @@ export function Stage() {
     }
     let built: LaboratoryScene;
     try {
-      built = new LaboratoryScene(canvas, data.model, PALETTES[groundOf(useUiStore.getState().theme)]);
+      built = new LaboratoryScene(canvas, data.model, PALETTES[useUiStore.getState().theme]);
     } catch (error) {
       setStatus({ kind: "failed", reason: stageFailureReason(error) });
       return;
@@ -473,7 +473,7 @@ export function Stage() {
   // Re-colour on a change of ground.
   useEffect(() => {
     if (scene !== null) {
-      scene.setPalette(PALETTES[groundOf(theme)]);
+      scene.setPalette(PALETTES[theme]);
       drawRef.current();
     }
   }, [theme, scene]);

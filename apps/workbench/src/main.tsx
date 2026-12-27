@@ -16,10 +16,11 @@ import { createWorkbenchQueryClient } from "./query/client";
 import { createAppRouter } from "./router";
 import { SessionProvider } from "./session/provider";
 import "./styles.css";
+import "./studio.css";
 
 const container = document.getElementById("root");
 if (container === null) {
-  throw new Error("DynamisBench workbench root container is missing");
+  throw new Error("DynamisSimBench workbench root container is missing");
 }
 
 // Exactly one QueryClient and one router per application runtime, constructed here and

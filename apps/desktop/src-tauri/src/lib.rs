@@ -1,4 +1,4 @@
-//! DynamisBench desktop shell.
+//! DynamisSimBench desktop shell.
 //!
 //! Thin Tauri 2 wrapper only (ADR-013): the shell owns window, process, and OS integration
 //! and nothing else. All scientific and VVUQ logic lives in the Python core and application
@@ -41,7 +41,7 @@ use crate::sidecar::{
     Supervisor, SupervisorConfig,
 };
 
-/// Build and run the DynamisBench desktop shell.
+/// Build and run the DynamisSimBench desktop shell.
 pub fn run() {
     let application = tauri::Builder::default()
         .setup(|app| {
@@ -71,7 +71,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![bridge::get_api_session])
         .build(tauri::generate_context!())
-        .expect("failed to build the DynamisBench desktop shell");
+        .expect("failed to build the DynamisSimBench desktop shell");
 
     application.run(|app_handle, event| {
         if let RunEvent::ExitRequested { api, code, .. } = event {

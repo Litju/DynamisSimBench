@@ -326,8 +326,8 @@ function Comparisons() {
 
   const heel = useMemo<PlotSeries[]>(
     () => [
-      { key: "this", label: recording.label, values: mapColumn(column(frames.kinetics, "heel_load_fraction"), (v) => v * 100), color: "var(--codex-verdigris)" },
-      { key: "other", label: otherLabel, values: mapColumn(column(other.tables.kinetics, "heel_load_fraction"), (v) => v * 100), color: "var(--codex-sanguine)" },
+      { key: "this", label: recording.label, values: mapColumn(column(frames.kinetics, "heel_load_fraction"), (v) => v * 100), color: "var(--dy-ember)" },
+      { key: "other", label: otherLabel, values: mapColumn(column(other.tables.kinetics, "heel_load_fraction"), (v) => v * 100), color: "var(--dy-iris)" },
     ],
     [frames.kinetics, other.tables.kinetics, recording.label, otherLabel],
   );
@@ -339,8 +339,8 @@ function Comparisons() {
     );
   const plan = useMemo<PlotSeries[]>(
     () => [
-      { key: "this", label: recording.label, values: planError(frames.kinetics), color: "var(--codex-verdigris)" },
-      { key: "other", label: otherLabel, values: planError(other.tables.kinetics), color: "var(--codex-sanguine)" },
+      { key: "this", label: recording.label, values: planError(frames.kinetics), color: "var(--dy-ember)" },
+      { key: "other", label: otherLabel, values: planError(other.tables.kinetics), color: "var(--dy-iris)" },
     ],
     // planError reads only its argument and the published weight.
     [frames.kinetics, other.tables.kinetics, recording.label, otherLabel, weightN],
@@ -357,7 +357,7 @@ function Comparisons() {
               (v) => v * 1000,
             )
           : combine(column(frames.kinematics, "knee_flexion_l.angle_deg"), column(other.tables.kinematics, "knee_flexion_l.angle_deg"), (a, b) => a - b),
-        color: "var(--codex-lapis)",
+        color: "var(--dy-iris)",
       },
     ],
     [frames.kinematics, fine.tables.kinematics, other.tables.kinematics, timestepStudy, otherLabel],

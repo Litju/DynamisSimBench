@@ -1,0 +1,69 @@
+/* Dynamis: the shared look of the Dynamis apps (SportsAgentsLab, DynamisScience, WorkoutPal). Version 2.
+   This file holds names and values only and knows nothing about any one app, so it can be copied unchanged.
+   Bone and Ink are the room: a photographer's grey sweep, not cream. Ember is the signature and means "this one": the selection, the series, the thing to touch.
+   Ember is a material, always solid. It is never blended into another colour, and nothing glows, floats or sparkles to look busy.
+   Iris is focus and the second series, Plum the third. Pine, Saffron and Wine are states and nothing else.
+   Never colour a person's result good or bad with any of them. */
+:root {
+  --dy-head: "Anybody", Bahnschrift, "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  --dy-out: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Corners are cut, not inflated: the larger the thing, the larger the cut. Round is for a person and a point. */
+  --dy-cut-s: 6px;
+  --dy-cut: 9px;
+  --dy-cut-l: 14px;
+
+  --dy-bone: #e3e3e0;    /* the page */
+  --dy-chalk: #fbfbf9;   /* what lies on it */
+  --dy-shell: #efefec;   /* a quiet step between the two */
+  --dy-veil: #f3f3f0;    /* a field or a hovered row on chalk */
+  --dy-fill: #e6e6e2;
+  --dy-clay: #cbcbc6;    /* pressed, empty, before */
+  --dy-ink: #141316;     /* text and the main button */
+  --dy-soft: #454349;
+  --dy-mute: #5b595f;
+  --dy-faint: #9a989c;
+  --dy-line: #1413161c;
+  --dy-line-strong: #1413163d;
+  --dy-glass: #fbfbf9e0;
+  --dy-lift: 0 0 0 1px #14131612, 0 14px 34px -14px #1413163d;
+  --dy-rest: 0 0 0 1px #1413160f;
+
+  --dy-ember: #ee4408;     /* shapes and lines */
+  --dy-ember-ink: #bf3206; /* the same colour where it must be read as text */
+  --dy-iris: #4536d9;
+  --dy-plum: #94338c;
+  /* The same two as filled areas in a chart, far enough apart for a colour-blind reader. Not for text. */
+  --dy-iris-area: #4536d9;
+  --dy-plum-area: #94338c;
+  --dy-pine: #0a6b55;
+  --dy-saffron: #7a5400;
+  --dy-wine: #a30f45;
+}
+/* Lights down: the same room at night, not another design. */
+:root[data-theme="dark"] {
+  --dy-bone: #121214;
+  --dy-chalk: #1d1d20;
+  --dy-shell: #18181a;
+  --dy-veil: #252529;
+  --dy-fill: #2f2f34;
+  --dy-clay: #44444a;
+  --dy-ink: #f3f3f0;
+  --dy-soft: #c8c8c9;
+  --dy-mute: #a0a0a4;
+  --dy-faint: #6a6a70;
+  --dy-line: #ffffff1c;
+  --dy-line-strong: #ffffff3d;
+  --dy-glass: #1d1d20e6;
+  --dy-lift: 0 0 0 1px #ffffff1c, 0 18px 40px -14px #000c;
+  --dy-rest: 0 0 0 1px #ffffff14;
+
+  --dy-ember: #ff6b35;
+  --dy-ember-ink: #ff7d4d;
+  --dy-iris: #9a8fff;
+  --dy-plum: #e88ade;
+  --dy-iris-area: #7568f0;
+  --dy-plum-area: #d862b4;
+  --dy-pine: #4fd3ac;
+  --dy-saffron: #f4c04e;
+  --dy-wine: #ff7099;
+}

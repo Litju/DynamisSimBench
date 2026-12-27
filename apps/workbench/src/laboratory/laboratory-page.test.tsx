@@ -112,7 +112,7 @@ describe("the laboratory route", () => {
     const provenance = screen.getByLabelText("Provenance");
     expect(provenance).toHaveTextContent("d3b4edafc090");
     expect(provenance).toHaveTextContent("c91b2fa2ca1e");
-    expect(provenance).toHaveTextContent(/not sealed DynamisBench evidence/i);
+    expect(provenance).toHaveTextContent(/not sealed DynamisSimBench evidence/i);
     expect(document.body).not.toHaveTextContent(FIXTURE_CREDENTIAL);
   });
 

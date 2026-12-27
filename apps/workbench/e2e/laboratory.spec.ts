@@ -69,7 +69,7 @@ test("the laboratory reads, plays, seeks, selects and turns its folios over the 
   // Provenance: the recording on show is the qualified physics, and says what it is not.
   const provenance = page.getByLabel("Provenance", { exact: true });
   await expect(provenance).toContainText(NOMINAL_TRAJECTORY);
-  await expect(provenance).toContainText(/not sealed DynamisBench evidence/i);
+  await expect(provenance).toContainText(/not sealed DynamisSimBench evidence/i);
 
   // The stage is drawn with WebGL2 where the browser provides it (a drawn scene compresses far
   // worse than an empty canvas); a host without WebGL2 gets the stated fallback instead.
