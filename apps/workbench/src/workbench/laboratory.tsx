@@ -245,7 +245,14 @@ export function WorkbenchLayout({
 
                 </div>
 
-                <Splitter name="Scene size" initial={52} value={split} horizontal={layout === "bottom"} onResize={setSplit} />
+                <Splitter
+                  name="Scene size"
+                  initial={52}
+                  bounds={[20, 80]}
+                  value={split}
+                  horizontal={layout === "bottom"}
+                  onResize={setSplit}
+                />
                 <div className="wb-pane wb-dock" hidden={layout === "scene"}>
                   <div className="wb-toolbar" aria-label="Laboratory dock">
                     {(
