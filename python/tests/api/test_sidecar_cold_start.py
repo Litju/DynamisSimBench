@@ -202,3 +202,23 @@ def test_repeated_cold_starts_serve_a_sealed_run_to_concurrent_requests(
                     _check_laboratory_answer(path, answer)
             stderr = _stderr_after_stop(sidecar)
             assert "Traceback" not in stderr, (start, stderr[-3000:])
+
+
+def test_live_sidecar_preflight_keeps_shutdown_pipe_private(tmp_path: Path) -> None:
+    """A Windows worker probe inheriting the pending control read hangs on startup."""
+    from dynamisbench.pipeline.environments import default_worker_program
+
+    if not default_worker_program().is_file():
+        pytest.skip("requires the local isolated MuJoCo worker")
+    authority = cast(Any, pytest.importorskip("tools.mujoco_squat_authority"))
+    authority.write_workspace(tmp_path)
+    with running_sidecar() as sidecar:
+        workspace_id = _open(sidecar, tmp_path)
+        status, _, body = sidecar.request(
+            "POST",
+            f"{API_V1_PREFIX}/workspaces/{workspace_id}/runs/preflight",
+            body={"study_id": "st.squat.configuration", "case_id": "nominal", "values": {}},
+        )
+        assert status == 200, body
+        assert json.loads(body)["decision"] == "ready"
+        assert "Traceback" not in _stderr_after_stop(sidecar)

@@ -637,7 +637,9 @@ def grant_tree(
         "/grant:r",
         "*S-1-5-18:(OI)(CI)(F)",
     ]
-    completed = subprocess.run(command, capture_output=True, text=True, timeout=120, check=False)
+    completed = subprocess.run(
+        command, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120, check=False
+    )
     if completed.returncode != 0:
         raise AppContainerError(
             f"icacls could not grant the protected DACL at {path.name!r}: "
@@ -665,6 +667,7 @@ def restore_user_control(path: Path) -> None:
             "/grant:r",
             f"*{user}:(OI)(CI)(F)",
         ],
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
         timeout=120,

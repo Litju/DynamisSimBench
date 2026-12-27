@@ -118,6 +118,8 @@ def measure_squat_worker_identity(worker_python: Path) -> dict[str, Any]:
             environment["LANG"] = "C.UTF-8"
             environment["LC_ALL"] = "C.UTF-8"
             environment["TMPDIR"] = scratch
+        # The desktop sidecar owns stdin for shutdown. Inheriting its pending pipe read
+        # can block a Windows interpreter at startup, even for a no-input identity probe.
         completed = subprocess.run(
             [
                 str(worker_python),
@@ -128,6 +130,7 @@ def measure_squat_worker_identity(worker_python: Path) -> dict[str, Any]:
             ],
             cwd=scratch,
             env=environment,
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=120,

@@ -248,6 +248,7 @@ def _run_environment_probe(worker_python: Path) -> RuntimeEnvironment:
         environment["HOME"] = os.environ.get("HOME", "/tmp")
     completed = subprocess.run(
         [str(worker_python), "-I", "-c", script],
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
         timeout=120,
@@ -338,6 +339,7 @@ def _robocopy(source: Path, destination: Path) -> None:
             "/XD",
             "__pycache__",
         ],
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
         timeout=600,
