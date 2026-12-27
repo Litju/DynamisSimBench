@@ -1,0 +1,94 @@
+{
+  "canonical_json": "{\"axis_convention\":null,\"body_inclusion\":null,\"description\":\"Uniform gravitational acceleration in the reference case: world-frame vector (0, 0, -g) along -z; the canonical quantity value is the positive scalar magnitude g in m/s^2.\",\"dimension\":{\"amount_of_substance\":0,\"electric_current\":0,\"length\":1,\"luminous_intensity\":0,\"mass\":0,\"temperature\":0,\"time\":-2},\"frame\":{\"axis_labels\":[\"x\",\"y\",\"z\"],\"description\":\"Right-handed world frame with gravity along -z.\",\"frame_id\":\"world\",\"handedness\":\"right\",\"parent\":\"global\"},\"label\":\"Gravitational acceleration\",\"notes\":[],\"quantity_id\":\"q.pendulum.gravity\",\"sampling\":{\"kind\":\"single_sample\",\"notes\":[],\"period_s\":null,\"rate_hz\":null},\"sign_convention\":{\"notes\":[\"The world-frame vector is (0, 0, -g); the canonical quantity value is the positive scalar magnitude in m/s^2.\"],\"positive_direction\":\"positive scalar magnitude of gravitational acceleration along world -z (downward)\"},\"time_basis\":{\"kind\":\"relative_to_start\",\"origin\":null},\"uncertainty\":{\"characterization\":\"declared standard gravity; not an empirical estimate\",\"notes\":[]},\"unit\":{\"expression\":\"m*s^-2\"},\"version\":\"1.0.1\"}",
+  "canonical_sha256": "ab29cdd5da598b52919111cde138e1fda152fcbbe0786c848d9c2e0e037cefd6",
+  "historical_semantic_digests": {
+    "benchmark": {
+      "1.0.0": "7998fdd62b5d3b29fa5c04a50d9dce9daf506703777e2cc3b51b3ca69f88f7bd"
+    },
+    "realization": {
+      "1.0.0": "f31340c60166f8f37b6a4609929ef7ccf23554b294fb57889e4644d04c86d8cb"
+    }
+  },
+  "pinned_semantic_digests": {
+    "benchmark": "9c84030a58bf07add7ed1bb5835dd8a66b648ea1501fad9a8079f1bdc9db6a5d",
+    "environment_linux_x86_64": "8652ad6cc054383eb301183f3036e01f673ccbe8e93b807e4c0968ffa5a73963",
+    "environment_windows_x86_64": "5391e3ba772aa7fa3b7d01f42a56585f24a4525527e6cd0ba5e672f447ae5231",
+    "realization": "a62c1010d7a11ca4b1936accbfc0f8247adff2f4daab1759726477d72eeb58ed",
+    "scenario": "ef31253d815a43b7893e9628e03be6632f385dbd75b568ce816a561261057ccb",
+    "system_under_test": "7dd9bb16f04c8b15bc012b87660b55d24bd7e6108daffafeaf84f62c719a51ee"
+  },
+  "quantity": {
+    "axis_convention": null,
+    "body_inclusion": null,
+    "description": "Uniform gravitational acceleration in the reference case: world-frame vector (0, 0, -g) along -z; the canonical quantity value is the positive scalar magnitude g in m/s^2.",
+    "dimension": {
+      "amount_of_substance": 0,
+      "electric_current": 0,
+      "length": 1,
+      "luminous_intensity": 0,
+      "mass": 0,
+      "temperature": 0,
+      "time": -2
+    },
+    "frame": {
+      "axis_labels": [
+        "x",
+        "y",
+        "z"
+      ],
+      "description": "Right-handed world frame with gravity along -z.",
+      "frame_id": "world",
+      "handedness": "right",
+      "parent": "global"
+    },
+    "label": "Gravitational acceleration",
+    "notes": [],
+    "quantity_id": "q.pendulum.gravity",
+    "sampling": {
+      "kind": "single_sample",
+      "notes": [],
+      "period_s": null,
+      "rate_hz": null
+    },
+    "sign_convention": {
+      "notes": [
+        "The world-frame vector is (0, 0, -g); the canonical quantity value is the positive scalar magnitude in m/s^2."
+      ],
+      "positive_direction": "positive scalar magnitude of gravitational acceleration along world -z (downward)"
+    },
+    "time_basis": {
+      "kind": "relative_to_start",
+      "origin": null
+    },
+    "uncertainty": {
+      "characterization": "declared standard gravity; not an empirical estimate",
+      "notes": []
+    },
+    "unit": {
+      "expression": "m*s^-2"
+    },
+    "version": "1.0.1"
+  },
+  "quantity_id": "q.pendulum.gravity",
+  "schema": "dynamisbench.res565.gravity-metadata-golden/1",
+  "unchanged_physics": {
+    "com_distance_m": 1.0,
+    "duration_s": 2.0,
+    "gravity_m_s2": 9.80665,
+    "gravity_unit": "m*s^-2",
+    "hinge_inertia_kg_m2": 1.001,
+    "initial_angle_rad": 0.5235987755982988,
+    "initial_angular_velocity_rad_s": 0.0,
+    "mass_kg": 1.0,
+    "model_sha256": "eac679a723ccfebb48ea5ee40692fa6ee38f965772b484b94b827be6b9dbfdfd",
+    "steps": 2000,
+    "timestep_s": 0.001
+  },
+  "versions": {
+    "benchmark": "1.0.1",
+    "environment": "1.0.0",
+    "realization": "1.0.1",
+    "scenario": "1.0.0",
+    "system_under_test": "1.0.0"
+  }
+}

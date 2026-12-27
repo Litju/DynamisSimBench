@@ -48,6 +48,9 @@ from tests.execution.mujoco.support import (
     build_mujoco_fixture,
     environment_definition,
     execute_fixture,
+    historical_benchmark_release,
+    historical_realization_definition,
+    historical_study_definition,
     preflight_fixture,
     realization_definition,
     run_worker_process,
@@ -475,3 +478,33 @@ def test_a_direct_protocol_request_with_a_changed_seed_is_refused(
         f"the request's seed 1 is not the compiled reference seed {reference.SEED}"
     )
     assert b"DYNAMISBENCH_MUJOCO_DIAGNOSTIC" not in completed.stderr
+
+
+def test_the_superseded_1_0_0_gravity_definition_is_refused_by_the_real_worker(
+    tmp_path: Path,
+    mujoco_identity: dict,
+    sealed_reference,
+) -> None:
+    environment = environment_definition(mujoco_identity)
+    benchmark = historical_benchmark_release()
+    realization = historical_realization_definition(
+        asset_sha256=reference.MODEL_SHA256,
+        engine_version=mujoco_identity["engine_version"],
+    )
+    study = historical_study_definition(environment.environment_id)
+    fixture = build_mujoco_fixture(
+        tmp_path,
+        identity=mujoco_identity,
+        benchmark=benchmark,
+        realization=realization,
+        environment=environment,
+        study=study,
+    )
+
+    _assert_worker_refused_the_modified_experiment(
+        fixture,
+        mujoco_identity,
+        expected_message="benchmark version",
+        run_id=fixture.run_id,
+    )
+    _verify_sealed_reference_is_unchanged(sealed_reference)

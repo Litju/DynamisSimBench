@@ -44,6 +44,8 @@ __all__ = [
     "GRAVITY_M_S2",
     "GRAVITY_UNIT",
     "HINGE_INERTIA_KG_M2",
+    "HISTORICAL_BENCHMARK_SEMANTIC_DIGESTS",
+    "HISTORICAL_REALIZATION_SEMANTIC_DIGESTS",
     "IMPLEMENTATION_IDENTITY_SCHEMA",
     "INITIAL_ANGLE_RAD",
     "INITIAL_ANGULAR_VELOCITY_RAD_S",
@@ -95,11 +97,11 @@ CAPABILITIES: Final = (Capability.FORWARD_DYNAMICS,)
 """The only capability this adapter implements and has qualified."""
 
 BENCHMARK_ID: Final = "db.reference.pendulum"
-BENCHMARK_VERSION: Final = "1.0.0"
+BENCHMARK_VERSION: Final = "1.0.1"
 SCENARIO_ID: Final = "sc.reference.pendulum"
 SCENARIO_VERSION: Final = "1.0.0"
 REALIZATION_ID: Final = "rl.mujoco.reference-pendulum"
-REALIZATION_VERSION: Final = "1.0.0"
+REALIZATION_VERSION: Final = "1.0.1"
 SUT_ID: Final = "sut.reference.pendulum"
 SUT_VERSION: Final = "1.0.0"
 ENVIRONMENT_VERSION: Final = "1.0.0"
@@ -116,17 +118,23 @@ MODEL_SHA256: Final = "eac679a723ccfebb48ea5ee40692fa6ee38f965772b484b94b827be6b
 """Raw-byte SHA-256 of the reviewed reference model."""
 
 BENCHMARK_SEMANTIC_DIGEST: Final = SemanticDigest(
-    hex="7998fdd62b5d3b29fa5c04a50d9dce9daf506703777e2cc3b51b3ca69f88f7bd"
+    hex="9c84030a58bf07add7ed1bb5835dd8a66b648ea1501fad9a8079f1bdc9db6a5d"
 )
 SCENARIO_SEMANTIC_DIGEST: Final = SemanticDigest(
     hex="ef31253d815a43b7893e9628e03be6632f385dbd75b568ce816a561261057ccb"
 )
 REALIZATION_SEMANTIC_DIGEST: Final = SemanticDigest(
-    hex="f31340c60166f8f37b6a4609929ef7ccf23554b294fb57889e4644d04c86d8cb"
+    hex="a62c1010d7a11ca4b1936accbfc0f8247adff2f4daab1759726477d72eeb58ed"
 )
 SUT_SEMANTIC_DIGEST: Final = SemanticDigest(
     hex="7dd9bb16f04c8b15bc012b87660b55d24bd7e6108daffafeaf84f62c719a51ee"
 )
+HISTORICAL_BENCHMARK_SEMANTIC_DIGESTS: Final = {
+    "1.0.0": SemanticDigest(hex="7998fdd62b5d3b29fa5c04a50d9dce9daf506703777e2cc3b51b3ca69f88f7bd")
+}
+HISTORICAL_REALIZATION_SEMANTIC_DIGESTS: Final = {
+    "1.0.0": SemanticDigest(hex="f31340c60166f8f37b6a4609929ef7ccf23554b294fb57889e4644d04c86d8cb")
+}
 ENVIRONMENT_SEMANTIC_DIGESTS: Final = {
     "windows-x86-64": SemanticDigest(
         hex="5391e3ba772aa7fa3b7d01f42a56585f24a4525527e6cd0ba5e672f447ae5231"
@@ -142,6 +150,10 @@ These are not derived from a request. They are generated from
 ``python/tools/mujoco_reference_authority.py`` and verified by the qualification suite. A
 different definition that keeps the same identifier and version therefore cannot reach the
 compiled reference physics.
+
+The 1.0.1 benchmark and realization digests bind the RES-565 gravity sign-convention
+metadata correction. The historical 1.0.0 digests are retained for verification of already
+sealed RES-550 evidence and are never rewritten or treated as current authority.
 """
 
 ADAPTER_SOURCE_FILES: Final = (

@@ -346,6 +346,20 @@ def _hinge_frame() -> ReferenceFrame:
     )
 
 
+_HINGE_SIGN_CONVENTION = SignConvention(
+    positive_direction="positive rotation about +y by the right-hand rule"
+)
+_GRAVITY_SIGN_CONVENTION = SignConvention(
+    positive_direction=(
+        "positive scalar magnitude of gravitational acceleration along world -z (downward)"
+    ),
+    notes=(
+        "The world-frame vector is (0, 0, -g); the canonical quantity value is the positive "
+        "scalar magnitude in m/s^2.",
+    ),
+)
+
+
 def _quantity(
     quantity_id: str,
     *,
@@ -356,18 +370,18 @@ def _quantity(
     sampling: SamplingSemantics,
     uncertainty: str,
     frame: ReferenceFrame,
+    sign_convention: SignConvention,
+    version: str = "1.0.0",
 ) -> QuantityDefinition:
     return QuantityDefinition(
         quantity_id=QuantityId(quantity_id),
-        version="1.0.0",
+        version=version,
         label=label,
         description=description,
         dimension=dimension,
         unit=CanonicalUnit(expression=unit),
         frame=frame,
-        sign_convention=SignConvention(
-            positive_direction="positive rotation about +y by the right-hand rule"
-        ),
+        sign_convention=sign_convention,
         time_basis=TimeBasis(kind=TimeBasisKind.RELATIVE_TO_START),
         sampling=sampling,
         uncertainty=UncertaintyMetadata(characterization=uncertainty),
@@ -385,6 +399,7 @@ def benchmark_release() -> BenchmarkRelease:
         sampling=SamplingSemantics(kind=SamplingKind.UNIFORM, rate_hz=1000.0),
         uncertainty="numerical integration error only; no measurement uncertainty",
         frame=_hinge_frame(),
+        sign_convention=_HINGE_SIGN_CONVENTION,
     )
     angular_velocity = _quantity(
         "q.pendulum.hinge-angular-velocity",
@@ -395,16 +410,23 @@ def benchmark_release() -> BenchmarkRelease:
         sampling=SamplingSemantics(kind=SamplingKind.UNIFORM, rate_hz=1000.0),
         uncertainty="numerical integration error only; no measurement uncertainty",
         frame=_hinge_frame(),
+        sign_convention=_HINGE_SIGN_CONVENTION,
     )
     gravity = _quantity(
         "q.pendulum.gravity",
         label="Gravitational acceleration",
-        description="Uniform downward gravitational acceleration in the reference case.",
+        description=(
+            "Uniform gravitational acceleration in the reference case: world-frame vector "
+            "(0, 0, -g) along -z; the canonical quantity value is the positive scalar "
+            "magnitude g in m/s^2."
+        ),
         dimension=PhysicalDimension(length=1, time=-2),
         unit="m/s^2",
         sampling=SamplingSemantics(kind=SamplingKind.SINGLE_SAMPLE),
         uncertainty="declared standard gravity; not an empirical estimate",
         frame=_world_frame(),
+        sign_convention=_GRAVITY_SIGN_CONVENTION,
+        version="1.0.1",
     )
     metric = MetricDefinition(
         metric_id=MetricId("m.reference.hinge-angle.mean"),
@@ -657,6 +679,56 @@ def study_definition(environment_id: EnvironmentId) -> StudyDefinition:
         outcomes=(reference.OUTCOME,),
         seeds=(0,),
     )
+
+
+def historical_benchmark_release() -> BenchmarkRelease:
+    """Rebuild the superseded 1.0.0 benchmark with its original gravity metadata."""
+    benchmark = benchmark_release()
+    quantities = []
+    for quantity in benchmark.quantities:
+        payload = quantity.model_dump(mode="python")
+        if str(quantity.quantity_id) == "q.pendulum.gravity":
+            payload.update(
+                version="1.0.0",
+                description="Uniform downward gravitational acceleration in the reference case.",
+                sign_convention={
+                    "positive_direction": "positive rotation about +y by the right-hand rule",
+                    "notes": [],
+                },
+            )
+        quantities.append(payload)
+    payload = benchmark.model_dump(mode="python")
+    payload.update(version="1.0.0", quantities=tuple(quantities))
+    return benchmark.model_validate(payload)
+
+
+def historical_realization_definition(
+    *,
+    asset_sha256: str,
+    engine_version: str,
+) -> RealizationDefinition:
+    """Rebuild the superseded 1.0.0 realization that referenced the 1.0.0 benchmark."""
+    realization = realization_definition(
+        asset_sha256=asset_sha256,
+        engine_version=engine_version,
+    )
+    payload = realization.model_dump(mode="python")
+    payload.update(
+        version="1.0.0",
+        benchmark={"identifier": reference.BENCHMARK_ID, "version": "1.0.0"},
+    )
+    return realization.model_validate(payload)
+
+
+def historical_study_definition(environment_id: EnvironmentId) -> StudyDefinition:
+    """Rebuild the study plan references for the superseded 1.0.0 definitions."""
+    study = study_definition(environment_id)
+    payload = study.model_dump(mode="python")
+    payload.update(
+        benchmarks=({"identifier": reference.BENCHMARK_ID, "version": "1.0.0"},),
+        realizations=({"identifier": reference.REALIZATION_ID, "version": "1.0.0"},),
+    )
+    return study.model_validate(payload)
 
 
 def build_mujoco_fixture(

@@ -4,7 +4,10 @@ The owner conditionally accepted the RES-550/B2 ten-file adapter implementation 
 2026-11-25 and the 13-file schema-2 identity on 2026-11-26. RES-625 / PR #46 then added
 ``platform_identity.py`` to ``reference.ADAPTER_SOURCE_FILES`` and changed ``reference.py``;
 the owner conditionally re-accepted the resulting eleven-file adapter identity and its
-14-file schema-2 production identity for the pinned MuJoCo reference on 2026-12-27.
+14-file schema-2 production identity for the pinned MuJoCo reference on 2026-12-27. RES-565
+then corrected the pendulum gravity metadata and changed ``reference.py`` and
+``reference_case.py``; the owner conditionally re-accepted the regenerated identities on
+2026-12-27 after exact-head qualification and named review approval.
 
 This tool computes the exact replacement identity - schema
 ``dynamisbench.mujoco.implementation-identity/2`` with a second
@@ -84,12 +87,14 @@ def build_document(*, source_root: Path | None = None) -> dict[str, Any]:
         },
         "dependency_closure_digest": manifest["dependency_closure"]["digest"],
         "declaration": (
-            "Owner conditionally re-accepted both 14-file schema-2 digests and both "
-            "11-file adapter digests for the fixed MuJoCo reference on 2026-12-27, after "
-            "RES-625 changed reference.py and added platform_identity.py. The earlier "
-            "2026-11-25 and 2026-11-26 digests are historical. The protected supervisor "
-            "verifies schema-2 in addition to the preserved protocol-v1 adapter identity. "
-            "Human review and merge remain blocked."
+            "Owner conditionally re-accepted both 14-file schema-2 digests and both 11-file "
+            "adapter digests for the fixed MuJoCo reference on 2026-12-27, after RES-565 "
+            "corrected the pendulum gravity sign-convention metadata and versioned the "
+            "benchmark and realization to 1.0.1 (changing reference.py and reference_case.py). "
+            "The 2026-12-27 RES-555/625 values and the earlier 2026-11-25 and 2026-11-26 "
+            "digests are historical. The protected supervisor verifies schema-2 in addition "
+            "to the preserved protocol-v1 adapter identity. Named independent scientific "
+            "review approval and merge authorization are recorded in Linear RES-565."
         ),
     }
 

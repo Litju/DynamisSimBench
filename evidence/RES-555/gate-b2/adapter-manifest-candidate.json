@@ -1,8 +1,8 @@
 {
   "accepted_identity": {
     "digests": {
-      "linux-x86-64": "f87d25530985396fc41fdc84fbb1dc2c3b12876cc85d59fe13f0268f32b77599",
-      "windows-x86-64": "8c3127a42001b021f57d00e7a52e61078cac5dd1c80b1e809f3aeda677948ef0"
+      "linux-x86-64": "fecf8f2a218e4061ef938a7afb37569f4d2b6d0c6f0e33b2e6a5b45144d86c49",
+      "windows-x86-64": "c024663ffae375028a51ad6159c3f89a5f1ebb06f0e63694a9420b9f68d7abac"
     },
     "schema": "dynamisbench.mujoco.implementation-identity/1",
     "source_file_count": 11,
@@ -24,7 +24,7 @@
     "file_count": 14,
     "platforms": {
       "linux-x86-64": {
-        "implementation_digest": "f8ba8cd9cae69cc2db4dd6e36455de55ed7666fe2fd00fd948e96bab0b579ea3",
+        "implementation_digest": "df3f60aeba5fde21c61f8f5a985ed740085427771313427970c8e13ce82976b3",
         "payload": {
           "adapter_id": "dynamisbench.mujoco.reference",
           "adapter_version": "0.1.0",
@@ -202,11 +202,11 @@
             },
             {
               "path": "reference.py",
-              "sha256": "ad3139adfe4ff718464d15d576c8394455f10eecad53dee5c5c08a7f28701d86"
+              "sha256": "edbd0008a81b4c3ed5f168517a0f3fb4142d2706f65a89640ff06417227a6a01"
             },
             {
               "path": "reference_case.py",
-              "sha256": "7078b12a9ba801f039408bdcc08e4bf048363b17c3accbd5dcc81e2d7b004d42"
+              "sha256": "9a120a3a98bf34503b7ca14c2c439f9ba5d64a055d1bcef60a6d23e21a4eac04"
             },
             {
               "path": "worker.py",
@@ -216,7 +216,7 @@
         }
       },
       "windows-x86-64": {
-        "implementation_digest": "ca0b21d6367200795e0fa29f677fb3a323aa3b5d55aad5cf49f1ab5e11dc94bb",
+        "implementation_digest": "d6531cbfd42e703d4296cac286283df1594b06df555597c33317887e0b3ebfb4",
         "payload": {
           "adapter_id": "dynamisbench.mujoco.reference",
           "adapter_version": "0.1.0",
@@ -394,11 +394,11 @@
             },
             {
               "path": "reference.py",
-              "sha256": "ad3139adfe4ff718464d15d576c8394455f10eecad53dee5c5c08a7f28701d86"
+              "sha256": "edbd0008a81b4c3ed5f168517a0f3fb4142d2706f65a89640ff06417227a6a01"
             },
             {
               "path": "reference_case.py",
-              "sha256": "7078b12a9ba801f039408bdcc08e4bf048363b17c3accbd5dcc81e2d7b004d42"
+              "sha256": "9a120a3a98bf34503b7ca14c2c439f9ba5d64a055d1bcef60a6d23e21a4eac04"
             },
             {
               "path": "worker.py",
@@ -428,7 +428,7 @@
       "worker.py"
     ]
   },
-  "declaration": "Owner conditionally re-accepted both 14-file schema-2 digests and both 11-file adapter digests for the fixed MuJoCo reference on 2026-12-27, after RES-625 changed reference.py and added platform_identity.py. The earlier 2026-11-25 and 2026-11-26 digests are historical. The protected supervisor verifies schema-2 in addition to the preserved protocol-v1 adapter identity. Human review and merge remain blocked.",
+  "declaration": "Owner conditionally re-accepted both 14-file schema-2 digests and both 11-file adapter digests for the fixed MuJoCo reference on 2026-12-27, after RES-565 corrected the pendulum gravity sign-convention metadata and versioned the benchmark and realization to 1.0.1 (changing reference.py and reference_case.py). The 2026-12-27 RES-555/625 values and the earlier 2026-11-25 and 2026-11-26 digests are historical. The protected supervisor verifies schema-2 in addition to the preserved protocol-v1 adapter identity. Named independent scientific review approval and merge authorization are recorded in Linear RES-565.",
   "dependency_closure_digest": "6a2f7ad6b36c71ac3c17466934843666efe35d743502be64837bb322f8275d5c",
   "schema": "dynamisbench.res555.adapter-manifest-candidate/1",
   "status": "owner-accepted-conditional-dual-binding"

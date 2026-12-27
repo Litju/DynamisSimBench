@@ -205,6 +205,44 @@ in
 [`adapter-manifest-reacceptance.md`](./adapter-manifest-reacceptance.md) and
 [`adapter-manifest-candidate.json`](./adapter-manifest-candidate.json).
 
+### Re-accepted 11-file adapter and 14-file schema-2 identities after RES-565 (2026-12-27)
+
+RES-565 corrected the pendulum gravity sign-convention metadata and versioned the reference
+definitions (gravity, benchmark and realization to 1.0.1), changing two bound adapter source
+files: `reference.py` is now
+`edbd0008a81b4c3ed5f168517a0f3fb4142d2706f65a89640ff06417227a6a01` (was
+`ad3139adfe4ff718464d15d576c8394455f10eecad53dee5c5c08a7f28701d86`), and
+`reference_case.py` is now
+`9a120a3a98bf34503b7ca14c2c439f9ba5d64a055d1bcef60a6d23e21a4eac04` (was
+`7078b12a9ba801f039408bdcc08e4bf048363b17c3accbd5dcc81e2d7b004d42`); every other bound file
+is byte-for-byte unchanged. The 2026-12-27 RES-555/625 identities above and all earlier values
+remain historical and are not current authority.
+
+In the RES-565 owner decision request on 2026-12-27 the owner selected **“Re-accept & authorize
+merge”**: conditional acceptance of the new 11-file adapter identity and 14-file schema-2
+production identity for the pinned MuJoCo reference only, under the same conditions as the
+earlier acceptances (no production/UI/API activation, no adapter-version change, no empirical
+claim, later bound-file change requires a new owner decision). Named independent scientific
+review approval (Litju, repository owner) and merge authorization for PR #47 at exact head
+`7bf32533290c5446e136bd81687ac61f78e8a7fb` were recorded in Linear RES-565 comments
+`f87967c4-123b-4ac0-9e53-31daa72f70b0` and `3e124f5f-954f-4d22-93cf-ce3c1fd29a87`.
+
+| Platform | Re-accepted adapter digest (`.../1`, 11 files) | Re-accepted schema-2 digest (`.../2`, 14 files) |
+|---|---|---|
+| Windows x86-64 | `c024663ffae375028a51ad6159c3f89a5f1ebb06f0e63694a9420b9f68d7abac` | `d6531cbfd42e703d4296cac286283df1594b06df555597c33317887e0b3ebfb4` |
+| Linux x86-64 | `fecf8f2a218e4061ef938a7afb37569f4d2b6d0c6f0e33b2e6a5b45144d86c49` | `df3f60aeba5fde21c61f8f5a985ed740085427771313427970c8e13ce82976b3` |
+
+Qualification evidence: hosted `quality` run `52070525760` at `7bf32533290c5446e136bd81687ac61f78e8a7fb`
+passed all 12 checks on attempt 1 (eight required ADR-025 gates plus
+`res555-protected-supervisor`, `res555-protected-squat-native`, `res555-gate-b2-comparison` and
+`mujoco-receipt-comparison`); local Windows focused suites passed (27 + 18 tests including the
+real-worker refusal of historical 1.0.0 definitions). Local Windows protected-reference
+qualification attempt 1 failed in fixture setup (`0xC0000005` in runtime-closure hashing after
+a 150 s faulthandler diagnostic) and is not claimed as a result; clean retry attempt 2 passed
+10 tests with 1 Linux-only skip in 286.56 s. The exact payload and regeneration command are in
+[`adapter-manifest-reacceptance.md`](./adapter-manifest-reacceptance.md) and
+[`adapter-manifest-candidate.json`](./adapter-manifest-candidate.json).
+
 ### Pinned numerical reference
 
 **Proposed:** accept `f585292...` as the only eligible trajectory and the numeric values in
@@ -277,6 +315,9 @@ The owner is asked to choose one:
 | Adapter schema-2 production identity accepted? | **YES, CONDITIONALLY, 2026-11-26 — Windows `86d5e912fa876208e156bfe13f91be6a5cfde7f0aefcc9e0bbf3aedbc7051f20`; Linux `9ea31547f2246e2a8eedcaefcac8ae767086711c96ad79d5da835f72e5bc2ea1`. Supervisor dual-binding implementation requires named human review and qualification before merge.** |
 | Adapter identity re-accepted after RES-625 (11-file, 2026-12-27) | **YES, CONDITIONALLY — Windows `8c3127a42001b021f57d00e7a52e61078cac5dd1c80b1e809f3aeda677948ef0`; Linux `f87d25530985396fc41fdc84fbb1dc2c3b12876cc85d59fe13f0268f32b77599`; pinned MuJoCo reference only, same conditions.** |
 | Adapter schema-2 production identity re-accepted after RES-625 (14-file, 2026-12-27) | **YES, CONDITIONALLY — Windows `ca0b21d6367200795e0fa29f677fb3a323aa3b5d55aad5cf49f1ab5e11dc94bb`; Linux `f8ba8cd9cae69cc2db4dd6e36455de55ed7666fe2fd00fd948e96bab0b579ea3`; same conditions as 2026-11-26.** |
+| Adapter identity re-accepted after RES-565 (11-file, 2026-12-27) | **YES, CONDITIONALLY — Windows `c024663ffae375028a51ad6159c3f89a5f1ebb06f0e63694a9420b9f68d7abac`; Linux `fecf8f2a218e4061ef938a7afb37569f4d2b6d0c6f0e33b2e6a5b45144d86c49`; pinned MuJoCo reference only, same conditions.** |
+| Adapter schema-2 production identity re-accepted after RES-565 (14-file, 2026-12-27) | **YES, CONDITIONALLY — Windows `d6531cbfd42e703d4296cac286283df1594b06df555597c33317887e0b3ebfb4`; Linux `df3f60aeba5fde21c61f8f5a985ed740085427771313427970c8e13ce82976b3`; same conditions.** |
+| Named independent scientific review / merge authorization (RES-565, PR #47) | **Litju — repository owner; 2026-12-27; approve corrected semantics/migration and dual binding; merge authorized after acceptance record and exact-head qualification of resulting head (Linear RES-565 comment `3e124f5f-954f-4d22-93cf-ce3c1fd29a87`)** |
 | Persisted supervisor record name/schema | **`protected-consumption.json` / `dynamisbench.protected-consumption/1`** (accepted conditionally; worker sidecar remains `scratch/consumption.json`) |
 | Windows production principal (non-elevated required? accepted residual?) | **Non-elevated required for production. The hosted elevated CI token remains mechanism evidence only; a non-elevated principal or an explicit residual acceptance and re-qualification is still required.** |
 | Linux delegated cgroup + dedicated scratch required? | **Yes for production.** |
