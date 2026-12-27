@@ -1,0 +1,62 @@
+[
+  {
+    "width": 1600,
+    "height": 1200,
+    "scale": 1,
+    "theme": "light",
+    "maxOffset": 0,
+    "menuVisible": true,
+    "focus": "Open workspace",
+    "overflow": 0
+  },
+  {
+    "width": 1600,
+    "height": 1200,
+    "scale": 1,
+    "theme": "dark",
+    "maxOffset": 0,
+    "menuVisible": true,
+    "focus": "Open workspace",
+    "overflow": 0
+  },
+  {
+    "width": 1066,
+    "height": 800,
+    "scale": 1.5,
+    "theme": "light",
+    "maxOffset": 0,
+    "menuVisible": true,
+    "focus": "Open workspace",
+    "overflow": 0
+  },
+  {
+    "width": 1066,
+    "height": 800,
+    "scale": 1.5,
+    "theme": "dark",
+    "maxOffset": 0,
+    "menuVisible": true,
+    "focus": "Open workspace",
+    "overflow": 0
+  },
+  {
+    "width": 800,
+    "height": 600,
+    "scale": 2,
+    "theme": "light",
+    "maxOffset": 0,
+    "menuVisible": true,
+    "focus": "Open workspace",
+    "overflow": 0
+  },
+  {
+    "width": 800,
+    "height": 600,
+    "scale": 2,
+    "theme": "dark",
+    "maxOffset": 0,
+    "menuVisible": true,
+    "focus": "Open workspace",
+    "overflow": 0
+  }
+]

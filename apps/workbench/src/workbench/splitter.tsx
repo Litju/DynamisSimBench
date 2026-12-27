@@ -6,15 +6,16 @@ interface Props {
   onResize(value: number): void;
   reverse?: boolean;
   horizontal?: boolean;
+  /** The pane owns its range, independently of the divider's orientation. */
+  bounds?: readonly [number, number];
   initial: number;
 }
 
 /** Percentage of the containing grid, measured from the pane's outside edge. */
-export function Splitter({ name, value, onResize, reverse, horizontal, initial }: Props) {
+export function Splitter({ name, value, onResize, reverse, horizontal, bounds = [15, 34], initial }: Props) {
   const drag = useRef<{ origin: number; size: number; start: number } | null>(null);
   const sign = reverse ? -1 : 1;
-  const min = horizontal ? 20 : 15;
-  const max = horizontal ? 80 : 34;
+  const [min, max] = bounds;
   const resize = (next: number) => onResize(Math.min(max, Math.max(min, Math.round(next))));
   return (
     <div

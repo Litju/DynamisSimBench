@@ -77,6 +77,8 @@ test("approved shell preserves selection, pane controls and latest source status
   await expect(other).toBeFocused();
   await expect(other).toHaveAttribute("tabindex", "0");
   await expect(source).toHaveAttribute("tabindex", "-1");
+  await expect(source).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText(/Selection hidden by filters/)).toHaveCount(0);
   await page.keyboard.press("Tab");
   await expect(list.locator(":focus")).toHaveCount(0);
   await page.keyboard.press("Shift+Tab");
@@ -104,7 +106,32 @@ test("approved shell preserves selection, pane controls and latest source status
   await expect(page.getByRole("option", { name: "Scene only", exact: true })).toHaveCount(0);
   await page.getByLabel("Laboratory layout").selectOption("side");
   await expect(page.getByLabel("Laboratory layout")).toHaveValue("side");
+  const scene = page.getByRole("separator", { name: "Scene size" });
+  await expect(scene).toHaveAttribute("aria-valuenow", "52");
+  await expect(scene).toHaveAttribute("aria-valuemax", "80");
+  await scene.press("ArrowRight");
+  await expect(scene).toHaveAttribute("aria-valuenow", "54");
+  await scene.dblclick();
+  await expect(scene).toHaveAttribute("aria-valuenow", "52");
+  const handle = (await scene.boundingBox())!;
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 38, handle.y + handle.height / 2, { steps: 3 });
+  await page.mouse.up();
+  expect(Number(await scene.getAttribute("aria-valuenow"))).toBeGreaterThan(52);
   await page.getByLabel("Laboratory layout").selectOption("bottom");
+  await scene.press("Home");
+  await expect(scene).toHaveAttribute("aria-valuenow", "20");
+  await scene.press("ArrowDown");
+  await expect(scene).toHaveAttribute("aria-valuenow", "22");
+  await page.getByRole("button", { name: "Reset layout" }).click();
+  await expect(scene).toHaveAttribute("aria-valuenow", "52");
+  await expect(divider).toHaveAttribute("aria-valuenow", "19");
+  const invalidOnly = page.getByRole("checkbox", { name: "Invalid only" });
+  await invalidOnly.check();
+  await expect(page.getByText(/Selection hidden by filters/)).toBeVisible();
+  await invalidOnly.uncheck();
+  await expect(page.getByText(/Selection hidden by filters/)).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Re-read", exact: true }),
   ).toBeVisible();

@@ -102,8 +102,19 @@ test("the laboratory reads, plays, seeks, selects and turns its folios over the 
     await stage.getByRole("button", { name: "Save PNG" }).click();
     const image = await imageEvent;
     expect(await image.failure()).toBeNull();
+    const parallelPng = await readFile(await image.path());
+    const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+    expect(parallelPng.subarray(0, 8)).toEqual(signature);
     await image.delete();
     await projection.click();
+    await expect(projection).toHaveAttribute("aria-pressed", "false");
+    const perspectiveEvent = page.waitForEvent("download");
+    await stage.getByRole("button", { name: "Save PNG" }).click();
+    const perspective = await perspectiveEvent;
+    const perspectivePng = await readFile(await perspective.path());
+    expect(perspectivePng.subarray(0, 8)).toEqual(signature);
+    expect(perspectivePng.equals(parallelPng)).toBe(false);
+    await perspective.delete();
     const figure = page.getByRole("group", { name: "Figure" });
     await figure.getByRole("button", { name: "Scientific" }).click();
     await expect(stage).toHaveAttribute("data-figure", "scientific");
@@ -248,6 +259,46 @@ test("the laboratory reads, plays, seeks, selects and turns its folios over the 
   expect(data.comparison.statistics.mean).toBeCloseTo(residualSum / lines.length, 9);
   await csv.delete();
   await report.delete();
+
+  // A nonzero start catches exporters that always write the prefix of the recording.
+  // Select it on the same linked plot, then cross-check the exact subset of the first export.
+  const signal = review.getByRole("img", { name: /Left knee flexion/ });
+  const rect = (await signal.boundingBox())!;
+  await signal.click({ position: { x: 40 + (rect.width - 52) / 5.5, y: rect.height / 2 } });
+  await review.getByRole("button", { name: "Set start at cursor" }).click();
+  const windowEvent = page.waitForEvent("download");
+  await review.getByRole("button", { name: /Diagnostic report/ }).click();
+  const windowReport = await windowEvent;
+  const slice = JSON.parse(await readFile(await windowReport.path(), "utf8"));
+  const start = slice.statistics.start;
+  expect(start).toBeGreaterThan(0);
+  expect(start).toBeLessThan(endFrame);
+  expect(slice).toMatchObject({
+    dataset: data.dataset,
+    manifest_sha256: data.manifest_sha256,
+    recording: data.recording,
+    trajectory_sha256: data.trajectory_sha256,
+    comparison: { id: data.comparison.id, trajectory_sha256: data.comparison.trajectory_sha256 },
+  });
+  for (const stats of [slice.statistics, slice.comparison.statistics]) {
+    expect(stats).toMatchObject({ start, end: endFrame, count: endFrame - start + 1 });
+    expect(stats.start_s).toBeCloseTo(start / 100, 7);
+    expect(stats.end_s).toBeCloseTo(endFrame / 100, 7);
+  }
+  const windowCsvEvent = page.waitForEvent("download");
+  await review.getByRole("button", { name: "Export CSV" }).click();
+  const windowCsv = await windowCsvEvent;
+  const rows = (await readFile(await windowCsv.path(), "utf8")).trim().split(/\r?\n/).slice(1);
+  expect(rows).toEqual(lines.slice(start));
+  for (const [column, stats] of [[1, slice.statistics], [3, slice.comparison.statistics]] as const) {
+    const values = rows.map(row => Number(row.split(",")[column]));
+    const average = values.reduce((sum, value) => sum + value, 0) / values.length;
+    const meanSquare = values.reduce((sum, value) => sum + value ** 2, 0) / values.length;
+    expect(stats.mean).toBeCloseTo(average, 9);
+    expect(stats.rms).toBeCloseTo(Math.sqrt(meanSquare), 9);
+  }
+  await windowCsv.delete();
+  await windowReport.delete();
   await expect(page.getByText(/— balances/)).toBeVisible();
   await folios.getByRole("button", { name: /Evidence/ }).click();
   await expect(page.getByTestId("check-tally")).toContainText("22 pass · 0 fail");

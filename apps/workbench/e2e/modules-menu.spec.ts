@@ -218,11 +218,14 @@ test("header controls and command search stay accessible across desktop widths a
         expect(Math.abs(box.y + box.height / 2 - anchor.y - anchor.height / 2), String(width)).toBeLessThan(8);
       }
       if (width <= 820) expect((await nav.boundingBox())!.y).toBeGreaterThanOrEqual(anchor.y + anchor.height);
-      await toggle.click();
+      await toggle.press("Enter");
       await expect(panel).toBeVisible();
+      await page.keyboard.press("Tab");
+      await expect(panel.getByRole("link", { name: /Open workspace/ })).toBeFocused();
       const bounds = (await panel.boundingBox())!;
       expect(bounds.x).toBeGreaterThanOrEqual(0);
       expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+      expect(bounds.y + bounds.height).toBeLessThanOrEqual(900);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       await page.keyboard.press("Escape");
       await expect(toggle).toBeFocused();

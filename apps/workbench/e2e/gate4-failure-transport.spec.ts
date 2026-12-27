@@ -103,6 +103,18 @@ test("gate4: a replacement session invalidates identifiers and reopen preserves 
   await page.getByRole("option", { name: /sc\.loaded-cmj/ }).click();
   await expect(page.getByText(harness.workspace.validDigest)).toBeVisible();
   const staleWorkspaceUrl = page.url();
+  const tabs = page.getByRole("navigation", { name: "Open sources" });
+  const invalid = page.getByRole("option", { name: /invalid_scenario/ });
+  await invalid.click();
+  await expect(tabs.getByRole("button", { name: /^Close / })).toHaveCount(2);
+  await tabs.getByRole("button", { name: "sc.loaded-cmj", exact: true }).click();
+  await expect(page.getByText(harness.workspace.validDigest)).toBeVisible();
+  await tabs.getByRole("button", { name: "Close sc.loaded-cmj" }).click();
+  await expect(invalid).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByTestId("artifact-content")).toHaveCount(0);
+  await page.getByRole("option", { name: /sc\.loaded-cmj/ }).click();
+  await expect(tabs.getByRole("button", { name: /^Close / })).toHaveCount(2);
+  await expect(page.getByText(harness.workspace.validDigest)).toBeVisible();
   const oldCredential = harness.sidecar.credential;
 
   await harness.sidecar.kill();
@@ -113,6 +125,7 @@ test("gate4: a replacement session invalidates identifiers and reopen preserves 
 
     // The old identifier is still in the address bar, and the new session does not know it.
     await expect(page.getByText("This workspace is no longer registered")).toBeVisible();
+    await expect(tabs).toHaveCount(0);
     await expect(page.getByTestId("artifact-content")).toHaveCount(0);
 
     const oldBearer = await fetch(`${replacement.origin}/api/v1/health`, {
@@ -128,6 +141,7 @@ test("gate4: a replacement session invalidates identifiers and reopen preserves 
     await expect(page).toHaveURL(/#open-workspace$/);
     await openWorkspace(page, harness.workspace.sourceRoot, harness.workspace.evidenceRoot);
     expect(page.url()).not.toBe(staleWorkspaceUrl);
+    await expect(tabs).toHaveCount(0);
 
     await page.getByRole("option", { name: /sc\.loaded-cmj/ }).click();
     await expect(page.getByText(harness.workspace.validDigest)).toBeVisible();
