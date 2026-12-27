@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import sys
 from pathlib import Path
@@ -35,6 +36,16 @@ SAMPLE_PERIOD_S = 0.01
 DURATION_S = 5.5
 TIMESTEP_S = 0.001
 
+_REPLAY_FIXTURES = (
+    Path(__file__).resolve().parents[2]
+    / "apps"
+    / "workbench"
+    / "src"
+    / "test"
+    / "fixtures"
+    / "runs"
+)
+
 
 def _parquet_bytes(columns: dict[str, list[float]]) -> bytes:
     fields = [pa.field(name, pa.float64(), nullable=False) for name in columns]
@@ -50,11 +61,62 @@ def _series_values(offset: float = 0.0) -> tuple[list[float], list[float]]:
     return times, values
 
 
+def _replay_samples(times: list[float], knee: list[float]) -> dict[str, list[float]]:
+    columns: dict[str, list[float]] = {"t": list(times)}
+    for joint in case.JOINT_NAMES:
+        angle = [
+            knee[index] if joint == "knee_flexion_l" else 0.35 + 0.2 * math.sin(0.6 * t)
+            for index, t in enumerate(times)
+        ]
+        columns[f"joint.{joint}.angle"] = angle
+        columns[f"joint.{joint}.reference"] = list(angle)
+        columns[f"joint.{joint}.velocity"] = [0.12 * math.cos(0.6 * t) for t in times]
+        columns[f"joint.{joint}.torque"] = [-20.0 for _ in times]
+    for body in case.BODY_NAMES:
+        columns[f"body.{body}.position.x"] = [0.05 * math.sin(0.5 * t) for t in times]
+        columns[f"body.{body}.position.y"] = [0.0 for _ in times]
+        columns[f"body.{body}.position.z"] = [1.0 + 0.1 * math.sin(0.5 * t) for t in times]
+        columns[f"body.{body}.quaternion.w"] = [1.0 for _ in times]
+        columns[f"body.{body}.quaternion.x"] = [0.0 for _ in times]
+        columns[f"body.{body}.quaternion.y"] = [0.0 for _ in times]
+        columns[f"body.{body}.quaternion.z"] = [0.0 for _ in times]
+    for prefix in ("com.position", "com.velocity", "bar.position", "bar.velocity"):
+        for axis, value in (("x", 0.0), ("y", 0.0), ("z", 1.0 if "position" in prefix else 0.1)):
+            columns[f"{prefix}.{axis}"] = [value for _ in times]
+    columns["bar.tilt"] = [0.0 for _ in times]
+    for side in ("left", "right"):
+        for axis, value in (("x", 0.0), ("y", 0.0), ("z", 466.3)):
+            columns[f"grf.{side}.{axis}"] = [value for _ in times]
+    columns["plan.vertical_grf"] = [932.6 for _ in times]
+    for which in ("both", "left", "right"):
+        for axis in ("x", "y"):
+            columns[f"cop.{which}.{axis}"] = [0.0 for _ in times]
+    for point in case.CONTACT_POINTS:
+        columns[f"contact.{point}.normal"] = [50.0 for _ in times]
+        columns[f"contact.{point}.tangential"] = [0.0 for _ in times]
+        columns[f"contact.{point}.position.x"] = [0.0 for _ in times]
+        columns[f"contact.{point}.position.y"] = [0.0 for _ in times]
+    for name, value in (
+        ("margin.cop", 0.09),
+        ("margin.xcom", 0.09),
+        ("actuator.power", 0.0),
+        ("actuator.activation_peak", 0.4),
+        ("shelf.force", 600.0),
+        ("trunk.inclination", 0.2),
+        ("pelvis.height", 0.9),
+        ("intent.depth", 1.0),
+    ):
+        columns[name] = [value for _ in times]
+    columns["phase.commanded"] = [float(min(4, int(t / DURATION_S * 5))) for t in times]
+    return columns
+
+
 def build_execution(
     root: Path,
     *,
     run_id: str = RUN_ID,
     state_mode: str = "match",
+    replay: bool = False,
 ) -> tuple[Workspace, str]:
     """Seal a synthetic native squat execution with real materialized input authority."""
     root.mkdir(parents=True, exist_ok=True)
@@ -131,7 +193,12 @@ def build_execution(
     else:
         state_times = times
         state_values = values
-    samples_bytes = _parquet_bytes({"t": times, squat.SOURCE_COLUMN: values})
+    if replay:
+        columns = _replay_samples(times, values)
+        columns[squat.SOURCE_COLUMN] = values
+        samples_bytes = _parquet_bytes(columns)
+    else:
+        samples_bytes = _parquet_bytes({"t": times, squat.SOURCE_COLUMN: values})
     state_bytes = (
         None
         if state_mode == "unsupported"
@@ -175,8 +242,27 @@ def build_execution(
         "gravity_m_s2": 9.80665,
         "friction_coefficient": 0.9,
     }
+    if replay:
+        recording_fixture = json.loads(
+            (_REPLAY_FIXTURES / "recording.json").read_text(encoding="utf-8")
+        )
+        record.update(
+            {
+                "joint_names": list(case.JOINT_NAMES),
+                "body_names": list(case.BODY_NAMES),
+                "contact_points": list(case.CONTACT_POINTS),
+                "summary": recording_fixture["summary"],
+                "extrema": recording_fixture["extrema"],
+                "work": recording_fixture["work"],
+                "command_events": recording_fixture["command_events"],
+                "loaded_threshold_n": 5.0,
+            }
+        )
     record_bytes = canonical_semantic_bytes(record)
-    model_bytes = canonical_semantic_bytes({"model_sha256": contract.MODEL_SHA256})
+    if replay:
+        model_bytes = (_REPLAY_FIXTURES / "model.json").read_bytes()
+    else:
+        model_bytes = canonical_semantic_bytes({"model_sha256": contract.MODEL_SHA256})
     native_files: dict[str, bytes] = {
         "model.json": model_bytes,
         "record.json": record_bytes,

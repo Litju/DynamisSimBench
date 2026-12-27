@@ -179,7 +179,13 @@ def _input_payload(
     return payload, binding_view, {"manifest": manifest, "binding": binding}
 
 
-def derive_run(workspace: Workspace, run_id: str) -> SealResult:
+def derive_run(
+    workspace: Workspace,
+    run_id: str,
+    *,
+    case_id: str = "sealed-execution",
+    study: Mapping[str, str] | None = None,
+) -> SealResult:
     """Normalize and seal the derived evidence of one successful sealed squat execution."""
     try:
         parse_run_id(run_id)
@@ -312,7 +318,7 @@ def derive_run(workspace: Workspace, run_id: str) -> SealResult:
                 "sample_period_s": float(record["sample_period_s"]),
                 "frame_count": len(series.t),
                 "factor_case": {
-                    "case_id": "sealed-execution",
+                    "case_id": case_id,
                     "values": factor_values,
                 },
                 "environment": environment,
@@ -320,6 +326,7 @@ def derive_run(workspace: Workspace, run_id: str) -> SealResult:
                     "identifier": pins.REALIZATION_ID,
                     "version": pins.REALIZATION_VERSION,
                 },
+                **({"study": dict(study)} if study is not None else {}),
                 "claim": squat.CANONICAL_SLICE_CLAIM,
             }
         ),

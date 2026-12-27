@@ -119,11 +119,11 @@ route's read models are reached by the routes that publish them.
 """
 
 RUN_READ_MODULES = ("runs.py",)
-"""The read-only run-evidence routes of the RES-569 canonical slice.
+"""The workspace study and run routes of RES-569/RES-962.
 
 One module, and it is an adapter only: the composition root injects the run service and this
-module imports no layer that decides, seals, plans or derives. It publishes reads only; no
-run command exists here.
+module imports no layer that decides, seals, plans or derives. It publishes the catalogue,
+preflight, run commands and verified-run reads over that injected service.
 """
 
 LABORATORY_MODULE = "laboratory.py"
@@ -503,11 +503,12 @@ def _openapi() -> dict[str, Any]:
 
 
 def test_the_openapi_document_publishes_exactly_the_versioned_routes() -> None:
-    """Versioned source/workspace and read-only Laboratory/evidence routes; no run command.
+    """Versioned source, Laboratory and Study & Runs routes; no unlisted command.
 
     Stated as a closed set, so an unversioned route or a second namespace fails here instead
-    of quietly becoming a public interface. The only non-GET verb is root selection. M1 adds
-    GET-only packaged diagnostic routes; RES-569 adds GET-only sealed run-evidence reads.
+    of quietly becoming a public interface. M1 adds GET-only packaged diagnostic routes;
+    RES-569 adds read-only sealed run-evidence reads; RES-962 adds the study catalogue,
+    preflight, execute and cancel commands and verified-run replay reads.
     """
     paths = _openapi()["paths"]
     assert sorted(paths) == [
@@ -526,10 +527,28 @@ def test_the_openapi_document_publishes_exactly_the_versioned_routes() -> None:
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/external-results/{{result_id}}",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/external-results/{{result_id}}/samples",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs",
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/preflight",
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/cancel",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/evidence",
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/frames/{{group}}",
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/model",
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/progress",
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/recording",
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/studies",
     ]
+    command_paths = {
+        f"{API_V1_PREFIX}/workspaces/open",
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/preflight",
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/cancel",
+    }
+    runs_path = f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs"
     for path, operations in paths.items():
-        expected = ["post"] if path.endswith("/open") else ["get"]
+        if path == runs_path:
+            expected = ["get", "post"]
+        elif path in command_paths:
+            expected = ["post"]
+        else:
+            expected = ["get"]
         assert sorted(operations) == expected, f"{path} publishes {sorted(operations)}"
 
 

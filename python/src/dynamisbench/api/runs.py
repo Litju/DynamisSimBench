@@ -1,10 +1,10 @@
-"""Read-only run evidence routes for the RES-569 canonical slice.
+"""Workspace study and run routes: catalogue, preflight, execute, cancel and read.
 
-The API is an adapter: it never imports the evidence or pipeline layers. The composition root
-hands the application a run service, and these routes hand it the workspace their registry
-holds and return what it answers. Every run read is re-verified from sealed evidence on every
-request; a run whose seals, provenance chain or canonical series do not verify is answered as
-*rejected* with its reasons, never as data. Without a service these routes answer 503.
+The API is an adapter: it never imports the layers that plan, execute, seal, normalize or
+evaluate. The composition root hands the application a run service, and these routes hand it
+the workspace their registry holds and return what it answers. Every sealed run read is
+re-verified on every request; a run that does not verify is answered with its reasons, never
+as data. Without a service these routes answer 503.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import Field
 
 from dynamisbench.api.errors import ErrorResponse, refusal_responses
+from dynamisbench.api.laboratory import LaboratoryModelResponse, LaboratoryRecordingResponse
 from dynamisbench.api.models import ApiModel
 from dynamisbench.api.workspace_registry import WorkspaceNotFoundError
 from dynamisbench.api.workspaces import RegisteredWorkspace
@@ -33,11 +34,123 @@ run_router = APIRouter()
 class RunService(Protocol):
     """What the composition root provides; every method answers plain JSON-shaped values."""
 
+    def catalogue(self, workspace: object) -> dict[str, Any]: ...
+
+    def preflight(self, workspace: object, body: Mapping[str, Any]) -> dict[str, Any]: ...
+
+    def start(self, workspace: object, body: Mapping[str, Any]) -> dict[str, Any]: ...
+
+    def cancel(self, workspace: object, run_id: str) -> dict[str, Any]: ...
+
+    def progress(self, workspace: object, run_id: str) -> dict[str, Any] | None: ...
+
     def runs(self, workspace: object) -> dict[str, Any]: ...
 
     def evidence(self, workspace: object, run_id: str) -> dict[str, Any]: ...
 
+    def recording(self, workspace: object, run_id: str) -> dict[str, Any]: ...
+
+    def model(self, workspace: object, run_id: str) -> dict[str, Any]: ...
+
+    def frames(
+        self, workspace: object, run_id: str, group: str
+    ) -> list[tuple[str, list[float]]]: ...
+
     def close(self) -> None: ...
+
+
+class RunConfigurationRequest(ApiModel):
+    study_id: str
+    case_id: str = "custom"
+    values: dict[str, float] = Field(default_factory=dict)
+
+
+class CatalogueFactor(ApiModel):
+    factor_id: str
+    label: str
+    quantity_id: str
+    unit: str
+    lower: float
+    upper: float
+    nominal: float
+    display: Literal["degree", "millisecond", "second", "unitless"]
+    choices: tuple[float, ...]
+
+
+class CatalogueRealization(ApiModel):
+    identifier: str
+    version: str
+    label: str
+
+
+class CatalogueStudy(ApiModel):
+    study_id: str
+    version: str
+    label: str
+    research_question: str
+    realization: CatalogueRealization
+    platform: str
+    environment: str
+    executable: bool
+    reason: str
+    factors: tuple[CatalogueFactor, ...]
+    presets: dict[str, dict[str, float]]
+    limitations: tuple[str, ...]
+
+
+class StudyCatalogueResponse(ApiModel):
+    studies: tuple[CatalogueStudy, ...]
+    invalid_documents: int
+
+
+class RunRefusal(ApiModel):
+    code: str
+    message: str
+
+
+class DefinitionIdentity(ApiModel):
+    identifier: str
+    version: str
+    semantic_digest: str
+
+
+class AdapterIdentity(ApiModel):
+    adapter_id: str
+    adapter_version: str
+    implementation_digest: str | None
+    engine: str | None
+    engine_version: str | None
+    python_version: str | None
+    platform: str | None
+    dependency_closure_digest: str | None
+
+
+class PreflightResponse(ApiModel):
+    decision: Literal["ready", "refused"]
+    refusals: tuple[RunRefusal, ...]
+    request_digest: str | None
+    execution_fingerprint: str
+    study: DefinitionIdentity
+    definitions: dict[str, DefinitionIdentity]
+    configuration: dict[str, float]
+    adapter: AdapterIdentity
+    timeout_seconds: float
+
+
+class RunProgressResponse(ApiModel):
+    run_id: str
+    study_id: str
+    case_id: str
+    configuration: dict[str, float]
+    state: str
+    active: bool
+    lifecycle: tuple[str, ...]
+    refusals: tuple[RunRefusal, ...] = ()
+    message: str = ""
+    execution_evidence_digest: str | None = None
+    derived_evidence_digest: str | None = None
+    derived_outcome: str | None = None
+    elapsed_s: float = 0.0
 
 
 class BundleFile(ApiModel):
@@ -116,22 +229,6 @@ class OutcomeCounts(ApiModel):
     reported: int = 0
 
 
-class RunProgressResponse(ApiModel):
-    run_id: str
-    study_id: str
-    case_id: str
-    configuration: dict[str, float]
-    state: str
-    active: bool
-    lifecycle: tuple[str, ...]
-    refusals: tuple[tuple[str, str], ...] = ()
-    message: str = ""
-    execution_evidence_digest: str | None = None
-    derived_evidence_digest: str | None = None
-    derived_outcome: str | None = None
-    elapsed_s: float = 0.0
-
-
 class RunEntry(ApiModel):
     run_id: str
     status: str
@@ -189,7 +286,7 @@ def _call(function: Any, *arguments: Any) -> Any:
 _RESPONSES: Final = refusal_responses(
     {
         404: {"model": ErrorResponse, "description": "No such open workspace or run."},
-        409: {"model": ErrorResponse, "description": "The request was refused."},
+        409: {"model": ErrorResponse, "description": "The workflow refused the request."},
         503: {"model": ErrorResponse, "description": NO_RUN_SERVICE},
     }
 )
@@ -213,6 +310,58 @@ def _entry(value: Mapping[str, Any]) -> RunEntry:
 
 
 @run_router.get(
+    "/workspaces/{workspace_id}/studies",
+    response_model=StudyCatalogueResponse,
+    responses=_RESPONSES,
+)
+def read_study_catalogue(
+    workspace_id: str,
+    registry: RegisteredWorkspace,
+    request: Request,
+) -> StudyCatalogueResponse:
+    """The workspace's studies, whether each can run on this host, and its configuration."""
+    workspace = _workspace(registry, workspace_id)
+    service = _service(request)
+    return StudyCatalogueResponse(**_call(service.catalogue, workspace))
+
+
+@run_router.post(
+    "/workspaces/{workspace_id}/runs/preflight",
+    response_model=PreflightResponse,
+    responses=_RESPONSES,
+)
+def preflight_run_route(
+    workspace_id: str,
+    body: RunConfigurationRequest,
+    registry: RegisteredWorkspace,
+    request: Request,
+) -> PreflightResponse:
+    """Plan one configuration and ask the execution boundary's preflight; starts nothing."""
+    workspace = _workspace(registry, workspace_id)
+    service = _service(request)
+    result = _call(service.preflight, workspace, body.model_dump())
+    return PreflightResponse(**result)
+
+
+@run_router.post(
+    "/workspaces/{workspace_id}/runs",
+    response_model=RunProgressResponse,
+    status_code=202,
+    responses=_RESPONSES,
+)
+def start_run_route(
+    workspace_id: str,
+    body: RunConfigurationRequest,
+    registry: RegisteredWorkspace,
+    request: Request,
+) -> RunProgressResponse:
+    """Admit and start one run in the isolated worker; answers at once with its progress."""
+    workspace = _workspace(registry, workspace_id)
+    service = _service(request)
+    return RunProgressResponse(**_call(service.start, workspace, body.model_dump()))
+
+
+@run_router.get(
     "/workspaces/{workspace_id}/runs",
     response_model=RunListResponse,
     responses=_RESPONSES,
@@ -229,6 +378,43 @@ def list_runs_route(
     service = _service(request)
     result = _call(service.runs, workspace)
     return RunListResponse(runs=tuple(_entry(item) for item in result["runs"]))
+
+
+@run_router.get(
+    "/workspaces/{workspace_id}/runs/{run_id}/progress",
+    response_model=RunProgressResponse,
+    responses=_RESPONSES,
+)
+def run_progress_route(
+    workspace_id: str,
+    run_id: str,
+    registry: RegisteredWorkspace,
+    request: Request,
+) -> RunProgressResponse:
+    """The progress of a run this session started."""
+    workspace = _workspace(registry, workspace_id)
+    service = _service(request)
+    result = _call(service.progress, workspace, run_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="This session did not start that run.")
+    return RunProgressResponse(**result)
+
+
+@run_router.post(
+    "/workspaces/{workspace_id}/runs/{run_id}/cancel",
+    response_model=RunProgressResponse,
+    responses=_RESPONSES,
+)
+def cancel_run_route(
+    workspace_id: str,
+    run_id: str,
+    registry: RegisteredWorkspace,
+    request: Request,
+) -> RunProgressResponse:
+    """Ask the supervisor to terminate the run's worker; the run is sealed as canceled."""
+    workspace = _workspace(registry, workspace_id)
+    service = _service(request)
+    return RunProgressResponse(**_call(service.cancel, workspace, run_id))
 
 
 @run_router.get(
@@ -249,3 +435,66 @@ def read_run_evidence_route(
     service = _service(request)
     result = _call(service.evidence, workspace, run_id)
     return RunEvidenceResponse(**result)
+
+
+@run_router.get(
+    "/workspaces/{workspace_id}/runs/{run_id}/recording",
+    response_model=LaboratoryRecordingResponse,
+    responses=_RESPONSES,
+)
+def run_recording_route(
+    workspace_id: str,
+    run_id: str,
+    registry: RegisteredWorkspace,
+    request: Request,
+) -> LaboratoryRecordingResponse:
+    """A verified run as a laboratory recording (the packaged recordings' shape)."""
+    workspace = _workspace(registry, workspace_id)
+    service = _service(request)
+    return LaboratoryRecordingResponse(**_call(service.recording, workspace, run_id))
+
+
+@run_router.get(
+    "/workspaces/{workspace_id}/runs/{run_id}/model",
+    response_model=LaboratoryModelResponse,
+    responses=_RESPONSES,
+)
+def run_model_route(
+    workspace_id: str,
+    run_id: str,
+    registry: RegisteredWorkspace,
+    request: Request,
+) -> LaboratoryModelResponse:
+    """The compiled model exactly as the run executed it."""
+    workspace = _workspace(registry, workspace_id)
+    service = _service(request)
+    return LaboratoryModelResponse(**_call(service.model, workspace, run_id))
+
+
+@run_router.get(
+    "/workspaces/{workspace_id}/runs/{run_id}/frames/{group}",
+    responses={
+        200: {"content": {"application/vnd.apache.arrow.stream": {}}},
+        **_RESPONSES,
+    },
+)
+def run_frames_route(
+    workspace_id: str,
+    run_id: str,
+    group: str,
+    registry: RegisteredWorkspace,
+    request: Request,
+) -> Response:
+    """One frame group of a verified run as an Arrow IPC stream (``t`` first)."""
+    workspace = _workspace(registry, workspace_id)
+    service = _service(request)
+    columns = _call(service.frames, workspace, run_id, group)
+    from dynamisbench.transport.arrow import (
+        ARROW_IPC_STREAM_CONTENT_TYPE,
+        encode_float_columns,
+    )
+
+    return Response(
+        content=encode_float_columns(columns),
+        media_type=ARROW_IPC_STREAM_CONTENT_TYPE,
+    )
