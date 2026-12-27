@@ -19,7 +19,7 @@ __all__ = [
 ]
 
 PROTOCOL_SEMANTIC_DIGEST: Final = SemanticDigest(
-    hex="dfc4beb5baae97955afb6456ea274193fe2210f6524567f0061afe5466357db4"
+    hex="66854290eee5e362e5cdd50cf2a49603e319bf78344efe18a3e27b0b4986dedc"
 )
 """Semantic SHA-256 of :func:`dynamisbench.comparison.comparison_protocol`."""
 

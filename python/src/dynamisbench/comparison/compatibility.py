@@ -847,7 +847,11 @@ def analyze_discrepancy(
                 DiscrepancyRefusalCode.QUANTITY_NOT_COMPARABLE,
                 f"quantity {proposal.quantity_id!r} is refused as non-comparable",
             )
-        if CompatibilityRefusalCode.UNIT_MISMATCH in codes_seen:
+        if any(
+            refusal.code is CompatibilityRefusalCode.UNIT_MISMATCH
+            and refusal.field == "tolerance.unit"
+            for refusal in decision.refusals
+        ):
             raise DiscrepancyError(
                 DiscrepancyRefusalCode.TOLERANCE_UNIT_MISMATCH,
                 "the proposal tolerance unit is not the canonical quantity unit",

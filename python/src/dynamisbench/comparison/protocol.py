@@ -1527,8 +1527,8 @@ def _numerical_controls() -> NumericalControls:
             "reviewed mapping to the canonical parameter; unmapped native settings are "
             "reported as declared differences, not assumed equal.",
             "Realization, benchmark, scenario and environment semantic digests are "
-            "recorded per side; a shared identifier with a different semantic digest is a "
-            "mismatch.",
+            "recorded per side; a shared identifier with a different version or semantic "
+            "digest is a mismatch.",
             "A factor configured in one side and absent or differently valued in the other "
             "makes the comparison inadmissible.",
         ),
