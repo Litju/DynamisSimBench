@@ -1,0 +1,221 @@
+{
+  "base_proposal": "reference_proposal.json",
+  "cases": [
+    {
+      "case_id": "protocol_version",
+      "description": "A proposal naming another protocol version is refused.",
+      "expected_code": "protocol_mismatch",
+      "set": {
+        "protocol_version": "9.9.9"
+      }
+    },
+    {
+      "case_id": "engine_version",
+      "description": "An engine version outside the version pin is refused.",
+      "expected_code": "engine_identity_mismatch",
+      "set": {
+        "left.engine_version": "3.16.0"
+      }
+    },
+    {
+      "case_id": "adapter_version",
+      "description": "An adapter version outside the version pin is refused.",
+      "expected_code": "adapter_identity_mismatch",
+      "set": {
+        "right.adapter_version": "0.2.0"
+      }
+    },
+    {
+      "case_id": "same_engine_sides",
+      "description": "Two MuJoCo sides are not a cross-engine comparison.",
+      "expected_code": "same_engine_sides",
+      "set": {
+        "right.adapter_id": "dynamisbench.mujoco.squat",
+        "right.adapter_version": "0.1.0",
+        "right.engine": "mujoco",
+        "right.engine_version": "3.17.0",
+        "right.mapping.transform": "joint-angle-sign-map@1.0.0"
+      }
+    },
+    {
+      "case_id": "unknown_operation",
+      "description": "An operation absent from the capability matrix is refused.",
+      "expected_code": "unknown_operation",
+      "set": {
+        "operation": "unspecified_operation"
+      }
+    },
+    {
+      "case_id": "operation_not_comparable",
+      "description": "A capability row declared non-comparable refuses the comparison.",
+      "expected_code": "operation_not_comparable",
+      "set": {
+        "operation": "muscle_models"
+      }
+    },
+    {
+      "case_id": "unknown_quantity",
+      "description": "A canonical quantity not declared by the protocol is refused.",
+      "expected_code": "unknown_quantity",
+      "set": {
+        "quantity_id": "q.comparison.unknown"
+      }
+    },
+    {
+      "case_id": "quantity_not_comparable",
+      "description": "A physically non-comparable quantity is refused.",
+      "expected_code": "quantity_not_comparable",
+      "set": {
+        "quantity_id": "q.comparison.muscle-activation"
+      }
+    },
+    {
+      "case_id": "unit_mismatch",
+      "description": "A side publishing a different unit is refused.",
+      "expected_code": "unit_mismatch",
+      "set": {
+        "right.mapping.unit": "m"
+      }
+    },
+    {
+      "case_id": "frame_mismatch",
+      "description": "A side publishing a different frame is refused.",
+      "expected_code": "frame_mismatch",
+      "set": {
+        "left.mapping.frame_id": "world"
+      }
+    },
+    {
+      "case_id": "frame_transform_missing",
+      "description": "A world-frame quantity without the declared frame transform is refused.",
+      "expected_code": "frame_transform_missing",
+      "set": {
+        "left.mapping.frame_id": "world",
+        "left.mapping.sign_convention": "along the positive canonical world axis",
+        "left.mapping.transform": "world-frame-map@1.0.0",
+        "left.mapping.unit": "m",
+        "quantity_id": "q.comparison.segment-origin-position",
+        "right.mapping.frame_id": "world",
+        "right.mapping.sign_convention": "along the positive canonical world axis",
+        "right.mapping.transform": "world-frame-map@1.0.0",
+        "right.mapping.unit": "m",
+        "tolerance.unit": "m"
+      }
+    },
+    {
+      "case_id": "unknown_frame_transform",
+      "description": "A named but undeclared frame transform is refused.",
+      "expected_code": "unknown_frame_transform",
+      "set": {
+        "frame_transform_id": "unknown-frame-map",
+        "left.mapping.frame_id": "world",
+        "left.mapping.sign_convention": "along the positive canonical world axis",
+        "left.mapping.transform": "world-frame-map@1.0.0",
+        "left.mapping.unit": "m",
+        "quantity_id": "q.comparison.segment-origin-position",
+        "right.mapping.frame_id": "world",
+        "right.mapping.sign_convention": "along the positive canonical world axis",
+        "right.mapping.transform": "world-frame-map@1.0.0",
+        "right.mapping.unit": "m",
+        "tolerance.unit": "m"
+      }
+    },
+    {
+      "case_id": "transform_mismatch",
+      "description": "A side publishing another normalization transform is refused.",
+      "expected_code": "transform_mismatch",
+      "set": {
+        "left.mapping.transform": "identity@1.0.0"
+      }
+    },
+    {
+      "case_id": "sign_convention_mismatch",
+      "description": "A side publishing another sign convention is refused.",
+      "expected_code": "sign_convention_mismatch",
+      "set": {
+        "right.mapping.sign_convention": "opposite rotation sign"
+      }
+    },
+    {
+      "case_id": "time_basis_mismatch",
+      "description": "A side publishing another time basis is refused.",
+      "expected_code": "time_basis_mismatch",
+      "set": {
+        "left.mapping.time_basis": "absolute"
+      }
+    },
+    {
+      "case_id": "sampling_mismatch",
+      "description": "A side publishing irregular sampling is refused.",
+      "expected_code": "sampling_mismatch",
+      "set": {
+        "right.mapping.sampling_kind": "irregular"
+      }
+    },
+    {
+      "case_id": "event_mapping_mismatch",
+      "description": "A declared non-comparable event is refused.",
+      "expected_code": "event_mapping_mismatch",
+      "set": {
+        "events": [
+          "event.measured-bottom"
+        ]
+      }
+    },
+    {
+      "case_id": "parameter_case_mismatch",
+      "description": "A differing canonical parameter value is refused.",
+      "expected_code": "parameter_case_mismatch",
+      "set": {
+        "right.parameters.0.value": 9.81
+      }
+    },
+    {
+      "case_id": "tolerance_not_prededared",
+      "description": "A tolerance not declared before observation is refused.",
+      "expected_code": "tolerance_not_predeclared",
+      "set": {
+        "tolerance.declared_before_observation": false
+      }
+    },
+    {
+      "case_id": "native_evidence_missing",
+      "description": "A side without sealed native evidence is refused.",
+      "expected_code": "native_evidence_missing",
+      "set": {
+        "left.native_evidence_sealed": false
+      }
+    },
+    {
+      "case_id": "native_evidence_unverified",
+      "description": "A side whose native evidence is unverified is refused.",
+      "expected_code": "native_evidence_unverified",
+      "set": {
+        "right.native_evidence_verified": false
+      }
+    },
+    {
+      "case_id": "convergence_failed",
+      "description": "A failed convergence control refuses the comparison.",
+      "expected_code": "convergence_failed",
+      "set": {
+        "convergence_records.0.passed": false
+      }
+    },
+    {
+      "case_id": "convergence_missing",
+      "description": "A missing mandatory convergence control refuses the comparison.",
+      "expected_code": "convergence_missing",
+      "remove_matching": [
+        {
+          "path": "convergence_records",
+          "where": {
+            "control": "timestep-refinement",
+            "side": "left"
+          }
+        }
+      ]
+    }
+  ],
+  "schema": "dynamisbench.res571-mismatch-cases/1"
+}
