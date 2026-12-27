@@ -30,7 +30,7 @@ export function Disclosure({ label, children, className }: {
   }, [open]);
 
   return (
-    <div className={"lab-disclosure " + className} ref={root}
+    <div className={"lab-disclosure " + className} data-open={open} ref={root}
       onBlur={event => {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
       }}>

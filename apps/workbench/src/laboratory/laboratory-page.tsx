@@ -483,7 +483,10 @@ function useLaboratoryKeyboard() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const store = useLaboratoryStore.getState();
-      if (store.folio !== "laboratory" || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented || isEditable(event.target) || (event.target instanceof Element && event.target.closest("dialog, .wb-modules, .wb-places, .lab-disclosure"))) {
+      const panel = event.target instanceof Element &&
+        event.target.closest('dialog, .wb-modules[data-open="true"], .wb-places, .lab-disclosure[data-open="true"]');
+      if (store.folio !== "laboratory" || event.ctrlKey || event.metaKey || event.altKey ||
+          event.defaultPrevented || isEditable(event.target) || panel) {
         return;
       }
       const target = event.target instanceof HTMLElement ? event.target : null;
