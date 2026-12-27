@@ -94,7 +94,7 @@ from dynamisbench.domain.spec.sut import (
     SUTKind,
     SUTProvenance,
 )
-from dynamisbench.identity import semantic_sha256
+from dynamisbench.identity import canonical_semantic_bytes, semantic_sha256
 from dynamisbench.planning.authority import (
     ResolvedBenchmarkRef,
     ResolvedEnvironmentRef,
@@ -111,6 +111,7 @@ __all__ = [
     "REFERENCE_REFERENCE_ID",
     "benchmark_release",
     "environment_definition",
+    "gravity_metadata_golden_vector",
     "realization_definition",
     "run_spec",
     "scenario_definition",
@@ -146,6 +147,20 @@ def _hinge_frame() -> ReferenceFrame:
     )
 
 
+_HINGE_SIGN_CONVENTION: Final = SignConvention(
+    positive_direction="positive rotation about +y by the right-hand rule"
+)
+_GRAVITY_SIGN_CONVENTION: Final = SignConvention(
+    positive_direction=(
+        "positive scalar magnitude of gravitational acceleration along world -z (downward)"
+    ),
+    notes=(
+        "The world-frame vector is (0, 0, -g); the canonical quantity value is the positive "
+        "scalar magnitude in m/s^2.",
+    ),
+)
+
+
 def _quantity(
     quantity_id: str,
     *,
@@ -156,18 +171,18 @@ def _quantity(
     sampling: SamplingSemantics,
     uncertainty: str,
     frame: ReferenceFrame,
+    sign_convention: SignConvention,
+    version: str = "1.0.0",
 ) -> QuantityDefinition:
     return QuantityDefinition(
         quantity_id=QuantityId(quantity_id),
-        version="1.0.0",
+        version=version,
         label=label,
         description=description,
         dimension=dimension,
         unit=CanonicalUnit(expression=unit),
         frame=frame,
-        sign_convention=SignConvention(
-            positive_direction="positive rotation about +y by the right-hand rule"
-        ),
+        sign_convention=sign_convention,
         time_basis=TimeBasis(kind=TimeBasisKind.RELATIVE_TO_START),
         sampling=sampling,
         uncertainty=UncertaintyMetadata(characterization=uncertainty),
@@ -218,6 +233,7 @@ def benchmark_release() -> BenchmarkRelease:
         sampling=SamplingSemantics(kind=SamplingKind.UNIFORM, rate_hz=1000.0),
         uncertainty="numerical integration error only; no measurement uncertainty",
         frame=_hinge_frame(),
+        sign_convention=_HINGE_SIGN_CONVENTION,
     )
     angular_velocity = _quantity(
         "q.pendulum.hinge-angular-velocity",
@@ -228,16 +244,23 @@ def benchmark_release() -> BenchmarkRelease:
         sampling=SamplingSemantics(kind=SamplingKind.UNIFORM, rate_hz=1000.0),
         uncertainty="numerical integration error only; no measurement uncertainty",
         frame=_hinge_frame(),
+        sign_convention=_HINGE_SIGN_CONVENTION,
     )
     gravity = _quantity(
         "q.pendulum.gravity",
         label="Gravitational acceleration",
-        description="Uniform downward gravitational acceleration in the reference case.",
+        description=(
+            "Uniform gravitational acceleration in the reference case: world-frame vector "
+            "(0, 0, -g) along -z; the canonical quantity value is the positive scalar "
+            "magnitude g in m/s^2."
+        ),
         dimension=PhysicalDimension(length=1, time=-2),
         unit="m/s^2",
         sampling=SamplingSemantics(kind=SamplingKind.SINGLE_SAMPLE),
         uncertainty="declared standard gravity; not an empirical estimate",
         frame=_world_frame(),
+        sign_convention=_GRAVITY_SIGN_CONVENTION,
+        version="1.0.1",
     )
     metric = MetricDefinition(
         metric_id=REFERENCE_METRIC_ID,
@@ -516,4 +539,53 @@ def reference_authority_matches_definitions() -> dict[str, str]:
         "environment_linux_x86_64": semantic_sha256(
             environment_definition(platform_tag="linux-x86-64")
         ).hex,
+    }
+
+
+def gravity_metadata_golden_vector() -> dict[str, object]:
+    """Reproduce the RES-565 corrected gravity metadata and reference authority vector."""
+    benchmark = benchmark_release()
+    gravity = next(
+        quantity
+        for quantity in benchmark.quantities
+        if str(quantity.quantity_id) == "q.pendulum.gravity"
+    )
+    canonical = canonical_semantic_bytes(gravity).decode("utf-8")
+    return {
+        "schema": "dynamisbench.res565.gravity-metadata-golden/1",
+        "quantity_id": "q.pendulum.gravity",
+        "quantity": gravity.model_dump(mode="json"),
+        "canonical_json": canonical,
+        "canonical_sha256": semantic_sha256(gravity).hex,
+        "versions": {
+            "benchmark": reference.BENCHMARK_VERSION,
+            "scenario": reference.SCENARIO_VERSION,
+            "realization": reference.REALIZATION_VERSION,
+            "system_under_test": reference.SUT_VERSION,
+            "environment": reference.ENVIRONMENT_VERSION,
+        },
+        "pinned_semantic_digests": reference_authority_matches_definitions(),
+        "historical_semantic_digests": {
+            "benchmark": {
+                version: digest.hex
+                for version, digest in reference.HISTORICAL_BENCHMARK_SEMANTIC_DIGESTS.items()
+            },
+            "realization": {
+                version: digest.hex
+                for version, digest in reference.HISTORICAL_REALIZATION_SEMANTIC_DIGESTS.items()
+            },
+        },
+        "unchanged_physics": {
+            "model_sha256": reference.MODEL_SHA256,
+            "mass_kg": reference.MASS_KG,
+            "com_distance_m": reference.COM_DISTANCE_M,
+            "hinge_inertia_kg_m2": reference.HINGE_INERTIA_KG_M2,
+            "gravity_m_s2": reference.GRAVITY_M_S2,
+            "gravity_unit": reference.GRAVITY_UNIT,
+            "initial_angle_rad": reference.INITIAL_ANGLE_RAD,
+            "initial_angular_velocity_rad_s": reference.INITIAL_ANGULAR_VELOCITY_RAD_S,
+            "timestep_s": reference.TIMESTEP_S,
+            "duration_s": reference.DURATION_S,
+            "steps": reference.STEPS,
+        },
     }

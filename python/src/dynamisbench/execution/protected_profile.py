@@ -45,38 +45,34 @@ PROTECTED_SUPERVISOR_RECORD_SCHEMA: Final = "dynamisbench.protected-consumption/
 PROTECTED_SUPERVISOR_RECORD_NAME: Final = "protected-consumption.json"
 
 ADAPTER_IMPLEMENTATION_DIGESTS: Final[dict[str, str]] = {
-    "windows-x86-64": "8c3127a42001b021f57d00e7a52e61078cac5dd1c80b1e809f3aeda677948ef0",
-    "linux-x86-64": "f87d25530985396fc41fdc84fbb1dc2c3b12876cc85d59fe13f0268f32b77599",
+    "windows-x86-64": "c024663ffae375028a51ad6159c3f89a5f1ebb06f0e63694a9420b9f68d7abac",
+    "linux-x86-64": "fecf8f2a218e4061ef938a7afb37569f4d2b6d0c6f0e33b2e6a5b45144d86c49",
 }
-"""The pinned reference adapter implementation digests, re-accepted by the owner on 2026-12-27.
+"""The pinned reference adapter implementation digests computed from the RES-565 source.
 
-The original ten-file B2 digests (2026-11-25) included ``physics.compile_model``, the
-platform tag and the Python patch version. RES-625 / PR #46 added ``platform_identity.py``
-to ``reference.ADAPTER_SOURCE_FILES`` and changed ``reference.py`` to use it, so the owner
-conditionally re-accepted the resulting eleven-file digests for the pinned reference only.
-The protected worker entry and bootstrap are execution-integration files covered by the
-runtime source closure, not additions to ``reference.ADAPTER_SOURCE_FILES``; adding an
-adapter source file changes these digests and requires another owner decision.
+The original ten-file B2 digests (2026-11-25), the eleven-file re-acceptance after RES-625
+(2026-12-27) and the schema-2 values are historical. RES-565 corrected the gravity metadata
+and versioned the reference definitions, changing ``reference.py`` and ``reference_case.py``.
+These eleven-file digests require renewed owner acceptance before merge (2026-12-27).
 """
 
 
-# RES-555 owner-selected 14-file schema-2 production execution identities. The v1
-# WorkerRequest adapter identity is computed over the same source manifest for wire/worker
-# compatibility. The supervisor independently binds the complete executed production entry
-# to this second, owner-adopted identity; both checks are mandatory for the protected
-# reference route.
+# RES-565 corrected 14-file schema-2 production execution identities. The v1 WorkerRequest
+# adapter identity is computed over the same source manifest for wire/worker compatibility.
+# The supervisor independently binds the complete executed production entry to this second
+# identity; both checks are mandatory for the protected reference route.
 PROTECTED_IMPLEMENTATION_DIGESTS: Final[dict[str, str]] = {
-    "windows-x86-64": "ca0b21d6367200795e0fa29f677fb3a323aa3b5d55aad5cf49f1ab5e11dc94bb",
-    "linux-x86-64": "f8ba8cd9cae69cc2db4dd6e36455de55ed7666fe2fd00fd948e96bab0b579ea3",
+    "windows-x86-64": "d6531cbfd42e703d4296cac286283df1594b06df555597c33317887e0b3ebfb4",
+    "linux-x86-64": "df3f60aeba5fde21c61f8f5a985ed740085427771313427970c8e13ce82976b3",
 }
-"""`dynamisbench.mujoco.implementation-identity/2` re-accepted conditionally on 2026-12-27.
+"""`dynamisbench.mujoco.implementation-identity/2` values for the RES-565 corrected source.
 
-This identity includes the 11 adapter source files (the historical ten plus
-``platform_identity.py`` added by RES-625), the exact materialized model hash, and
-protected_contracts.py, protected_worker.py and protected_bootstrap.py. The original
-13-file digests accepted on 2026-11-26 are historical. No mutation of a bound file may
-silently change these accepted identities. The model and solver remain the pinned
-reference; the native-output ADR-027 gate remains separate.
+This identity includes the 11 adapter source files, the exact materialized model hash, and
+protected_contracts.py, protected_worker.py and protected_bootstrap.py. The 2026-12-27
+RES-555/625 values and the original 13-file digests accepted on 2026-11-26 are historical.
+Renewed owner acceptance of these values is required before merge; no mutation of a bound
+file may silently change them. The model and solver remain the pinned reference; the
+native-output ADR-027 gate remains separate.
 """
 
 
