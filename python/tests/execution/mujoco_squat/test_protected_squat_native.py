@@ -45,6 +45,8 @@ from dynamisbench.execution.protected_squat_profile import (
     measure_squat_worker_identity,
 )
 from dynamisbench.identity import canonical_semantic_bytes
+from dynamisbench.pipeline.derivation import derive_run
+from dynamisbench.pipeline.reading import read_run
 from dynamisbench.workspace import PersistenceClass
 from tests.execution.mujoco.support import worker_python
 from tests.execution.mujoco_squat.test_squat_native_worker import _squat_setup
@@ -264,6 +266,20 @@ def test_the_protected_squat_run_produces_verified_native_evidence(
         "native/state.parquet",
     } <= paths
     _publish(fixture, verification, record, sealed)
+
+    derived_seal = derive_run(fixture.workspace, fixture.run_id)
+    assert derived_seal.manifest.outcome is RunOutcome.SUCCEEDED
+    read = read_run(fixture.workspace, fixture.run_id)
+    assert read.status == "verified"
+    checks = {item["check_id"]: item for item in read.verification}
+    assert checks["time-grid"]["status"] == "pass"
+    assert checks["canonical-roundtrip"]["status"] == "pass"
+    assert checks["knee-flexion-oracle"]["status"] == "pass"
+    oracle_value = checks["knee-flexion-oracle"]["value"]
+    assert oracle_value is not None and oracle_value <= 1e-12
+    assert read.claim is not None
+    assert read.assessment["metrics"]
+    assert all(metric["status"] == "reported" for metric in read.assessment["metrics"])
 
 
 def test_the_protected_seal_refuses_tampered_native_or_input_evidence(

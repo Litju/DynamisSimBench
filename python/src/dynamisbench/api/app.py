@@ -43,6 +43,7 @@ from dynamisbench.api.routing import (
     APPLICATION_NAME,
     v1_router,
 )
+from dynamisbench.api.runs import run_router
 from dynamisbench.api.workspace_registry import WorkspaceRegistry
 from dynamisbench.api.workspaces import workspace_router
 
@@ -93,6 +94,7 @@ def create_app() -> FastAPI:
     app.include_router(v1_router)
     app.include_router(workspace_router, prefix=API_V1_PREFIX)
     app.include_router(external_results_router, prefix=API_V1_PREFIX)
+    app.include_router(run_router, prefix=API_V1_PREFIX)
     app.include_router(events_router, prefix=API_V1_PREFIX)
     # Packaged diagnostic data is a read-only product surface; it adds no run command,
     # workspace write, simulator import, or scientific authority.
