@@ -1,0 +1,18 @@
+[
+  {
+    "width": 1280,
+    "height": 900,
+    "dpr": 1.25,
+    "overflow": 0,
+    "time": "2.500",
+    "webgl": "webgl2"
+  },
+  {
+    "width": 1066,
+    "height": 750,
+    "dpr": 1.5,
+    "overflow": 0,
+    "time": "2.500",
+    "webgl": "webgl2"
+  }
+]

@@ -1,0 +1,91 @@
+{
+  "harness_sha256": "3987ACEEB1105E2A60C5516189580CB702B976FF7E2A6D45C055D56F93722B89",
+  "focus_observations": [
+    true,
+    true,
+    true
+  ],
+  "scenario": "Desktop workspace inspection and mutation",
+  "utc": "2026-12-27T16:05:47.5912550Z",
+  "revision": "399754f22d690bf21a27408648fb26d81ff0f0ed",
+  "build": "Tauri development with Vite, Windows x64",
+  "binary_sha256": "4B9E96A328B011332965904472D5154CA6CADBDBB18BABED4CB6AF33AD73E785",
+  "os": "10.0.26300.0",
+  "elevated": false,
+  "ready": true,
+  "document": true,
+  "modules": true,
+  "sidecar_reaped": true,
+  "not_tested": [
+    "packaged app",
+    "NVDA",
+    "human usability",
+    "physical keyboard",
+    "visual contrast",
+    "installed lifecycle",
+    "other scaling settings"
+  ],
+  "dev_policy_served": false,
+  "host_pid": 10156,
+  "control_count": 62,
+  "dpi": 96,
+  "lineage": [
+    {
+      "name": "msedgewebview2.exe",
+      "id": 18152,
+      "parent": 10156
+    },
+    {
+      "name": "python.exe",
+      "id": 5388,
+      "parent": 10156
+    },
+    {
+      "name": "msedgewebview2.exe",
+      "id": 17584,
+      "parent": 18152
+    },
+    {
+      "name": "msedgewebview2.exe",
+      "id": 17696,
+      "parent": 18152
+    },
+    {
+      "name": "msedgewebview2.exe",
+      "id": 8292,
+      "parent": 18152
+    },
+    {
+      "name": "msedgewebview2.exe",
+      "id": 11564,
+      "parent": 18152
+    },
+    {
+      "name": "msedgewebview2.exe",
+      "id": 10856,
+      "parent": 18152
+    },
+    {
+      "name": "python.exe",
+      "id": 17300,
+      "parent": 5388
+    }
+  ],
+  "webview2": "159.0.4402.78",
+  "fixture_digest": "c3557fca32fc9c120e420a062fd329e0904c58264b10973d36ed226a1945c284",
+  "stage": "complete",
+  "failed_root": true,
+  "discovery": true,
+  "live_events": true,
+  "original_identity": true,
+  "invalid_refused": true,
+  "restored_selection": true,
+  "invalidated": true,
+  "restored_digest": true,
+  "close_requested": true,
+  "exited": true,
+  "host_exit": 0,
+  "fixture_removed": true,
+  "uia_focus": "OBSERVED",
+  "workspace_pass": true
+}
