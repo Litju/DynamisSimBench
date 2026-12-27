@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Final, Literal
 
@@ -25,7 +26,13 @@ from dynamisbench.normalization.canonical import (
 from dynamisbench.pipeline.derivation import DERIVED_SUFFIX, derived_run_id
 from dynamisbench.workspace import PersistenceClass, Workspace
 
-__all__ = ["RunRead", "RunStatus", "list_run_ids", "read_run"]
+__all__ = [
+    "RunRead",
+    "RunStatus",
+    "execution_bytes",
+    "list_run_ids",
+    "read_run",
+]
 
 RunStatus = Literal["verified", "failed", "rejected", "incomplete"]
 _RUN_NAME: Final = re.compile(r"^[a-z0-9]+(?:[._-][a-z0-9]+)*$")
@@ -45,6 +52,8 @@ class RunRead:
     verification: list[dict[str, Any]] = field(default_factory=list)
     assessment: dict[str, Any] = field(default_factory=dict)
     catalogue: dict[str, Any] = field(default_factory=dict)
+    record: dict[str, Any] = field(default_factory=dict)
+    model: dict[str, Any] = field(default_factory=dict)
     series: CanonicalSeries | None = None
     failure: str | None = None
     claim: str | None = None
@@ -103,6 +112,53 @@ def _read_json(result: VerificationResult, relative: str) -> dict[str, Any]:
     return value
 
 
+def execution_bytes(read: RunRead, relative: str) -> bytes:
+    """Re-read one sealed execution file after verifying its manifest digest and size."""
+    if read.execution is None or read.execution.bundle is None:
+        raise NormalizationError("a verified execution bundle is required")
+    bundle = read.execution.bundle
+    entry = next((item for item in bundle.manifest.files if item.relative_path == relative), None)
+    if entry is None:
+        raise NormalizationError(f"the execution bundle has no {relative!r}")
+    try:
+        content = (bundle.path / relative).read_bytes()
+    except OSError as error:
+        raise NormalizationError(f"the execution file {relative!r} is unreadable") from error
+    if len(content) != entry.size_bytes or hashlib.sha256(content).hexdigest() != entry.sha256:
+        raise NormalizationError(f"{relative!r} changed after seal verification")
+    return content
+
+
+def _execution_json(read: RunRead, relative: str) -> dict[str, Any]:
+    try:
+        value = json.loads(execution_bytes(read, relative))
+    except (ValueError, UnicodeDecodeError) as error:
+        raise NormalizationError(f"the execution file {relative!r} is not JSON") from error
+    if not isinstance(value, dict):
+        raise NormalizationError(f"the execution file {relative!r} is not a JSON object")
+    return value
+
+
+def _execution_failure_reason(read: RunRead) -> str:
+    try:
+        diagnostic = json.loads(execution_bytes(read, "diagnostics.json"))
+    except (NormalizationError, ValueError, UnicodeDecodeError):
+        return "the sealed execution ended without a successful result"
+    if not isinstance(diagnostic, Mapping):
+        return "the sealed execution ended without a successful result"
+    state = str(diagnostic.get("state", "failed"))
+    refusals = diagnostic.get("refusals")
+    codes = [
+        str(item.get("code"))
+        for item in (refusals if isinstance(refusals, list) else ())
+        if isinstance(item, Mapping) and item.get("code")
+    ]
+    text = f"the sealed execution ended as {state}"
+    if codes:
+        text += ": " + ", ".join(codes)
+    return text[:240]
+
+
 def read_run(workspace: Workspace, run_id: str, *, with_series: bool = True) -> RunRead:
     """Verify both seals and their provenance link; refuse to present anything else as data."""
     try:
@@ -116,6 +172,13 @@ def read_run(workspace: Workspace, run_id: str, *, with_series: bool = True) -> 
     read.execution = execution
     if not execution.is_valid:
         read.reasons = ["execution bundle: " + reason for reason in _defects(execution)]
+        return read
+    assert execution.bundle is not None
+    if execution.bundle.manifest.outcome is not RunOutcome.SUCCEEDED:
+        read.status = "failed"
+        reason = _execution_failure_reason(read)
+        read.failure = reason
+        read.reasons = [reason]
         return read
     derived = verify_sealed_bundle(workspace, parse_run_id(derived_run_id(run_id)))
     read.derived = derived
@@ -179,6 +242,8 @@ def read_run(workspace: Workspace, run_id: str, *, with_series: bool = True) -> 
         read.verification = [item for item in checks if isinstance(item, dict)]
         read.assessment = _read_json(derived, "assessment.json")
         read.catalogue = _read_json(derived, "canonical/catalogue.json")
+        read.record = _execution_json(read, "native/record.json")
+        read.model = _execution_json(read, "native/model.json")
         claim = read.assessment.get("claim") or run_record.get("claim")
         read.claim = claim if isinstance(claim, str) else None
         if with_series:

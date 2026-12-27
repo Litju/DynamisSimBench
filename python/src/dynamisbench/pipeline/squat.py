@@ -17,13 +17,14 @@ import math
 from collections.abc import Mapping
 from typing import Any, Final
 
-from dynamisbench.adapters.mujoco.squat import case, native, pins
+from dynamisbench.adapters.mujoco.squat import case, contract, native, pins
 from dynamisbench.domain.spec.quantities import QuantityDefinition
 from dynamisbench.evaluation.records import (
     MetricResult,
     VerificationCheck,
     evaluate_metrics_for_quantity,
 )
+from dynamisbench.execution.contracts import WorkerAdapterIdentity
 from dynamisbench.normalization.canonical import (
     GRID_TOLERANCE_S,
     CanonicalMapping,
@@ -37,24 +38,104 @@ from dynamisbench.normalization.canonical import (
 )
 
 __all__ = [
+    "ADAPTER_ID",
     "CANONICAL_SLICE_CLAIM",
+    "FACTOR_DISPLAY",
     "LIMITATIONS",
     "ORACLE_QPOS_ADDRESS",
     "ORACLE_QPOS_COLUMN",
     "ORACLE_TOLERANCE_RAD",
     "QUANTITY_ID",
     "SOURCE_COLUMN",
+    "STUDY_PRESETS",
+    "TIMEOUT_SECONDS",
+    "WORKER_ARGUMENTS",
     "adapter_checks",
+    "adapter_identity",
     "canonical_catalogue",
     "canonical_mapping",
     "canonical_quantity",
+    "catalogue_factors",
     "factor_case_values",
+    "factor_choices",
     "metric_results",
     "normalize",
     "normalize_and_verify",
+    "supports_realization",
     "verify_oracle",
     "verify_time_grid",
 ]
+
+ADAPTER_ID: Final = pins.ADAPTER_ID
+WORKER_ARGUMENTS: Final = ("-I", "-m", "dynamisbench.adapters.mujoco.squat.worker")
+TIMEOUT_SECONDS: Final = 300.0
+FACTOR_DISPLAY: Final[dict[str, str]] = {
+    "f.squat.bottom-knee-flexion": "degree",
+    "f.squat.descent-duration": "second",
+    "f.squat.ascent-duration": "second",
+    "f.squat.integration-timestep": "millisecond",
+    "f.squat.internal-model-gain": "unitless",
+    "f.squat.sole-friction-time-constant": "millisecond",
+}
+STUDY_PRESETS: Final[dict[str, dict[str, float]]] = {
+    "nominal": {},
+    "half-timestep": {"f.squat.integration-timestep": 0.0005},
+    "static-internal-model": {"f.squat.internal-model-gain": 0.0},
+    "soft-sole-friction": {"f.squat.sole-friction-time-constant": 0.015},
+    "quarter-squat-90": {"f.squat.bottom-knee-flexion": 1.5707963267948966},
+    "slow-tempo": {"f.squat.descent-duration": 2.0, "f.squat.ascent-duration": 1.6},
+}
+
+
+def supports_realization(identifier: str, version: str) -> bool:
+    """Whether a reviewed executable adapter exists for this exact realization identity."""
+    return identifier == pins.REALIZATION_ID and version == pins.REALIZATION_VERSION
+
+
+def adapter_identity(
+    implementation_digest: str | None, *, engine_version: str | None = None
+) -> WorkerAdapterIdentity:
+    """The squat adapter identity a selected worker environment offers."""
+    return WorkerAdapterIdentity(
+        adapter_id=pins.ADAPTER_ID,
+        adapter_version=pins.ADAPTER_VERSION,
+        engine=contract.ENGINE,
+        engine_version=engine_version or contract.ENGINE_VERSION,
+        capabilities=pins.CAPABILITIES,
+        implementation_digest=implementation_digest,
+    )
+
+
+def factor_choices(factor_id: str) -> tuple[float, ...]:
+    """The admissible values of a discrete factor, exactly as they are sent."""
+    if factor_id != "f.squat.integration-timestep":
+        return ()
+    domain = next(domain for domain in pins.FACTOR_DOMAINS if domain.factor_id == factor_id)
+    values: list[float] = []
+    for steps in range(1, 1000):
+        value = case.SAMPLE_PERIOD_S / steps
+        if domain.lower <= value <= domain.upper and case.timestep_divides_sample_period(value):
+            values.append(value)
+    return tuple(sorted(values, reverse=True))
+
+
+def catalogue_factors() -> list[dict[str, Any]]:
+    """The qualified factor domain as the study catalogue presents it."""
+    return [
+        {
+            "factor_id": domain.factor_id,
+            "label": domain.label,
+            "quantity_id": domain.quantity_id,
+            "unit": domain.unit,
+            "lower": domain.lower,
+            "upper": domain.upper,
+            "nominal": domain.nominal,
+            "display": FACTOR_DISPLAY.get(domain.factor_id, "unitless"),
+            "choices": list(factor_choices(domain.factor_id)),
+        }
+        for domain in pins.FACTOR_DOMAINS
+    ]
+
 
 QUANTITY_ID: Final = "q.squat.knee-flexion-left"
 SOURCE_COLUMN: Final = "joint.knee_flexion_l.angle"

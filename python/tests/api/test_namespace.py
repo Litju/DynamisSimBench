@@ -221,7 +221,14 @@ def test_the_published_paths_are_the_versioned_routes() -> None:
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/external-results/{{result_id}}",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/external-results/{{result_id}}/samples",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs",
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/preflight",
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/cancel",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/evidence",
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/frames/{{group}}",
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/model",
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/progress",
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/recording",
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/studies",
     }, sorted(paths)
 
 

@@ -32,7 +32,7 @@ test("approved shell preserves selection, pane controls and latest source status
   ).toBeVisible();
   await expect(page.getByText("Explore the reference recordings")).toBeVisible();
   await expect(page.getByLabel("Scientific context", { exact: true })).toContainText(
-    "Live workspace runs unavailable in M1",
+    "No runs yet",
   );
   await page
     .getByRole("button", { name: "Analysis & VVUQ", exact: true })
@@ -172,14 +172,15 @@ test("approved shell preserves selection, pane controls and latest source status
   await page.waitForURL(/\/laboratory\?workspace=/);
   await page.getByRole("navigation", { name: "Folios" }).getByRole("button", { name: /Study & Runs/ }).click();
   await expect(
-    page.getByRole("heading", { name: "Workspace execution is not enabled in this integration phase" }),
+    page.getByRole("heading", { name: "This workspace has no valid study" }),
   ).toBeVisible();
-  expect(liveRunRequests).toEqual([]);
+  expect(liveRunRequests.some((pathname) => pathname.endsWith("/runs"))).toBe(true);
+  expect(liveRunRequests.some((pathname) => pathname.endsWith("/studies"))).toBe(true);
   if (process.env.DYNAMISBENCH_UX_SCREENSHOTS) {
     const directory = process.env.DYNAMISBENCH_UX_SCREENSHOTS;
     expect(await page.content()).not.toContain(harness.sidecar.credential);
     await mkdir(directory, { recursive: true });
-    await page.screenshot({ path: path.join(directory, "05-study-runs-m1-unavailable.png") });
+    await page.screenshot({ path: path.join(directory, "05-study-runs-invalid-workspace.png") });
   }
   expect(network.offenses).toEqual([]);
 });

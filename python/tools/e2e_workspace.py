@@ -48,7 +48,7 @@ def _canonical_slice(root: Path) -> dict[str, str]:
 
     from dynamisbench.pipeline.derivation import derive_run, derived_run_id
 
-    workspace, run_id = build_execution(root)
+    workspace, run_id = build_execution(root, replay=True)
     sealed = derive_run(workspace, run_id)
     source = root / "source"
     evidence = root / "evidence"

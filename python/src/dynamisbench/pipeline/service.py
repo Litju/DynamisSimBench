@@ -10,10 +10,20 @@ from __future__ import annotations
 
 import math
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 from dynamisbench.evidence import VerificationResult
-from dynamisbench.pipeline.reading import RunRead, list_run_ids, read_run
+from dynamisbench.normalization.canonical import NormalizationError
+from dynamisbench.pipeline.coordinator import PipelineError, RunCoordinator
+from dynamisbench.pipeline.environments import WorkerEnvironments
+from dynamisbench.pipeline.reading import (
+    RunRead,
+    execution_bytes,
+    list_run_ids,
+    read_run,
+)
+from dynamisbench.pipeline.views import frame_columns, replay_from_native
 from dynamisbench.workspace import Workspace
 
 __all__ = ["LocalRunService", "RunServiceError"]
@@ -332,23 +342,154 @@ def _count_statuses(items: list[dict[str, Any]]) -> dict[str, int]:
     return counts
 
 
+def _finite_or_none(value: Any) -> float | None:
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        number = float(value)
+        if math.isfinite(number):
+            return number
+    return None
+
+
+def _bound_text(operator: str | None, threshold: float | None) -> str:
+    symbols = {
+        "less": "<",
+        "less_or_equal": "≤",
+        "equal": "=",
+        "not_equal": "≠",
+        "greater_or_equal": "≥",
+        "greater": ">",
+    }
+    if operator is None or threshold is None:
+        return "reported"
+    return f"{symbols.get(operator, operator)} {threshold:.6g}"
+
+
+def _laboratory_check(
+    criterion_id: str,
+    group: str,
+    label: str,
+    unit: str,
+    bound: str,
+    rationale: str,
+    value: Any,
+    status: str,
+) -> dict[str, Any]:
+    number = _finite_or_none(value)
+    resolved = status if status in ("pass", "fail") else "not_evaluated"
+    if resolved == "not_evaluated" or number is None:
+        resolved = "not_evaluated"
+        number = None
+    return {
+        "criterion_id": str(criterion_id)[:96],
+        "group": str(group)[:96],
+        "label": str(label)[:200],
+        "unit": str(unit)[:64],
+        "bound": str(bound)[:96],
+        "rationale": str(rationale)[:500],
+        "value": number,
+        "status": resolved,
+    }
+
+
 class LocalRunService:
-    """Read-only run evidence for one application session (RES-569)."""
+    """The session's run workflow and read-only evidence facade."""
+
+    def __init__(self, coordinator: RunCoordinator | None = None) -> None:
+        self._coordinator = coordinator if coordinator is not None else RunCoordinator()
+
+    @classmethod
+    def with_worker_program(cls, program: Path | None) -> LocalRunService:
+        return cls(RunCoordinator(WorkerEnvironments(program)))
+
+    @property
+    def coordinator(self) -> RunCoordinator:
+        return self._coordinator
 
     def close(self) -> None:
-        return None
+        self._coordinator.close()
+
+    def catalogue(self, workspace: object) -> dict[str, Any]:
+        return self._coordinator.catalogue(_as_workspace(workspace))
+
+    def _request(self, body: Mapping[str, Any]) -> tuple[str, str, dict[str, float]]:
+        study = body.get("study_id")
+        if not isinstance(study, str) or not study.strip():
+            raise RunServiceError("invalid", "a study identifier is required")
+        raw_case = body.get("case_id", "custom")
+        case_id = (raw_case if isinstance(raw_case, str) else "custom").strip() or "custom"
+        if len(case_id) > 128:
+            raise RunServiceError("invalid", "the case identifier is too long")
+        values = body.get("values", {})
+        if not isinstance(values, Mapping):
+            raise RunServiceError("invalid", "configuration values must be an object")
+        configuration: dict[str, float] = {}
+        for key, value in values.items():
+            number = _finite_or_none(value)
+            if not isinstance(key, str) or not key or number is None:
+                raise RunServiceError("invalid", "configuration values must be finite numbers")
+            configuration[key] = number
+        return study.strip(), case_id, configuration
+
+    def preflight(self, workspace: object, body: Mapping[str, Any]) -> dict[str, Any]:
+        study_id, case_id, values = self._request(body)
+        try:
+            return self._coordinator.preflight(_as_workspace(workspace), study_id, case_id, values)
+        except PipelineError as error:
+            raise RunServiceError("refused", str(error)[:240]) from error
+
+    def start(self, workspace: object, body: Mapping[str, Any]) -> dict[str, Any]:
+        study_id, case_id, values = self._request(body)
+        try:
+            return self._coordinator.start(_as_workspace(workspace), study_id, case_id, values)
+        except PipelineError as error:
+            raise RunServiceError("refused", str(error)[:240]) from error
+
+    def cancel(self, workspace: object, run_id: str) -> dict[str, Any]:
+        _as_workspace(workspace)
+        progress = self._coordinator.cancel(run_id)
+        if progress is None:
+            raise RunServiceError("not_found", "this session is not running that run")
+        return progress
+
+    def progress(self, workspace: object, run_id: str) -> dict[str, Any] | None:
+        return self._coordinator.progress(_as_workspace(workspace), run_id)
 
     def runs(self, workspace: object) -> dict[str, Any]:
         space = _as_workspace(workspace)
-        entries = [
-            self._entry(read_run(space, run_id, with_series=False))
-            for run_id in list_run_ids(space)
-        ]
+        session = {item["run_id"]: item for item in self._coordinator.session_runs(space)}
+        entries: list[dict[str, Any]] = []
+        for run_id in list_run_ids(space):
+            read = read_run(space, run_id, with_series=False)
+            entries.append(self._entry(read, session.pop(run_id, None)))
+        for progress in session.values():
+            entries.append(
+                {
+                    "run_id": progress["run_id"],
+                    "status": progress["state"],
+                    "reasons": [progress["message"]] if progress["message"] else [],
+                    "case_id": progress["case_id"],
+                    "configuration": progress["configuration"],
+                    "progress": progress,
+                    "execution_evidence_digest": None,
+                    "derived_evidence_digest": None,
+                    "trajectory_sha256": None,
+                    "completed": None,
+                    "timestep_s": None,
+                    "duration_s": None,
+                    "frame_count": None,
+                    "checks": _count_statuses([]),
+                    "metrics": _count_statuses([]),
+                    "verification": _count_statuses([]),
+                }
+            )
         entries.sort(key=lambda entry: entry["run_id"])
         return {"runs": entries}
 
-    def _entry(self, read: RunRead) -> dict[str, Any]:
+    def _entry(self, read: RunRead, progress: dict[str, Any] | None = None) -> dict[str, Any]:
         case_id, configuration = _configuration(read.run_record)
+        if not configuration and progress is not None:
+            case_id = str(progress.get("case_id", "")) or None
+            configuration = dict(progress.get("configuration", {}))
         execution_digest = (
             read.execution.bundle.evidence_digest.hex
             if read.execution is not None and read.execution.bundle is not None
@@ -360,33 +501,38 @@ class LocalRunService:
             else None
         )
         trajectory = read.provenance.get("trajectory_sha256")
+        if not isinstance(trajectory, str):
+            trajectory = read.record.get("trajectory_sha256")
         trajectory_digest = trajectory if isinstance(trajectory, str) else None
-        completed_value = read.run_record.get("completed")
+        record = read.run_record or read.record
+        completed_value = record.get("completed")
         completed = completed_value if isinstance(completed_value, bool) else None
-        timestep_value = read.run_record.get("timestep_s")
-        timestep = (
-            float(timestep_value)
-            if isinstance(timestep_value, (int, float)) and not isinstance(timestep_value, bool)
+        timestep = _finite_or_none(record.get("timestep_s"))
+        duration = _finite_or_none(record.get("duration_s"))
+        frames_value = record.get("frame_count", read.catalogue.get("rows"))
+        frames = (
+            frames_value
+            if isinstance(frames_value, int)
+            and not isinstance(frames_value, bool)
+            and frames_value >= 0
             else None
         )
-        duration_value = read.run_record.get("duration_s")
-        duration = (
-            float(duration_value)
-            if isinstance(duration_value, (int, float)) and not isinstance(duration_value, bool)
-            else None
-        )
-        frames_value = read.run_record.get("frame_count")
-        frames = frames_value if isinstance(frames_value, int) and frames_value >= 0 else None
         metrics = _metric_views(read)
         adapter_checks = _adapter_check_views(read)
         verification = _verification_views(read)
+        status = read.status
+        if progress is not None:
+            if progress.get("active"):
+                status = progress.get("state", status)
+            elif progress.get("state") in ("canceled", "timed_out") and status != "verified":
+                status = progress["state"]
         return {
             "run_id": read.run_id,
-            "status": read.status,
+            "status": status,
             "reasons": list(read.reasons),
             "case_id": case_id,
             "configuration": configuration,
-            "progress": None,
+            "progress": progress,
             "execution_evidence_digest": execution_digest,
             "derived_evidence_digest": derived_digest,
             "trajectory_sha256": trajectory_digest,
@@ -398,6 +544,135 @@ class LocalRunService:
             "metrics": _count_statuses(metrics),
             "verification": _count_statuses(verification),
         }
+
+    def _verified(self, workspace: object, run_id: str) -> RunRead:
+        read = read_run(_as_workspace(workspace), run_id)
+        if read.status != "verified" or read.series is None:
+            kind = "not_found" if read.status == "incomplete" else "rejected"
+            message = "; ".join(read.reasons)[:240] or f"the run is {read.status}"
+            raise RunServiceError(kind, message)
+        return read
+
+    def recording(self, workspace: object, run_id: str) -> dict[str, Any]:
+        """A verified run as the existing Laboratory recording read model."""
+        read = self._verified(workspace, run_id)
+        record = read.record
+        replay = replay_from_native(record, execution_bytes(read, "native/samples.parquet"))
+        configuration = record.get("configuration")
+        if not isinstance(configuration, Mapping):
+            configuration = {}
+        depth_deg = math.degrees(float(configuration.get("bottom_knee_flexion_rad", 0.0)))
+        timestep = float(configuration.get("timestep_s", 0.001))
+        friction = float(configuration.get("sole_friction_time_constant_s", 0.0))
+        case_id, _ = _configuration(read.run_record)
+        description = (
+            f"Sealed run {run_id}; native replay of the verified execution bundle. "
+            f"Configuration: depth {depth_deg:.1f} deg, "
+            f"descent {configuration.get('descent_s')} s, "
+            f"ascent {configuration.get('ascent_s')} s, dt {timestep * 1000:g} ms, "
+            f"internal-model gain {configuration.get('internal_model_gain')}, "
+            f"sole friction {friction * 1000:g} ms. Canonical slice: "
+            "q.squat.knee-flexion-left only; verification is internal numerical consistency, "
+            "not empirical validation."
+        )
+        checks: list[dict[str, Any]] = []
+        raw_checks = record.get("checks")
+        if isinstance(raw_checks, list):
+            for item in raw_checks:
+                if not isinstance(item, Mapping):
+                    continue
+                checks.append(
+                    _laboratory_check(
+                        str(item.get("criterion_id", "")),
+                        str(item.get("group", "")),
+                        str(item.get("label", "")),
+                        str(item.get("unit", "")),
+                        str(item.get("bound", "")),
+                        str(item.get("rationale", "")),
+                        item.get("value"),
+                        str(item.get("status", "")),
+                    )
+                )
+        for item in _metric_views(read):
+            if item["status"] not in ("pass", "fail"):
+                continue
+            checks.append(
+                _laboratory_check(
+                    item["metric_id"],
+                    "Benchmark metrics",
+                    item["label"],
+                    item["unit"],
+                    _bound_text(item["operator"], item["threshold"]),
+                    item["description"],
+                    item["value"],
+                    item["status"],
+                )
+            )
+        for item in read.verification:
+            tolerance = item.get("tolerance")
+            checks.append(
+                _laboratory_check(
+                    str(item.get("check_id", "")),
+                    "Verification",
+                    str(item.get("label", "")),
+                    str(item.get("unit", "")),
+                    f"≤ {float(tolerance):.3g}" if tolerance is not None else "",
+                    str(item.get("method", "")),
+                    item.get("value"),
+                    str(item.get("status", "")),
+                )
+            )
+        summary = record.get("summary")
+        extrema_raw = record.get("extrema")
+        work = record.get("work")
+        events = record.get("command_events")
+        bodies = record.get("body_names")
+        trajectory = read.provenance.get("trajectory_sha256") or record.get("trajectory_sha256")
+        return {
+            "recording_id": read.run_id,
+            "label": f"{case_id or 'run'} · {read.run_id}",
+            "kind": "run",
+            "description": description[:2000],
+            "timestep_s": float(record.get("timestep_s", 0.0)),
+            "duration_s": float(record.get("duration_s", 0.0)),
+            "steps": int(record.get("steps", 0)),
+            "completed": bool(record.get("completed", False)),
+            "failure": str(record.get("failure") or ""),
+            "trajectory_sha256": str(trajectory or ""),
+            "command_events": events if isinstance(events, list) else [],
+            "phase_spans": list(replay.phase_spans),
+            "summary": summary if isinstance(summary, Mapping) else {},
+            "extrema": {
+                str(key): number
+                for key, value in (extrema_raw.items() if isinstance(extrema_raw, Mapping) else ())
+                if (number := _finite_or_none(value)) is not None
+            },
+            "work": work if isinstance(work, Mapping) else {},
+            "numerics": {},
+            "checks": checks,
+            "frame_count": len(replay.t),
+            "sample_period_s": float(record.get("sample_period_s", 0.0)),
+            "body_names": list(bodies) if isinstance(bodies, list) else [],
+            "frame_groups": {group: list(columns) for group, columns in replay.groups.items()},
+        }
+
+    def model(self, workspace: object, run_id: str) -> dict[str, Any]:
+        read = self._verified(workspace, run_id)
+        if not read.model:
+            raise RunServiceError("rejected", "the verified execution carries no model descriptor")
+        return dict(read.model)
+
+    def frames(self, workspace: object, run_id: str, group: str) -> list[tuple[str, list[float]]]:
+        read = self._verified(workspace, run_id)
+        try:
+            replay = replay_from_native(
+                read.record, execution_bytes(read, "native/samples.parquet")
+            )
+            return frame_columns(replay, group)
+        except KeyError:
+            raise RunServiceError("not_found", "the run has no such frame group") from None
+        except NormalizationError as error:
+            raise RunServiceError("rejected", str(error)[:240]) from error
 
     def evidence(self, workspace: object, run_id: str) -> dict[str, Any]:
         read = read_run(_as_workspace(workspace), run_id)

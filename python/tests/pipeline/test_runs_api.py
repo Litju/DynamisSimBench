@@ -202,11 +202,22 @@ def test_the_canonical_payload_is_identical_across_identical_native_fixtures(
     )
 
 
-def test_the_read_routes_answer_503_without_an_injected_run_service(tmp_path: Path) -> None:
+def test_run_routes_answer_503_without_an_injected_run_service(tmp_path: Path) -> None:
     root = tmp_path / "workspace"
     build_execution(root)
+    request = {"study_id": "st.squat.configuration", "case_id": "nominal", "values": {}}
     with client() as api:
         opened = open_route(api, root / "source", root / "evidence")
-        base = f"{API_V1_PREFIX}/workspaces/{opened['workspace_id']}/runs"
+        workspace = f"{API_V1_PREFIX}/workspaces/{opened['workspace_id']}"
+        base = f"{workspace}/runs"
+        run = "run-0000000000-569"
+        assert api.get(f"{workspace}/studies", headers=HEADERS).status_code == 503
         assert api.get(base, headers=HEADERS).status_code == 503
-        assert api.get(f"{base}/run-0000000000-569/evidence", headers=HEADERS).status_code == 503
+        assert api.post(f"{base}/preflight", json=request, headers=HEADERS).status_code == 503
+        assert api.post(base, json=request, headers=HEADERS).status_code == 503
+        assert api.get(f"{base}/{run}/evidence", headers=HEADERS).status_code == 503
+        assert api.get(f"{base}/{run}/progress", headers=HEADERS).status_code == 503
+        assert api.post(f"{base}/{run}/cancel", headers=HEADERS).status_code == 503
+        assert api.get(f"{base}/{run}/recording", headers=HEADERS).status_code == 503
+        assert api.get(f"{base}/{run}/model", headers=HEADERS).status_code == 503
+        assert api.get(f"{base}/{run}/frames/pose", headers=HEADERS).status_code == 503

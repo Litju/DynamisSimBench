@@ -146,36 +146,14 @@ def test_repeated_cold_starts_answer_concurrent_first_requests_completely() -> N
 
 @pytest.fixture(scope="module")
 def sealed_workspace(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Path, str]]:
-    """A squat workspace holding one sealed, verified nominal run (executed once)."""
-    authority = cast(
-        Any,
-        pytest.importorskip(
-            "tools.mujoco_squat_authority",
-            reason="the squat worker and run pipeline are integrated in the M2 execution slice",
-        ),
-    )
-    coordinator_module = cast(Any, pytest.importorskip("dynamisbench.pipeline.coordinator"))
-    environments_module = cast(Any, pytest.importorskip("dynamisbench.pipeline.environments"))
-    workspace_module = cast(Any, pytest.importorskip("dynamisbench.workspace"))
-    support = cast(Any, pytest.importorskip("tests.execution.mujoco.support"))
-    write_workspace = authority.write_workspace
-    run_coordinator_type = coordinator_module.RunCoordinator
-    worker_environments_type = environments_module.WorkerEnvironments
-    open_workspace = workspace_module.open_workspace
-    worker_python = support.worker_python
+    """A workspace holding one reproducible sealed, verified run with replayable native data."""
+    fixtures = cast(Any, pytest.importorskip("tools.sealed_squat_fixture"))
+    derivation = cast(Any, pytest.importorskip("dynamisbench.pipeline.derivation"))
 
     root = tmp_path_factory.mktemp("cold-start-workspace")
-    write_workspace(root)
-    workspace = open_workspace(root / "source", root / "evidence")
-    coordinator = run_coordinator_type(worker_environments_type(worker_python()))
-    try:
-        started = coordinator.start(workspace, "st.squat.configuration", "nominal", {})
-        coordinator.wait(str(started["run_id"]), timeout=900)
-        progress = coordinator.progress(workspace, str(started["run_id"]))
-        assert progress is not None and progress["state"] == "completed", progress
-    finally:
-        coordinator.close()
-    yield root, str(started["run_id"])
+    workspace, run_id = fixtures.build_execution(root, replay=True)
+    derivation.derive_run(workspace, run_id)
+    yield root, str(run_id)
     shutil.rmtree(root, ignore_errors=True)
 
 

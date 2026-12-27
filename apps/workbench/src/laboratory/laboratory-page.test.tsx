@@ -17,6 +17,7 @@ import { stubFetch, unavailableEvents } from "../test/fetch-stub";
 import { jsonResponse } from "../test/http-fixtures";
 import { laboratoryAnswer } from "../test/laboratory-fixtures";
 import { renderApplication } from "../test/render-app";
+import { NOMINAL_RUN_ID, scriptedRunService, WORKSPACE_ID } from "../test/run-fixtures";
 import { FIXTURE_CREDENTIAL, readyApiSession } from "../test/session-fixtures";
 import { useUiStore } from "../store/ui";
 import { resetLaboratoryStore, useLaboratoryStore } from "./store";
@@ -26,8 +27,14 @@ afterEach(() => {
   useUiStore.setState({ theme: "dark" });
 });
 
-async function renderLaboratory(workspaceId?: string, address?: string) {
-  const recorder = stubFetch(({ url }) => {
+async function renderLaboratory(
+  workspaceId?: string,
+  address?: string,
+  runService?: ReturnType<typeof scriptedRunService>,
+) {
+  const recorder = stubFetch(({ url, init }) => {
+    const runAnswer = runService?.answer(url, init) ?? null;
+    if (runAnswer !== null) return runAnswer;
     const answer = laboratoryAnswer(url);
     if (answer !== null) return answer;
     if (url.endsWith("/info")) return jsonResponse(APPLICATION_INFO);
@@ -109,19 +116,17 @@ describe("the laboratory route", () => {
     expect(document.body).not.toHaveTextContent(FIXTURE_CREDENTIAL);
   });
 
-  it("keeps workspace live-run actions unavailable while the M1 read-only laboratory remains usable", async () => {
-    const { calls } = await renderLaboratory("opaque-workspace-id");
+  it("reads the workspace study catalogue and enables preflight for its nominal configuration", async () => {
+    const service = scriptedRunService();
+    await renderLaboratory(WORKSPACE_ID, undefined, service);
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /Study & Runs/ }));
 
-    expect(
-      await screen.findByRole("heading", {
-        name: "Workspace execution is not enabled in this integration phase",
-      }),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /preflight|execute run|cancel/i })).toBeNull();
-    expect(calls.some((call) => /\/studies(?:\?|$)|\/runs(?:\/|\?|$)/.test(call.url))).toBe(false);
-    expect(screen.getByRole("button", { name: /Open the packaged Laboratory recordings/ })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Study & model" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Study")).toHaveValue("st.squat.configuration");
+    expect(screen.getByRole("button", { name: "Preflight" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Execute run" })).toBeDisabled();
+    expect(service.state.requests.some((request) => request.path === "/studies")).toBe(true);
   });
 
   it("keeps every pane working when the runtime has no WebGL", async () => {
@@ -270,19 +275,73 @@ describe("the laboratory route", () => {
     expect(shell).toHaveAttribute("data-theme", "light");
   });
 
-  it("uses the packaged dataset for a workspace route without calling live run APIs in M1", async () => {
-    const { calls } = await renderLaboratory("opaque-workspace-id");
+  it("binds readiness to the preflighted configuration, executes, and reopens the verified run", async () => {
+    const service = scriptedRunService({ runningReads: 0 });
+    await renderLaboratory(WORKSPACE_ID, undefined, service);
     const user = userEvent.setup();
     const folios = screen.getByRole("navigation", { name: "Folios" });
-
     await user.click(within(folios).getByRole("button", { name: /Study & Runs/ }));
+    await screen.findByRole("heading", { name: "Study & model" });
+
+    const execute = screen.getByRole("button", { name: "Execute run" });
+    expect(execute).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Preflight" }));
+    expect(await screen.findByText("Ready — admitted by preflight")).toBeInTheDocument();
+    expect(execute).toBeEnabled();
+
+    const descent = screen.getByLabelText("Intended descent duration");
+    await user.clear(descent);
+    await user.type(descent, "1.8");
+    expect(execute).toBeDisabled();
+    expect(screen.getByText(/for an earlier configuration/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Preflight" }));
+    await waitFor(() => expect(execute).toBeEnabled());
+    const preflights = service.state.requests.filter(
+      (request) => request.path === "/runs/preflight",
+    );
+    expect(preflights).toHaveLength(2);
     expect(
-      await screen.findByRole("heading", {
-        name: "Workspace execution is not enabled in this integration phase",
-      }),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Preflight|Execute run|Cancel/i })).toBeNull();
-    expect(calls.some((call) => /\/studies(?:\?|$)|\/runs(?:\/|\?|$)/.test(call.url))).toBe(false);
-    expect(screen.getByRole("button", { name: /Open the packaged Laboratory recordings/ })).toBeInTheDocument();
+      (preflights[1]?.body as { values: Record<string, number> }).values[
+        "f.squat.descent-duration"
+      ],
+    ).toBeCloseTo(1.8, 6);
+
+    await user.click(execute);
+    const inspect = await screen.findByRole("button", { name: "Inspect evidence" });
+    expect(screen.getByText(/executed, sealed, normalized, verified and assessed/)).toBeInTheDocument();
+    await user.click(inspect);
+    expect(await screen.findByRole("heading", { name: "Chain of provenance" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: new RegExp(`Run ${NOMINAL_RUN_ID}`) })).toBeInTheDocument();
+  });
+
+  it("reopens a verified run in a fresh session and replays it from its sealed evidence", async () => {
+    const service = scriptedRunService({ alreadyRun: true });
+    await renderLaboratory(WORKSPACE_ID, undefined, service);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /Study & Runs/ }));
+    const runs = await screen.findByRole("table", { name: "Runs" });
+    const play = within(runs).getByRole("button", { name: `Play ${NOMINAL_RUN_ID}` });
+    expect(play).toBeEnabled();
+    await user.click(play);
+    await screen.findByTestId("stage-hud");
+    await waitFor(() => {
+      const provenance = screen.getByLabelText("Provenance");
+      expect(provenance).toHaveTextContent(/workspace run/);
+      expect(provenance).toHaveTextContent(/execution and derived bundles re-verified/);
+      expect(provenance).toHaveTextContent("d3b4edafc090");
+    });
+    expect(
+      service.state.requests.some(
+        (request) => request.path === `/runs/${NOMINAL_RUN_ID}/recording`,
+      ),
+    ).toBe(true);
+    expect(
+      service.state.requests.some((request) => request.path === `/runs/${NOMINAL_RUN_ID}/model`),
+    ).toBe(true);
+    expect(
+      service.state.requests.some(
+        (request) => request.path === `/runs/${NOMINAL_RUN_ID}/frames/pose`,
+      ),
+    ).toBe(true);
   });
 });
