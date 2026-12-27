@@ -1,10 +1,9 @@
-"""The expanded adapter-manifest acceptance request must reproduce exactly.
+"""The owner-accepted expanded adapter-manifest identity must reproduce exactly.
 
-The candidate identity is a request, not authority. These tests keep it honest: the
-committed JSON must be derivable from the current source, it must bind the same worker and
-bootstrap bytes the qualified observations recorded, it must differ from the accepted
-10-file identity, and the protected profile must still pin the accepted identity until the
-owner signs the replacement.
+These tests keep the committed candidate honest: the JSON must be derivable from the
+current source, it must bind the same worker and bootstrap bytes the qualified observations
+recorded, the schema-2 identity must differ from the adapter protocol-v1 identity, and the
+protected profile must pin both accepted identities.
 """
 
 from __future__ import annotations
@@ -64,17 +63,16 @@ def test_the_committed_candidate_reproduces_from_the_current_source() -> None:
         assert payload == recorded["payload"]
 
 
-def test_the_candidate_is_a_new_identity_not_the_accepted_10_file_digest() -> None:
+def test_the_candidate_is_a_new_identity_not_the_accepted_adapter_digest() -> None:
     candidate = _candidate()
     accepted = candidate["accepted_identity"]
-    assert accepted["source_file_count"] == 10
+    assert accepted["source_file_count"] == len(reference.ADAPTER_SOURCE_FILES)
     assert accepted["schema"] == reference.IMPLEMENTATION_IDENTITY_SCHEMA
 
     for platform in PLATFORMS:
         digest = candidate["candidate_identity"]["platforms"][platform]["implementation_digest"]
         assert digest != accepted["digests"][platform]
         assert digest != ADAPTER_IMPLEMENTATION_DIGESTS[platform]
-        # The route still pins the accepted identity until the owner signs.
         assert ADAPTER_IMPLEMENTATION_DIGESTS[platform] == accepted["digests"][platform]
         assert PROTECTED_IMPLEMENTATION_DIGESTS[platform] == digest
 
@@ -100,7 +98,7 @@ def test_the_candidate_binds_the_exact_executed_worker_and_bootstrap_bytes() -> 
 
 
 def _copy_the_exact_bound_source(tmp_path: Path) -> Path:
-    """Copy only the 12 executable source files; the packaged XML is intentionally absent."""
+    """Copy only the 13 executable source files; the packaged XML is intentionally absent."""
     installed = Path(dynamisbench.__file__).resolve().parent.parent
     snapshot = tmp_path / "src"
     adapter_root = snapshot / "dynamisbench" / "adapters" / "mujoco"
@@ -119,7 +117,7 @@ def _copy_the_exact_bound_source(tmp_path: Path) -> Path:
 
 
 @pytest.mark.parametrize("platform", PLATFORMS)
-def test_the_supervisor_reconstructs_the_accepted_13_file_identity(
+def test_the_supervisor_reconstructs_the_accepted_14_file_identity(
     tmp_path: Path, platform: str
 ) -> None:
     """The owner-approved schema-2 digest is a strict launch check, not metadata."""
@@ -145,7 +143,7 @@ def test_any_mutated_bound_file_refuses_the_protected_identity(
     snapshot = _copy_the_exact_bound_source(tmp_path)
     target = snapshot / changed
     target.write_bytes(target.read_bytes() + b"\\n# tampered after owner adoption\\n")
-    with pytest.raises(ProtectedLaunchError, match="13-file protected implementation"):
+    with pytest.raises(ProtectedLaunchError, match="14-file protected implementation"):
         _verify_production_identity(build_protected_profile("linux-x86-64"), snapshot)
 
 

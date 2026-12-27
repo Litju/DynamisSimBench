@@ -168,7 +168,7 @@ def test_a_changed_bootstrap_changes_the_profile(tmp_path: Path) -> None:
 def test_the_owner_accepted_production_identity_is_an_independent_profile_pin(
     platform: str,
 ) -> None:
-    """The accepted 13-file identity cannot be silently replaced by the v1 wire identity."""
+    """The accepted 14-file identity cannot be silently replaced by the v1 wire identity."""
     profile = build_protected_profile(platform)
     changed = profile.model_copy(update={"production_implementation_digest": "0" * 64})
     assert profile.production_implementation_digest == PROTECTED_IMPLEMENTATION_DIGESTS[platform]

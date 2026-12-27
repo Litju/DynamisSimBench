@@ -45,32 +45,38 @@ PROTECTED_SUPERVISOR_RECORD_SCHEMA: Final = "dynamisbench.protected-consumption/
 PROTECTED_SUPERVISOR_RECORD_NAME: Final = "protected-consumption.json"
 
 ADAPTER_IMPLEMENTATION_DIGESTS: Final[dict[str, str]] = {
-    "windows-x86-64": "4a907d4262ceca66588188ddcc37894ec488a55f0756886864c89bc5f99827b8",
-    "linux-x86-64": "7993ac96c91de71a7b5f8770d444c318d6c1283de5b8f0f0d1c615d7c6afe097",
+    "windows-x86-64": "8c3127a42001b021f57d00e7a52e61078cac5dd1c80b1e809f3aeda677948ef0",
+    "linux-x86-64": "f87d25530985396fc41fdc84fbb1dc2c3b12876cc85d59fe13f0268f32b77599",
 }
-"""The exact-head B2 adapter implementation digests accepted by the owner on 2026-11-25.
+"""The pinned reference adapter implementation digests, re-accepted by the owner on 2026-12-27.
 
-They include ``physics.compile_model``, the platform tag and the Python patch version. The
-protected worker entry and bootstrap are execution-integration files covered by the runtime
-source closure, not additions to ``reference.ADAPTER_SOURCE_FILES``; adding an adapter source
-file would change these digests and require another owner decision.
+The original ten-file B2 digests (2026-11-25) included ``physics.compile_model``, the
+platform tag and the Python patch version. RES-625 / PR #46 added ``platform_identity.py``
+to ``reference.ADAPTER_SOURCE_FILES`` and changed ``reference.py`` to use it, so the owner
+conditionally re-accepted the resulting eleven-file digests for the pinned reference only.
+The protected worker entry and bootstrap are execution-integration files covered by the
+runtime source closure, not additions to ``reference.ADAPTER_SOURCE_FILES``; adding an
+adapter source file changes these digests and requires another owner decision.
 """
 
 
-# RES-555 owner-selected 13-file schema-2 production execution identities. The v1
-# WorkerRequest adapter digest remains unchanged for wire/worker compatibility. The
-# supervisor independently binds the complete executed production entry to this second,
-# owner-adopted identity; both checks are mandatory for the protected reference route.
+# RES-555 owner-selected 14-file schema-2 production execution identities. The v1
+# WorkerRequest adapter identity is computed over the same source manifest for wire/worker
+# compatibility. The supervisor independently binds the complete executed production entry
+# to this second, owner-adopted identity; both checks are mandatory for the protected
+# reference route.
 PROTECTED_IMPLEMENTATION_DIGESTS: Final[dict[str, str]] = {
-    "windows-x86-64": "86d5e912fa876208e156bfe13f91be6a5cfde7f0aefcc9e0bbf3aedbc7051f20",
-    "linux-x86-64": "9ea31547f2246e2a8eedcaefcac8ae767086711c96ad79d5da835f72e5bc2ea1",
+    "windows-x86-64": "ca0b21d6367200795e0fa29f677fb3a323aa3b5d55aad5cf49f1ab5e11dc94bb",
+    "linux-x86-64": "f8ba8cd9cae69cc2db4dd6e36455de55ed7666fe2fd00fd948e96bab0b579ea3",
 }
-"""`dynamisbench.mujoco.implementation-identity/2` accepted conditionally on 2026-11-26.
+"""`dynamisbench.mujoco.implementation-identity/2` re-accepted conditionally on 2026-12-27.
 
-This identity includes the 10 historical adapter files, the exact materialized model
-hash, and protected_contracts.py, protected_worker.py and protected_bootstrap.py. No
-mutation of a bound file may silently change these accepted identities. The model and
-solver remain the pinned reference; the native-output ADR-027 gate remains separate.
+This identity includes the 11 adapter source files (the historical ten plus
+``platform_identity.py`` added by RES-625), the exact materialized model hash, and
+protected_contracts.py, protected_worker.py and protected_bootstrap.py. The original
+13-file digests accepted on 2026-11-26 are historical. No mutation of a bound file may
+silently change these accepted identities. The model and solver remain the pinned
+reference; the native-output ADR-027 gate remains separate.
 """
 
 

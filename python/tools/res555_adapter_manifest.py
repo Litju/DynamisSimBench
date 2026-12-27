@@ -1,24 +1,24 @@
-"""Generate the RES-555 expanded adapter-manifest acceptance request.
+"""Generate the RES-555 expanded adapter-manifest acceptance record.
 
-The owner accepted the RES-550/B2 10-file adapter implementation identity on 2026-11-25.
-The protected route then added an inside-sandbox production worker, the shared contracts it
-imports and the bootstrap that applies the sandbox before the worker import. Those bytes are
-measured by the runtime source closure, but they are not part of the accepted adapter
-identity, so owner condition 8 remains open.
+The owner conditionally accepted the RES-550/B2 ten-file adapter implementation identity on
+2026-11-25 and the 13-file schema-2 identity on 2026-11-26. RES-625 / PR #46 then added
+``platform_identity.py`` to ``reference.ADAPTER_SOURCE_FILES`` and changed ``reference.py``;
+the owner conditionally re-accepted the resulting eleven-file adapter identity and its
+14-file schema-2 production identity for the pinned MuJoCo reference on 2026-12-27.
 
 This tool computes the exact replacement identity - schema
 ``dynamisbench.mujoco.implementation-identity/2`` with a second
-``production_entry_manifest`` - for both qualified platforms. It is a request generator,
-not an authority: the protected route keeps the accepted 10-file digest until the owner
-signs the new values and a separate commit updates the profile.
+``production_entry_manifest`` - for both qualified platforms. It is an acceptance record,
+not authority: the protected route pins the accepted values and any change requires another
+owner decision.
 
 Run from ``python/``:
 
     uv run python tools/res555_adapter_manifest.py
     uv run python tools/res555_adapter_manifest.py --check
 
-``--check`` compares the freshly computed document with the committed candidate JSON and
-fails on any drift, including a changed source file or a changed accepted digest.
+``--check`` compares the freshly computed document with the committed JSON and fails on
+any drift, including a changed source file or a changed accepted digest.
 """
 
 from __future__ import annotations
@@ -84,10 +84,12 @@ def build_document(*, source_root: Path | None = None) -> dict[str, Any]:
         },
         "dependency_closure_digest": manifest["dependency_closure"]["digest"],
         "declaration": (
-            "Owner conditionally accepted both 13-file schema-2 digests for the fixed "
-            "MuJoCo reference on 2026-11-26. The protected supervisor verifies schema-2 "
-            "in addition to the preserved protocol-v1 10-file worker identity. Human "
-            "review and merge remain blocked."
+            "Owner conditionally re-accepted both 14-file schema-2 digests and both "
+            "11-file adapter digests for the fixed MuJoCo reference on 2026-12-27, after "
+            "RES-625 changed reference.py and added platform_identity.py. The earlier "
+            "2026-11-25 and 2026-11-26 digests are historical. The protected supervisor "
+            "verifies schema-2 in addition to the preserved protocol-v1 adapter identity. "
+            "Human review and merge remain blocked."
         ),
     }
 

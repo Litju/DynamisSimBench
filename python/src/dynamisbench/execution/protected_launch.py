@@ -982,7 +982,7 @@ class ProtectedRun:
 def _verify_production_identity(profile: PinnedReferenceProfile, source_root: Path) -> str:
     """Independently bind the executed production entry before any worker can run.
 
-    The pinned reference profile uses the owner-accepted 13-file schema-2 identity. A
+    The pinned reference profile uses the owner-accepted 14-file schema-2 identity. A
     different profile owns its own check: it must reconstruct the identity from the measured
     snapshot and the bytes that profile pins, and it may not fall back to the reference pin.
     The historical protocol-v1 request/worker still checks its adapter identity separately.
@@ -1021,7 +1021,7 @@ def _verify_production_identity(profile: PinnedReferenceProfile, source_root: Pa
     if digest != profile.production_implementation_digest:
         raise ProtectedLaunchError(
             RefusalCode.ADAPTER_ENGINE_MISMATCH,
-            "the 13-file protected implementation is not the conditionally accepted "
+            "the 14-file protected implementation is not the conditionally accepted "
             "schema-2 identity",
         )
     return digest
@@ -1961,7 +1961,7 @@ class ProtectedAttempt:
             refusals.append(
                 refusal(
                     RefusalCode.ADAPTER_ENGINE_MISMATCH,
-                    "the 13-file production identity cannot be verified after execution",
+                    "the 14-file production identity cannot be verified after execution",
                 )
             )
         else:

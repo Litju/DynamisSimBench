@@ -9,7 +9,7 @@ the attempt.
 
 The reference bootstrap and the squat bootstrap are distinct profile entries. A change to
 this file changes the squat profile digest and requires a new qualification; the accepted
-reference identity and its 13-file production pin are untouched.
+reference identity and its 14-file production pin are untouched.
 """
 
 from __future__ import annotations
