@@ -7,7 +7,7 @@ The store lives under the workspace's disposable ``CACHE`` class at ``inputs/``:
   objects/sha256/<64 hex>       immutable object bytes
   manifests/<64 hex>.json       canonical InputManifest bytes
   quarantine/<digest>.<nonce>   preserved corrupt bytes, never authoritative
-  locks/<digest>.lock           cross-process digest publication lock
+  locks/<digest>.lock           cross-process digest publication lock (may stay empty)
   tmp/                          private temporaries, never authoritative
 ```
 
@@ -16,6 +16,9 @@ created with ``os.link`` and on Windows with a non-replacing ``os.rename``. A
 concurrent publisher that loses the race verifies the winner's bytes and reuses
 them; an existing object with different bytes is refused and left in place. This is
 the difference between a content-addressed store and a last-writer-wins directory.
+The per-digest lock is an operating-system byte-range lock on an empty-capable lock
+file: the lock is acquired before any operation that could mutate the file, so
+concurrent lock creation has no initialization race.
 
 Visibility, durability and recovery are separate facts:
 
@@ -31,6 +34,7 @@ ADR-026 requires the exact inputs to be embedded in the sealed bundle at seal ti
 
 from __future__ import annotations
 
+import ctypes
 import hashlib
 import os
 import secrets
@@ -39,7 +43,7 @@ import tempfile
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import BinaryIO, Literal
+from typing import Any, BinaryIO, Literal, cast
 
 from pydantic import ValidationError
 
@@ -64,6 +68,20 @@ from dynamisbench.materialization.schema import (
 from dynamisbench.workspace import PersistenceClass, Workspace
 
 PublicationKind = Literal["object", "manifest"]
+
+_LOCKFILE_EXCLUSIVE_LOCK = 0x00000002
+
+
+class _WindowsOverlapped(ctypes.Structure):
+    """The ``OVERLAPPED`` fields used by Windows byte-range locking."""
+
+    _fields_ = [
+        ("Internal", ctypes.c_size_t),
+        ("InternalHigh", ctypes.c_size_t),
+        ("Offset", ctypes.c_uint32),
+        ("OffsetHigh", ctypes.c_uint32),
+        ("hEvent", ctypes.c_void_p),
+    ]
 
 
 def _is_link(path: Path) -> bool:
@@ -320,15 +338,52 @@ class MaterializationStore:
             if os.name == "nt":
                 import msvcrt
 
-                if os.fstat(descriptor).st_size == 0:
-                    os.write(descriptor, b"\0")
-                os.lseek(descriptor, 0, os.SEEK_SET)
-                msvcrt.locking(descriptor, msvcrt.LK_LOCK, 1)
+                kernel32: Any = cast(Any, ctypes).WinDLL("kernel32", use_last_error=True)
+                lock_file_ex = kernel32.LockFileEx
+                lock_file_ex.argtypes = [
+                    ctypes.c_void_p,
+                    ctypes.c_uint32,
+                    ctypes.c_uint32,
+                    ctypes.c_uint32,
+                    ctypes.c_uint32,
+                    ctypes.POINTER(_WindowsOverlapped),
+                ]
+                lock_file_ex.restype = ctypes.c_int
+                unlock_file_ex = kernel32.UnlockFileEx
+                unlock_file_ex.argtypes = [
+                    ctypes.c_void_p,
+                    ctypes.c_uint32,
+                    ctypes.c_uint32,
+                    ctypes.c_uint32,
+                    ctypes.POINTER(_WindowsOverlapped),
+                ]
+                unlock_file_ex.restype = ctypes.c_int
+                handle = msvcrt.get_osfhandle(descriptor)
+                overlapped = _WindowsOverlapped()
+                # Lock byte zero without writing it first. The lock range is valid
+                # beyond end-of-file, so a newly created empty lock file needs no
+                # initialization; writing before locking races with another holder
+                # and raises PermissionError against its byte-range lock on Windows.
+                if not lock_file_ex(
+                    handle,
+                    _LOCKFILE_EXCLUSIVE_LOCK,
+                    0,
+                    1,
+                    0,
+                    ctypes.byref(overlapped),
+                ):
+                    last_error = int(cast(Any, ctypes).get_last_error())
+                    raise MaterializationError(
+                        MaterializationRefusalCode.STORE_PUBLICATION_FAILED,
+                        "the content-addressed publication lock could not be acquired "
+                        f"(Windows error {last_error})",
+                    )
                 try:
                     yield
                 finally:
-                    os.lseek(descriptor, 0, os.SEEK_SET)
-                    msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
+                    # Closing the descriptor in the outer finally also releases the
+                    # byte-range lock if an explicit unlock ever fails.
+                    unlock_file_ex(handle, 0, 1, 0, ctypes.byref(overlapped))
             else:
                 import fcntl
 

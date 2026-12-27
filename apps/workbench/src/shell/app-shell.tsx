@@ -1,3 +1,4 @@
+import { Commands } from "./commands";
 import { Link, useRouterState } from "@tanstack/react-router";
 
 import type { ReactNode } from "react";
@@ -49,6 +50,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
 
         <ModulesMenu />
+        <Commands workspaceId={workspaceId} />
 
         <nav className="wb-nav" aria-label="Workbench">
           <Link to="/" activeOptions={{ exact: true, includeHash: false }} activeProps={{ "data-active": "true" }}>
@@ -113,7 +115,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       {!onLaboratory && (
         <footer className="wb-footer">
-          <span>Source authority is read-only · runs are sealed as evidence</span>
+          <span>Source authority is read-only · packaged recordings are diagnostic</span>
           <span>Verification and assessment only · no validation against measured data</span>
         </footer>
       )}

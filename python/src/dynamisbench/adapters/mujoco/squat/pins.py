@@ -15,11 +15,11 @@ outside them rather than clipping it.
 
 from __future__ import annotations
 
-import platform
 import sys
 from dataclasses import dataclass
 from typing import Final
 
+from dynamisbench.adapters.mujoco.platform_identity import host_machine
 from dynamisbench.adapters.mujoco.squat import contract
 from dynamisbench.domain.spec.capability import Capability
 from dynamisbench.identity import SemanticDigest
@@ -108,6 +108,7 @@ ADAPTER_SOURCE_FILES: Final = (
     "squat/stance.py",
     "squat/worker.py",
     "dependencies.py",
+    "platform_identity.py",
     f"squat/{contract.MODEL_ASSET_PATH}",
 )
 """Every file (relative to ``dynamisbench.adapters.mujoco``) whose bytes are part of the squat
@@ -223,14 +224,15 @@ class SquatAuthorityError(Exception):
 
 def platform_tag() -> str:
     """The qualified platform identity: Windows x86-64 or Linux x86-64, nothing else."""
-    machine = platform.machine().lower()
+    observed_machine = host_machine()
+    machine = observed_machine.lower()
     if sys.platform == "win32" and machine in {"amd64", "x86_64", "x64"}:
         return "windows-x86-64"
     if sys.platform.startswith("linux") and machine in {"x86_64", "amd64"}:
         return "linux-x86-64"
     raise SquatAuthorityError(
         "the squat adapter is qualified on Windows x86-64 and Linux x86-64 only; "
-        f"observed sys.platform={sys.platform!r}, machine={platform.machine()!r}"
+        f"observed sys.platform={sys.platform!r}, machine={observed_machine!r}"
     )
 
 

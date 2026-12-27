@@ -15,11 +15,11 @@ substitute for the model.
 from __future__ import annotations
 
 import hashlib
-import platform
 import sys
 from importlib.resources import files
 from typing import Final
 
+from dynamisbench.adapters.mujoco.platform_identity import host_machine
 from dynamisbench.domain.spec.capability import Capability
 from dynamisbench.identity import SemanticDigest
 
@@ -151,6 +151,7 @@ ADAPTER_SOURCE_FILES: Final = (
     "diagnostics.py",
     "identity.py",
     "physics.py",
+    "platform_identity.py",
     "reference_case.py",
     "reference.py",
     "worker.py",
@@ -236,14 +237,15 @@ def platform_tag() -> str:
     refusal rather than an unlabelled execution, because the environment identity and the
     adapter implementation digest both name this tag.
     """
-    machine = platform.machine().lower()
+    observed_machine = host_machine()
+    machine = observed_machine.lower()
     if sys.platform == "win32" and machine in {"amd64", "x86_64", "x64"}:
         return "windows-x86-64"
     if sys.platform.startswith("linux") and machine in {"x86_64", "amd64"}:
         return "linux-x86-64"
     raise ReferencePlatformError(
         f"the reference adapter is qualified on Windows x86-64 and Linux x86-64 only; "
-        f"observed sys.platform={sys.platform!r}, machine={platform.machine()!r}"
+        f"observed sys.platform={sys.platform!r}, machine={observed_machine!r}"
     )
 
 

@@ -13,7 +13,7 @@
       "cwd": "../..",
       "script": "pnpm run build"
     },
-    "frontendDist": "../../apps/workbench/dist"
+    "frontendDist": "../../workbench/dist"
   },
   "app": {
     "windows": [

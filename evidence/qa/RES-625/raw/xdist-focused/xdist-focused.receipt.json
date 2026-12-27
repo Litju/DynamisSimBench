@@ -1,0 +1,128 @@
+{
+  "schema": "dynamisbench.qa.res625-pytest-stress/1",
+  "label": "xdist-focused",
+  "started_at": "2026-12-27T02:10:02.278714+00:00",
+  "finished_at": "2026-12-27T02:11:41.527988+00:00",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python": "3.12.13",
+  "cwd": "python",
+  "environment": {
+    "DYNAMISBENCH_REQUIRE_MUJOCO": "1"
+  },
+  "pytest_args": [
+    "-n",
+    "4",
+    "--dist",
+    "loadfile",
+    "tests/execution/mujoco/test_adversarial_authority.py",
+    "tests/materialization/test_store.py",
+    "tests/execution/test_platform_identity.py",
+    "-q"
+  ],
+  "runs_requested": 3,
+  "runs_completed": 3,
+  "runs_passed": 3,
+  "runs_failed": 0,
+  "totals": {
+    "tests": 114,
+    "passed": 105,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 9
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "command": [
+        "<python>",
+        "-m",
+        "pytest",
+        "-n",
+        "4",
+        "--dist",
+        "loadfile",
+        "tests/execution/mujoco/test_adversarial_authority.py",
+        "tests/materialization/test_store.py",
+        "tests/execution/test_platform_identity.py",
+        "-q",
+        "--junitxml=<repo>\\evidence\\qa\\RES-625\\raw\\xdist-focused\\xml\\xdist-focused-r1.xml"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_s": 26.011,
+      "counts": {
+        "tests": 38,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 3,
+        "passed": 35
+      },
+      "raw_log": "evidence/qa/RES-625/raw/xdist-focused/raw/xdist-focused-r1.txt",
+      "raw_log_sha256": "ef548fc6907e45cc87f0750ce4fb82e30711cbc85a0bed58d700d2340c2ea8a7",
+      "xml": "evidence/qa/RES-625/raw/xdist-focused/xml/xdist-focused-r1.xml",
+      "summary_tail": "SKIPPED [1] tests\\materialization\\test_store.py:211: this host has no FIFO primitive\nSKIPPED [1] tests\\materialization\\test_store.py:398: this host does not permit a file symlink for the read-path probe\n35 passed, 3 skipped in 24.38s"
+    },
+    {
+      "attempt": 2,
+      "command": [
+        "<python>",
+        "-m",
+        "pytest",
+        "-n",
+        "4",
+        "--dist",
+        "loadfile",
+        "tests/execution/mujoco/test_adversarial_authority.py",
+        "tests/materialization/test_store.py",
+        "tests/execution/test_platform_identity.py",
+        "-q",
+        "--junitxml=<repo>\\evidence\\qa\\RES-625\\raw\\xdist-focused\\xml\\xdist-focused-r2.xml"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_s": 27.729,
+      "counts": {
+        "tests": 38,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 3,
+        "passed": 35
+      },
+      "raw_log": "evidence/qa/RES-625/raw/xdist-focused/raw/xdist-focused-r2.txt",
+      "raw_log_sha256": "aa9cbd9441841a466d74f57479fc2fc9f351ae25a538a0c7a067d7e216c3716e",
+      "xml": "evidence/qa/RES-625/raw/xdist-focused/xml/xdist-focused-r2.xml",
+      "summary_tail": "SKIPPED [1] tests\\materialization\\test_store.py:211: this host has no FIFO primitive\nSKIPPED [1] tests\\materialization\\test_store.py:398: this host does not permit a file symlink for the read-path probe\n35 passed, 3 skipped in 25.88s"
+    },
+    {
+      "attempt": 3,
+      "command": [
+        "<python>",
+        "-m",
+        "pytest",
+        "-n",
+        "4",
+        "--dist",
+        "loadfile",
+        "tests/execution/mujoco/test_adversarial_authority.py",
+        "tests/materialization/test_store.py",
+        "tests/execution/test_platform_identity.py",
+        "-q",
+        "--junitxml=<repo>\\evidence\\qa\\RES-625\\raw\\xdist-focused\\xml\\xdist-focused-r3.xml"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_s": 45.387,
+      "counts": {
+        "tests": 38,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 3,
+        "passed": 35
+      },
+      "raw_log": "evidence/qa/RES-625/raw/xdist-focused/raw/xdist-focused-r3.txt",
+      "raw_log_sha256": "4d9a8e7f37299481a576560e0ea59419a265fba55b1a6900652826c47bb52555",
+      "xml": "evidence/qa/RES-625/raw/xdist-focused/xml/xdist-focused-r3.xml",
+      "summary_tail": "SKIPPED [1] tests\\materialization\\test_store.py:211: this host has no FIFO primitive\nSKIPPED [1] tests\\materialization\\test_store.py:398: this host does not permit a file symlink for the read-path probe\n35 passed, 3 skipped in 42.65s"
+    }
+  ]
+}

@@ -120,6 +120,9 @@ describe("the open-workspace flow", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("The declared workspace roots could not be opened.");
     expect(alert).not.toHaveTextContent(sourceRoot);
+    await user.clear(screen.getByLabelText("Evidence root"));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Open workspace" })).toBeDisabled();
     expect(screen.getByLabelText("Source root")).toHaveValue(sourceRoot);
   });
 

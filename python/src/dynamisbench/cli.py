@@ -67,6 +67,12 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
 
+    workspace = commands.add_parser("workspace", help="Local workspace management.")
+    initialize = workspace.add_subparsers(dest="workspace_command").add_parser(
+        "init", help="Create source and evidence directories under a project directory."
+    )
+    initialize.add_argument("directory", type=Path)
+
     spec = commands.add_parser("spec", help="Specification validation and identity.")
     spec_commands = spec.add_subparsers(dest="spec_command")
     validate = spec_commands.add_parser(
@@ -96,7 +102,15 @@ def build_parser() -> argparse.ArgumentParser:
     compile_command.add_argument("--realization", action="append", default=[], type=Path)
     compile_command.add_argument("--sut", action="append", default=[], type=Path)
     compile_command.add_argument("--environment", action="append", default=[], type=Path)
-    compile_command.add_argument("--factor-case", action="append", default=[], type=Path)
+    cases = compile_command.add_mutually_exclusive_group()
+    cases.add_argument("--factor-case", action="append", default=[], type=Path)
+    cases.add_argument(
+        "--sweep",
+        action="append",
+        default=[],
+        metavar="FACTOR=V1,V2,...",
+        help="Cross explicit levels in canonical units. Repeat once per varied factor.",
+    )
     return parser
 
 
@@ -110,6 +124,18 @@ def main(argv: Sequence[str] | None = None) -> int:
         from dynamisbench.api.server import serve
 
         return serve()
+
+    if getattr(arguments, "workspace_command", None) == "init":
+        from dynamisbench.workspace import WorkspaceError, initialize_workspace
+
+        root: Path = arguments.directory
+        try:
+            initialize_workspace(root / "source", root / "evidence")
+        except (WorkspaceError, OSError):
+            print("dbench: unable to initialize workspace directories", file=sys.stderr)
+            return 2
+        print(_machine_json({"source": "source", "evidence": "evidence"}))
+        return 0
 
     if (
         getattr(arguments, "spec_command", None) is None
@@ -182,6 +208,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             factor_cases = tuple(
                 load_json_model(FactorCase, path) for path in arguments.factor_case
             )
+            if arguments.sweep:
+                from dynamisbench.sweep import grid_cases
+
+                factor_cases = grid_cases(arguments.sweep)
             plan = plan_study(study, context, factor_cases=factor_cases)
             print(_machine_json(plan.model_dump(mode="json")))
             return 0
