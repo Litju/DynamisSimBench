@@ -17,6 +17,7 @@ from dynamisbench.evidence import VerificationResult
 from dynamisbench.normalization.canonical import NormalizationError
 from dynamisbench.pipeline.coordinator import PipelineError, RunCoordinator
 from dynamisbench.pipeline.environments import WorkerEnvironments
+from dynamisbench.pipeline.experiments import ExperimentQueue
 from dynamisbench.pipeline.reading import (
     RunRead,
     execution_bytes,
@@ -396,6 +397,7 @@ class LocalRunService:
 
     def __init__(self, coordinator: RunCoordinator | None = None) -> None:
         self._coordinator = coordinator if coordinator is not None else RunCoordinator()
+        self._experiments = ExperimentQueue(self._coordinator)
 
     @classmethod
     def with_worker_program(cls, program: Path | None) -> LocalRunService:
@@ -406,7 +408,14 @@ class LocalRunService:
         return self._coordinator
 
     def close(self) -> None:
+        self._experiments.close()
         self._coordinator.close()
+
+    def experiment(self, workspace: object, body: Mapping[str, Any]) -> dict[str, Any]:
+        try:
+            return self._experiments.command(_as_workspace(workspace), body)
+        except PipelineError as error:
+            raise RunServiceError("refused", str(error)[:240]) from error
 
     def catalogue(self, workspace: object) -> dict[str, Any]:
         return self._coordinator.catalogue(_as_workspace(workspace))
@@ -445,7 +454,8 @@ class LocalRunService:
             raise RunServiceError("refused", str(error)[:240]) from error
 
     def cancel(self, workspace: object, run_id: str) -> dict[str, Any]:
-        _as_workspace(workspace)
+        if self._coordinator.progress(_as_workspace(workspace), run_id) is None:
+            raise RunServiceError("not_found", "this workspace is not running that run")
         progress = self._coordinator.cancel(run_id)
         if progress is None:
             raise RunServiceError("not_found", "this session is not running that run")

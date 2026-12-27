@@ -10,7 +10,7 @@ as data. Without a service these routes answer 503.
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, Final, Literal, Protocol
+from typing import Annotated, Any, Final, Literal, Protocol
 
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import Field
@@ -35,6 +35,8 @@ class RunService(Protocol):
     """What the composition root provides; every method answers plain JSON-shaped values."""
 
     def catalogue(self, workspace: object) -> dict[str, Any]: ...
+
+    def experiment(self, workspace: object, body: Mapping[str, Any]) -> dict[str, Any]: ...
 
     def preflight(self, workspace: object, body: Mapping[str, Any]) -> dict[str, Any]: ...
 
@@ -63,6 +65,51 @@ class RunConfigurationRequest(ApiModel):
     study_id: str
     case_id: str = "custom"
     values: dict[str, float] = Field(default_factory=dict)
+
+
+class ExperimentCommand(ApiModel):
+    action: Literal["preview", "start", "status", "retry", "cancel"]
+    study_id: str = Field(default="", max_length=128)
+    axes: list[Annotated[str, Field(max_length=4096)]] = Field(default_factory=list, max_length=16)
+    digest: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    ordinal: int | None = Field(default=None, ge=0, lt=128, strict=True)
+    attempt: int | None = Field(default=None, ge=1, le=8, strict=True)
+
+
+class SnapshotDocument(ApiModel):
+    kind: str
+    identifier: str
+    version: str
+    semantic_digest: str
+    canonical_json: str
+
+
+class ExperimentAttempt(ApiModel):
+    state: str
+    run_id: str | None
+    reason: str
+
+
+class ExperimentInstance(ApiModel):
+    ordinal: int
+    case_id: str
+    replicate: int
+    seed: str
+    environment: str
+    fingerprint: str
+    values: dict[str, float]
+    units: dict[str, str]
+    quantities: dict[str, str]
+    exclusion: str
+    attempts: tuple[ExperimentAttempt, ...]
+
+
+class ExperimentView(ApiModel):
+    digest: str
+    documents: tuple[SnapshotDocument, ...]
+    cases: int
+    replicates: int
+    instances: tuple[ExperimentInstance, ...]
 
 
 class CatalogueFactor(ApiModel):
@@ -307,6 +354,24 @@ def _entry(value: Mapping[str, Any]) -> RunEntry:
     payload["metrics"] = _counts(value["metrics"])
     payload["verification"] = _counts(value["verification"])
     return RunEntry(**payload)
+
+
+@run_router.post(
+    "/workspaces/{workspace_id}/experiments",
+    response_model=ExperimentView,
+    responses=_RESPONSES,
+)
+def experiment_route(
+    workspace_id: str,
+    body: ExperimentCommand,
+    registry: RegisteredWorkspace,
+    request: Request,
+    response: Response,
+) -> ExperimentView:
+    response.headers["Cache-Control"] = "no-store"
+    space = _workspace(registry, workspace_id)
+    result = _call(_service(request).experiment, space, body.model_dump())
+    return ExperimentView(**result)
 
 
 @run_router.get(

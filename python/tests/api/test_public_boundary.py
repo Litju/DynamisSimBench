@@ -523,6 +523,7 @@ def test_the_openapi_document_publishes_exactly_the_versioned_routes() -> None:
         f"{API_V1_PREFIX}/workspaces/open",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/artifacts",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/artifacts/{{artifact_id}}",
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/experiments",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/external-results",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/external-results/{{result_id}}",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/external-results/{{result_id}}/samples",
@@ -537,6 +538,7 @@ def test_the_openapi_document_publishes_exactly_the_versioned_routes() -> None:
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/studies",
     ]
     command_paths = {
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/experiments",
         f"{API_V1_PREFIX}/workspaces/open",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/preflight",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/cancel",

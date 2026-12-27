@@ -48,7 +48,10 @@ from dynamisbench.execution.protected_launch import (
     ProtectedRun,
     prepare_protected_route,
 )
-from dynamisbench.execution.protected_squat_profile import build_protected_squat_profile
+from dynamisbench.execution.protected_squat_profile import (
+    build_protected_squat_profile,
+    pin_experiment_configuration,
+)
 from dynamisbench.identity import semantic_sha256
 from dynamisbench.materialization import MaterializationError
 from dynamisbench.pipeline import squat
@@ -128,6 +131,7 @@ class PreparedRun:
     system_under_test: SUTDefinition
     environment: EnvironmentDefinition
     selection: EnvironmentSelection
+    experiment: bool = False
 
 
 def _workspace_key(workspace: Workspace) -> str:
@@ -240,7 +244,13 @@ class RunCoordinator:
     # --- preparation and preflight ------------------------------------------------------
 
     def prepare(
-        self, workspace: Workspace, study_id: str, case_id: str, values: Mapping[str, float]
+        self,
+        workspace: Workspace,
+        study_id: str,
+        case_id: str,
+        values: Mapping[str, float],
+        *,
+        instance: PlannedRun | None = None,
     ) -> PreparedRun:
         """Compile the study for one factor case and select this host's environment."""
         authority = load_workspace_authority(workspace)
@@ -287,6 +297,16 @@ class RunCoordinator:
         planned = [
             run for run in plan.runs if str(run.spec.environment.identifier) == environment_id
         ]
+        if instance is not None:
+            planned = [
+                run
+                for run in planned
+                if run.fingerprint == instance.fingerprint
+                and run.factor_case == instance.factor_case
+                and run.replicate_index == instance.replicate_index
+            ]
+            if not planned:
+                raise PipelineError("The execution inputs no longer match the preview.")
         if len(planned) != 1:
             raise PipelineError(
                 f"the plan has {len(planned)} runs for this host's environment {environment_id!r}"
@@ -352,6 +372,7 @@ class RunCoordinator:
             system_under_test=sut,
             environment=environment,
             selection=selection,
+            experiment=instance is not None,
         )
 
     def preflight(
@@ -448,6 +469,10 @@ class RunCoordinator:
     ) -> dict[str, Any]:
         """Prepare, reserve a run id and execute on a background thread."""
         prepared = self.prepare(workspace, study_id, case_id, values)
+        return self.start_prepared(workspace, prepared)
+
+    def start_prepared(self, workspace: Workspace, prepared: PreparedRun) -> dict[str, Any]:
+        """Reserve and start the exact prepared inputs checked by the caller."""
         with self._lock:
             if self._closed:
                 raise PipelineError("the application is stopping; no run can start")
@@ -462,7 +487,7 @@ class RunCoordinator:
                 daemon=True,
             )
             self._threads[run_id] = thread
-        thread.start()
+            thread.start()
         return progress.as_json_object()
 
     def _route_for(self, prepared: PreparedRun) -> ProtectedExecutionRoute:
@@ -473,6 +498,8 @@ class RunCoordinator:
             engine_version=str(identity["engine_version"]),
             python_version=str(identity["python_version"]),
         )
+        if prepared.experiment:
+            profile = pin_experiment_configuration(profile, prepared.configuration)
         key = profile.digest()
         with self._lock:
             if self._route is not None and self._route_key == key:
