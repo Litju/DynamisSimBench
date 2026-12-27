@@ -290,6 +290,13 @@ test("the laboratory reads, plays, seeks, selects and turns its folios over the 
   const windowCsv = await windowCsvEvent;
   const rows = (await readFile(await windowCsv.path(), "utf8")).trim().split(/\r?\n/).slice(1);
   expect(rows).toEqual(lines.slice(start));
+  for (const [column, stats] of [[1, slice.statistics], [3, slice.comparison.statistics]] as const) {
+    const values = rows.map(row => Number(row.split(",")[column]));
+    const average = values.reduce((sum, value) => sum + value, 0) / values.length;
+    const meanSquare = values.reduce((sum, value) => sum + value ** 2, 0) / values.length;
+    expect(stats.mean).toBeCloseTo(average, 9);
+    expect(stats.rms).toBeCloseTo(Math.sqrt(meanSquare), 9);
+  }
   await windowCsv.delete();
   await windowReport.delete();
   await expect(page.getByText(/— balances/)).toBeVisible();
