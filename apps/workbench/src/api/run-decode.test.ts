@@ -118,6 +118,31 @@ describe("the run list", () => {
   });
 });
 
+const CANONICAL_TRACE = {
+  quantity_id: "q.squat.knee-flexion-left",
+  quantity_version: "1.0.0",
+  label: "Left knee flexion",
+  description: "Angle of the left knee hinge.",
+  unit: "1",
+  frame_id: "joint-hinge",
+  sign_convention: "positive anatomic flexion",
+  sampling_kind: "uniform",
+  time_basis: "relative_to_start",
+  transform: "identity@1.0.0",
+  source: "joint.knee_flexion_l.angle",
+  rows: 3,
+  series_sha256: "a".repeat(64),
+  catalogue_schema: "dynamisbench.canonical-catalogue/1",
+  native_samples_sha256: "b".repeat(64),
+  claim: "First canonical slice claim.",
+  limitations: ["only one quantity is normalized"],
+  samples: [
+    { t: 0, value: 0.4 },
+    { t: 0.01, value: 0.5 },
+    { t: 0.02, value: 0.6 },
+  ],
+};
+
 describe("run evidence", () => {
   it("projects a verified run's seals, provenance, verification and assessment", () => {
     const evidence = decodeRunEvidenceResponse(copy(RUN_EVIDENCE))!;
@@ -145,6 +170,28 @@ describe("run evidence", () => {
     expect(evidence.provenance).toBeNull();
     expect(evidence.verification).toEqual([]);
     expect(evidence.reasons.join(" ")).toMatch(/canonical\/series\.parquet/);
+  });
+
+  it("accepts a verified run's optional canonical trace and refuses a forged one", () => {
+    const withTrace = { ...copy(RUN_EVIDENCE), canonical_trace: structuredClone(CANONICAL_TRACE) };
+    const evidence = decodeRunEvidenceResponse(withTrace)!;
+    expect(evidence.canonical_trace?.quantity_id).toBe("q.squat.knee-flexion-left");
+    expect(evidence.canonical_trace?.unit).toBe("1");
+    expect(evidence.canonical_trace?.rows).toBe(3);
+    expect(evidence.canonical_trace?.samples).toHaveLength(3);
+
+    const shortSamples = {
+      ...copy(RUN_EVIDENCE),
+      canonical_trace: { ...structuredClone(CANONICAL_TRACE), rows: 4 },
+    };
+    expect(decodeRunEvidenceResponse(shortSamples)).toBeNull();
+    const badDigest = {
+      ...copy(RUN_EVIDENCE),
+      canonical_trace: { ...structuredClone(CANONICAL_TRACE), series_sha256: "not-a-digest" },
+    };
+    expect(decodeRunEvidenceResponse(badDigest)).toBeNull();
+    const rejected = { ...copy(RUN_EVIDENCE_REJECTED), canonical_trace: structuredClone(CANONICAL_TRACE) };
+    expect(decodeRunEvidenceResponse(rejected)).toBeNull();
   });
 
   it("refuses a body that calls itself verified without seals or verification", () => {

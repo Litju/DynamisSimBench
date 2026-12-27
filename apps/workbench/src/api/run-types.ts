@@ -195,6 +195,34 @@ export interface VerificationCheckView {
   readonly detail: string;
 }
 
+/** One sample of the RES-569 first canonical quantity slice (time in seconds). */
+export interface CanonicalTraceSample {
+  readonly t: number;
+  readonly value: number;
+}
+
+/** The one canonical quantity trace published with its unit, frame, sign and transform provenance. */
+export interface CanonicalTraceView {
+  readonly quantity_id: string;
+  readonly quantity_version: string;
+  readonly label: string;
+  readonly description: string;
+  readonly unit: string;
+  readonly frame_id: string;
+  readonly sign_convention: string;
+  readonly sampling_kind: string;
+  readonly time_basis: string;
+  readonly transform: string;
+  readonly source: string;
+  readonly rows: number;
+  readonly series_sha256: string;
+  readonly catalogue_schema: string;
+  readonly native_samples_sha256: string;
+  readonly claim: string;
+  readonly limitations: readonly string[];
+  readonly samples: readonly CanonicalTraceSample[];
+}
+
 export interface MetricView {
   readonly metric_id: string;
   readonly quantity_id: string;
@@ -262,4 +290,5 @@ export interface RunEvidenceResponse {
   readonly metrics: readonly MetricView[];
   readonly adapter_checks: readonly AdapterCheckView[];
   readonly claim: string | null;
+  readonly canonical_trace?: CanonicalTraceView | null;
 }

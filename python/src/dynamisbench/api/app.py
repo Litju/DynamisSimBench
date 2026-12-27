@@ -43,6 +43,7 @@ from dynamisbench.api.routing import (
     APPLICATION_NAME,
     v1_router,
 )
+from dynamisbench.api.runs import RUN_SERVICE_ATTRIBUTE, RunService, run_router
 from dynamisbench.api.workspace_registry import WorkspaceRegistry
 from dynamisbench.api.workspaces import workspace_router
 
@@ -62,13 +63,13 @@ qualification suite would be measuring nothing.
 """
 
 
-def create_app() -> FastAPI:
+def create_app(run_service: RunService | None = None) -> FastAPI:
     """Build the DynamisBench application.
 
     Deterministic and side-effect free. Two calls in one process produce two independent
     applications describing the same schema, with their own empty registries and broadcasters,
     and neither call reads the workspace, loads a simulator, touches the filesystem, or opens
-    a socket.
+    a socket. A composition root may hand the factory a run service; the API only adapts it.
     """
     broadcaster = EventBroadcaster()
 
@@ -77,12 +78,15 @@ def create_app() -> FastAPI:
         """Close live event streams when this application stops serving.
 
         Only subscribers are affected: there is no background task to join and no state to
-        flush, because the broadcaster is transient by construction.
+        flush, because the broadcaster is transient by construction. A supplied run service is
+        closed through its own lifecycle method.
         """
         try:
             yield
         finally:
             broadcaster.close()
+            if run_service is not None:
+                run_service.close()
 
     app = FastAPI(
         title=f"{APPLICATION_NAME} API",
@@ -93,6 +97,7 @@ def create_app() -> FastAPI:
     app.include_router(v1_router)
     app.include_router(workspace_router, prefix=API_V1_PREFIX)
     app.include_router(external_results_router, prefix=API_V1_PREFIX)
+    app.include_router(run_router, prefix=API_V1_PREFIX)
     app.include_router(events_router, prefix=API_V1_PREFIX)
     # Packaged diagnostic data is a read-only product surface; it adds no run command,
     # workspace write, simulator import, or scientific authority.
@@ -101,6 +106,7 @@ def create_app() -> FastAPI:
     # own contract — one object out, nothing touched on the way — is unchanged by it.
     setattr(app.state, WORKSPACE_REGISTRY_ATTRIBUTE, WorkspaceRegistry())
     setattr(app.state, EVENT_BROADCASTER_ATTRIBUTE, broadcaster)
+    setattr(app.state, RUN_SERVICE_ATTRIBUTE, run_service)
     install_error_contract(app)
     return app
 

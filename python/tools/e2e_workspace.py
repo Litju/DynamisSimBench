@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import json
 import shutil
+import sys
 from pathlib import Path
 
 from dynamisbench.domain.spec import authority_kind
@@ -39,7 +40,37 @@ def _semantic_digest(path: Path) -> str:
     return document_identity(kind, model).digest.hex
 
 
-def create(root: Path) -> dict[str, str]:
+def _canonical_slice(root: Path) -> dict[str, str]:
+    python_root = str(Path(__file__).resolve().parents[1])
+    if python_root not in sys.path:
+        sys.path.insert(0, python_root)
+    from tools.sealed_squat_fixture import build_execution
+
+    from dynamisbench.pipeline.derivation import derive_run, derived_run_id
+
+    workspace, run_id = build_execution(root)
+    sealed = derive_run(workspace, run_id)
+    source = root / "source"
+    evidence = root / "evidence"
+    scenario = source / "benchmarks" / "scenario"
+    scenario.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(VALID_SCENARIO, scenario / "valid_scenario.json")
+    shutil.copyfile(INVALID_SCENARIO, scenario / "invalid_scenario.json")
+    return {
+        "source_root": str(source),
+        "evidence_root": str(evidence),
+        "valid_reference": VALID_REFERENCE,
+        "invalid_reference": INVALID_REFERENCE,
+        "valid_digest": _semantic_digest(scenario / "valid_scenario.json"),
+        "run_id": run_id,
+        "derived_run_id": derived_run_id(run_id),
+        "derived_evidence_digest": sealed.evidence_digest.hex,
+    }
+
+
+def create(root: Path, *, canonical_slice: bool = False) -> dict[str, str]:
+    if canonical_slice:
+        return _canonical_slice(root)
     source = root / "authority-repository"
     evidence = root / "sealed-evidence"
     initialize_workspace(source, evidence, sources=tuple(SourceCategory))
@@ -61,9 +92,18 @@ def create(root: Path) -> dict[str, str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", required=True, type=Path)
+    parser.add_argument(
+        "--canonical-slice",
+        action="store_true",
+        help="also seal one native squat execution and its derived RES-569 canonical bundle",
+    )
     arguments = parser.parse_args()
     arguments.root.mkdir(parents=True, exist_ok=True)
-    print(json.dumps(create(arguments.root), sort_keys=True))
+    print(
+        json.dumps(
+            create(arguments.root, canonical_slice=arguments.canonical_slice), sort_keys=True
+        )
+    )
     return 0
 
 

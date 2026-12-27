@@ -118,6 +118,14 @@ Neither module is in ``__all__``: the API advertises its application surface, an
 route's read models are reached by the routes that publish them.
 """
 
+RUN_READ_MODULES = ("runs.py",)
+"""The read-only run-evidence routes of the RES-569 canonical slice.
+
+One module, and it is an adapter only: the composition root injects the run service and this
+module imports no layer that decides, seals, plans or derives. It publishes reads only; no
+run command exists here.
+"""
+
 LABORATORY_MODULE = "laboratory.py"
 """The separately bounded, read-only publisher for the packaged diagnostic dataset.
 
@@ -127,12 +135,22 @@ use the already declared Arrow transport.
 """
 
 EXPECTED_MODULES = tuple(
-    sorted((*BOUNDARY_MODULES, *SESSION_MODULES, *READER_MODULES, "events.py", LABORATORY_MODULE))
+    sorted(
+        (
+            *BOUNDARY_MODULES,
+            *SESSION_MODULES,
+            *READER_MODULES,
+            "events.py",
+            LABORATORY_MODULE,
+            *RUN_READ_MODULES,
+        )
+    )
 )
-"""The union of the three groups plus event transport and the static lab publisher.
+"""The union of the four groups plus event transport and the static lab publisher.
 
 ``events.py`` owns the application-instance broadcaster. ``laboratory.py`` is the pinned,
-read-only diagnostic dataset publisher. Both are explicit reviewed additions to the boundary.
+read-only diagnostic dataset publisher. ``runs.py`` publishes read-only run evidence through
+an injected service. All are explicit reviewed additions to the boundary.
 """
 
 FORBIDDEN_ENGINE_MODULES = frozenset(
@@ -337,6 +355,7 @@ def test_no_digest_reaches_an_api_module_directly(filename: str) -> None:
         ("events.py", ALLOWED_EXTERNAL_SURFACE),
         (LABORATORY_MODULE, ALLOWED_EXTERNAL_SURFACE),
         ("external_results.py", ALLOWED_EXTERNAL_SURFACE),
+        ("runs.py", ALLOWED_EXTERNAL_SURFACE),
     ],
 )
 def test_the_api_package_has_a_closed_external_surface(
@@ -471,9 +490,12 @@ def test_the_module_set_is_the_whole_package() -> None:
     assert LABORATORY_MODULE not in set(BOUNDARY_MODULES)
     assert LABORATORY_MODULE not in set(SESSION_MODULES)
     assert LABORATORY_MODULE not in set(READER_MODULES)
-    assert len(BOUNDARY_MODULES) + len(SESSION_MODULES) + len(READER_MODULES) + 2 == len(
-        EXPECTED_MODULES
-    )
+    assert len(BOUNDARY_MODULES) + len(SESSION_MODULES) + len(READER_MODULES) + len(
+        RUN_READ_MODULES
+    ) + 2 == len(EXPECTED_MODULES)
+    assert set(RUN_READ_MODULES) & set(BOUNDARY_MODULES) == set()
+    assert set(RUN_READ_MODULES) & set(SESSION_MODULES) == set()
+    assert set(RUN_READ_MODULES) & set(READER_MODULES) == set()
 
 
 def _openapi() -> dict[str, Any]:
@@ -481,11 +503,11 @@ def _openapi() -> dict[str, Any]:
 
 
 def test_the_openapi_document_publishes_exactly_the_versioned_routes() -> None:
-    """Versioned source/workspace and read-only Laboratory routes; no new run commands.
+    """Versioned source/workspace and read-only Laboratory/evidence routes; no run command.
 
     Stated as a closed set, so an unversioned route or a second namespace fails here instead
     of quietly becoming a public interface. The only non-GET verb is root selection. M1 adds
-    GET-only packaged diagnostic routes; there are no workspace run or write routes.
+    GET-only packaged diagnostic routes; RES-569 adds GET-only sealed run-evidence reads.
     """
     paths = _openapi()["paths"]
     assert sorted(paths) == [
@@ -503,6 +525,8 @@ def test_the_openapi_document_publishes_exactly_the_versioned_routes() -> None:
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/external-results",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/external-results/{{result_id}}",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/external-results/{{result_id}}/samples",
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs",
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/evidence",
     ]
     for path, operations in paths.items():
         expected = ["post"] if path.endswith("/open") else ["get"]

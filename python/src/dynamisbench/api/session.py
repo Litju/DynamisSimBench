@@ -49,6 +49,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from dynamisbench.api.app import create_app
 from dynamisbench.api.errors import ErrorCode, envelope
+from dynamisbench.api.runs import RunService
 
 SESSION_CREDENTIAL_VARIABLE = "DYNAMISBENCH_SESSION_TOKEN"
 """Where the desktop session puts the credential.
@@ -319,12 +320,16 @@ class SessionAuthentication:
         await self.application(scope, receive, send)
 
 
-def secured_application(credential: SessionCredential, origins: tuple[str, ...]) -> FastAPI:
+def secured_application(
+    credential: SessionCredential,
+    origins: tuple[str, ...],
+    run_service: RunService | None = None,
+) -> FastAPI:
     """The application the session serves: ``create_app()`` plus the session's own policy.
 
     ``create_app()`` is called and returned, unchanged and unserved — DB-2.1's factory is
     still the whole application, and this adds no route, no schema change and no second
-    namespace.
+    namespace. The composition root may hand it the run service it built.
 
     Order is the whole design. The two middlewares are registered authentication first and
     CORS second, which makes CORS the outer one: a *preflight* is answered by CORS itself and
@@ -337,7 +342,7 @@ def secured_application(credential: SessionCredential, origins: tuple[str, ...])
     the whole session proof, and a cookie would be a second one that a browser sends without
     the page asking.
     """
-    application = create_app()
+    application = create_app(run_service=run_service)
     application.add_middleware(SessionAuthentication, credential=credential)
     application.add_middleware(
         CORSMiddleware,
