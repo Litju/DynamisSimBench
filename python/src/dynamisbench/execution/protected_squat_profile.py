@@ -269,8 +269,11 @@ class PinnedSquatProfile(PinnedReferenceProfile):
             refusals.append("duration")
         return tuple(refusals)
 
+    def _factor_value(self, factor_id: str) -> float:
+        return _FACTORS[factor_id].nominal
+
     def authority_refusals(self, request: WorkerRequest) -> tuple[str, ...]:
-        """The request fields that are not the pinned nominal squat authority."""
+        """The request fields that differ from the exact protected profile."""
         refusals: list[str] = []
 
         def check(label: str, observed: object, expected: object) -> None:
@@ -368,8 +371,75 @@ class PinnedSquatProfile(PinnedReferenceProfile):
                 pins.REALIZATION_ID,
             )
             check(f"{factor_id} parameter", assignment.target.parameter, domain.parameter)
-            check(f"{factor_id} value", assignment.value, domain.nominal)
+            check(f"{factor_id} value", assignment.value, self._factor_value(factor_id))
         return tuple(refusals)
+
+
+class ExperimentSquatProfile(PinnedSquatProfile):
+    """A fixed-model configuration. The exact assignments enter the supervisor digest."""
+
+    factors: tuple[tuple[str, float], ...]
+
+    def _factor_value(self, factor_id: str) -> float:
+        return dict(self.factors)[factor_id]
+
+    def native_record_refusals(
+        self, record: dict[str, Any], request: WorkerRequest
+    ) -> tuple[str, ...]:
+        errors = super().native_record_refusals(record, request)
+        config = case.configuration_from_values(dict(self.factors))
+        if record.get("configuration") != config.as_json_object():
+            return (*errors, "configuration")
+        return errors
+
+
+def experiment_clock(config: case.SquatConfiguration) -> tuple[int, float]:
+    """Predict exact step count for on-schedule transitions on the worker's clock.
+
+    PhaseMachine uses a 1e-12 boundary allowance. The engine's final return check
+    uses elapsed >= return_s without that allowance. Accumulate the binary64 clock
+    step by step, never infer the budget from a worker result. A delayed transition
+    that changes the end step remains outside this profile.
+    """
+    dt = config.timestep_s
+    plan = movement.REPETITION
+    durations = (
+        plan.standing_s,
+        config.descent_s,
+        plan.bottom_pause_s,
+        config.ascent_s,
+        plan.return_s,
+    )
+    steps = 0
+    current = 0.0
+    for i, duration in enumerate(durations):
+        start = current
+        threshold = duration if i == len(durations) - 1 else duration - 1e-12
+        while current - start < threshold:
+            steps += 1
+            current += dt
+    if steps // round(_SAMPLE_PERIOD_S / dt) + 1 != 551:
+        raise ValueError("Changed duration requires a different native output descriptor.")
+    return steps, current
+
+
+def pin_experiment_configuration(
+    profile: PinnedSquatProfile, values: dict[str, float]
+) -> PinnedSquatProfile:
+    """Keep the ADR-027 descriptor, 551 rows, adapter, assets and budgets unchanged."""
+    config = case.configuration_from_values(values)
+    if values == {key: domain.nominal for key, domain in _FACTORS.items()}:
+        return profile
+    steps, duration = experiment_clock(config)
+    return ExperimentSquatProfile.model_validate(
+        {
+            **profile.model_dump(),
+            "factors": tuple(sorted(values.items())),
+            "timestep_s": config.timestep_s,
+            "steps": steps,
+            "duration_s": duration,
+        }
+    )
 
 
 def build_protected_squat_profile(
