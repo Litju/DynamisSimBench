@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import shutil
+import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -80,6 +81,68 @@ def test_concurrent_materializations_converge_on_one_manifest_and_object(
     assert len(_manifest_files(materialization_store)) == 1
     asset = results[0].manifest.assets[0]
     assert materialization_store.object_path(asset.observed_sha256).is_file()
+
+
+def test_publisher_waits_on_an_empty_digest_lock_without_writing_it(
+    materialization_store: MaterializationStore,
+) -> None:
+    payload = b"uninitialized lock file regression"
+    digest = hashlib.sha256(payload).hexdigest()
+    materialization_store.ensure_layout()
+    lock_path = materialization_store.root / "locks" / f"{digest}.lock"
+    flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_BINARY", 0)
+    descriptor = os.open(lock_path, flags, 0o600)
+    started = threading.Event()
+    entered = threading.Event()
+    errors: list[BaseException] = []
+
+    def publish() -> None:
+        started.set()
+        try:
+            materialization_store.publish_bytes(
+                payload,
+                expected_sha256=digest,
+                max_bytes=1024,
+            )
+        except BaseException as error:  # noqa: BLE001 - the test records any failure
+            errors.append(error)
+        finally:
+            entered.set()
+
+    if os.name == "nt":
+        import msvcrt
+
+        os.lseek(descriptor, 0, os.SEEK_SET)
+        msvcrt.locking(descriptor, msvcrt.LK_LOCK, 1)
+    else:
+        import fcntl
+
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+
+    thread = threading.Thread(target=publish)
+    thread.start()
+    try:
+        assert started.wait(timeout=5)
+        # An old publisher wrote a marker byte into this still-empty lock file before
+        # acquiring the lock, colliding with the held byte-range lock on Windows.
+        assert not entered.wait(timeout=0.5)
+        assert thread.is_alive()
+        assert errors == []
+    finally:
+        if os.name == "nt":
+            os.lseek(descriptor, 0, os.SEEK_SET)
+            msvcrt.locking(descriptor, msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(descriptor, fcntl.LOCK_UN)
+        os.close(descriptor)
+    assert entered.wait(timeout=10)
+    thread.join(timeout=10)
+    assert not thread.is_alive()
+    assert errors == []
+    assert lock_path.stat().st_size == 0
+    assert materialization_store.object_path(digest).read_bytes() == payload
 
 
 def test_existing_corrupt_object_is_refused_not_overwritten(
