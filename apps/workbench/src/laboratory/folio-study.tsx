@@ -117,8 +117,8 @@ function NoWorkspace() {
           that contains a study, then choose <em>Open in the laboratory</em> in its Simulation Laboratory mode.
         </p>
         <p className="lab-marginal">
-          M1 publishes the packaged diagnostic back-squat recordings only. Workspace study
-          authoring and execution remain unavailable until their production authority is accepted.
+          Workspace studies are read from source documents and executed by the local run
+          service; the packaged diagnostic back-squat recordings remain available separately.
         </p>
         <p>
           <Link to="/" className="lab-link">

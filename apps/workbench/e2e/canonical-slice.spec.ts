@@ -173,3 +173,83 @@ test("the Evidence folio reads the sealed canonical slice with its accessible tr
   ).toHaveText("does not verify");
   expect(network.offenses).toEqual([]);
 });
+
+test("the Study & Runs folio reopens a verified run and verifies evidence before replay", async ({
+  page,
+  canonicalHarness,
+  network,
+}) => {
+  test.setTimeout(180_000);
+  const runId = canonicalHarness.workspace.runId;
+  if (runId === null) {
+    throw new Error("the canonical fixture did not publish its sealed run id");
+  }
+  const failures: string[] = [];
+  page.on("pageerror", (error) => failures.push(String(error)));
+  page.on("console", (message) => {
+    if (message.type() === "error") failures.push(message.text());
+  });
+  const requested: string[] = [];
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname.startsWith("/api/v1/workspaces/")) requested.push(url.pathname);
+  });
+
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.getByLabel("Source root").fill(canonicalHarness.workspace.sourceRoot);
+  await page.getByLabel("Evidence root").fill(canonicalHarness.workspace.evidenceRoot);
+  await page.getByRole("button", { name: "Open workspace", exact: true }).click();
+  await page.waitForURL(/\/workspace\/[A-Za-z0-9_-]+$/);
+  const workspaceId = new URL(page.url()).pathname.split("/").pop() ?? "";
+  await expect(
+    page.getByRole("listbox", { name: "Workspace artifacts" }).getByRole("option").first(),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "Open in the laboratory", exact: true }).click();
+  await page.waitForURL(/\/laboratory\?workspace=/);
+  await expect(page.getByRole("heading", { name: "Biomechanics Laboratory", exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+
+  const folios = page.getByRole("navigation", { name: "Folios" });
+  await folios.getByRole("button", { name: /Study & Runs/ }).click();
+  await expect(page.getByRole("heading", { name: "Study & model", exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByLabel("Study", { exact: true })).toHaveValue("st.squat.configuration");
+  const runs = page.getByRole("table", { name: "Runs" });
+  await expect(runs.locator('tr[data-status="verified"]')).toContainText(runId);
+
+  const play = page.getByRole("button", { name: `Play ${runId}` });
+  await expect(play).toBeEnabled();
+  await play.click();
+  await expect(page.getByTestId("stage-hud")).toBeVisible({ timeout: 30_000 });
+  const provenance = page.getByLabel("Provenance", { exact: true });
+  await expect(provenance).toHaveAttribute("data-source", "run");
+  await expect(provenance).toContainText("551 frames @ 100 Hz");
+  await expect(provenance).toContainText("execution and derived bundles re-verified on read");
+  await expect
+    .poll(() => requested)
+    .toContain(`/api/v1/workspaces/${workspaceId}/runs/${runId}/recording`);
+  await expect
+    .poll(() => requested)
+    .toContain(`/api/v1/workspaces/${workspaceId}/runs/${runId}/model`);
+  await expect
+    .poll(() => requested)
+    .toContain(`/api/v1/workspaces/${workspaceId}/runs/${runId}/frames/pose`);
+
+  await folios.getByRole("button", { name: /Evidence/ }).click();
+  const trace = page.locator("section", {
+    has: page.getByRole("heading", { name: "Canonical trace", exact: true }),
+  });
+  await expect(trace).toBeVisible({ timeout: 30_000 });
+  await expect(trace).toContainText("q.squat.knee-flexion-left @ 1.0.0");
+  await expect(page.getByRole("table", { name: "Canonical trace" }).locator("tbody tr")).toHaveCount(
+    551,
+  );
+
+  expect(await page.content()).not.toContain(canonicalHarness.sidecar.credential);
+  expect(await page.content()).not.toContain(canonicalHarness.workspace.sourceRoot);
+  expect(await page.content()).not.toContain(canonicalHarness.workspace.evidenceRoot);
+  expect(network.offenses).toEqual([]);
+  expect(failures).toEqual([]);
+});
