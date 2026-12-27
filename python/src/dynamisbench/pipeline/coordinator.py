@@ -75,6 +75,10 @@ class PipelineError(Exception):
     """A run request cannot be prepared: bounded, operator-readable, no path."""
 
 
+class RunBusy(PipelineError):
+    """The worker is in use. A queued attempt can wait without consuming a retry."""
+
+
 @dataclass(slots=True)
 class RunProgress:
     """The operator-visible progress of one run this session started."""
@@ -97,13 +101,16 @@ class RunProgress:
 
     def as_json_object(self) -> dict[str, Any]:
         end = self.finished if self.finished is not None else time.monotonic()
+        state = self.state
+        if self.cancel.is_set() and state in _ACTIVE:
+            state = "canceling"
         return {
             "run_id": self.run_id,
             "study_id": self.study_id,
             "case_id": self.case_id,
             "configuration": dict(self.configuration),
-            "state": self.state,
-            "active": self.state in _ACTIVE,
+            "state": state,
+            "active": state in _ACTIVE,
             "lifecycle": list(self.lifecycle),
             "refusals": list(self.refusals),
             "message": self.message,
@@ -131,7 +138,7 @@ class PreparedRun:
     system_under_test: SUTDefinition
     environment: EnvironmentDefinition
     selection: EnvironmentSelection
-    experiment: bool = False
+    experiment: dict[str, Any] | None = None
 
 
 def _workspace_key(workspace: Workspace) -> str:
@@ -250,13 +257,21 @@ class RunCoordinator:
         case_id: str,
         values: Mapping[str, float],
         *,
-        instance: PlannedRun | None = None,
+        snapshot: StudyPlan | None = None,
+        ordinal: int = 0,
+        attempt: int = 1,
     ) -> PreparedRun:
         """Compile the study for one factor case and select this host's environment."""
         authority = load_workspace_authority(workspace)
         study = authority.study(study_id)
         if study is None:
             raise PipelineError(f"the workspace has no valid study {study_id!r}")
+        instance = snapshot.runs[ordinal] if snapshot is not None else None
+        if snapshot is not None and (
+            sum(s.study_id == study_id for s in authority.studies) != 1
+            or semantic_sha256(study) != snapshot.study.semantic_digest
+        ):
+            raise PipelineError("Study changed after preview. Recompile before execution.")
         if len(study.realizations) != 1:
             raise PipelineError("the study must name exactly one realization to be run here")
         reference = study.realizations[0]
@@ -286,6 +301,26 @@ class RunCoordinator:
                 systems_under_test=authority.systems_under_test,
                 environments=authority.environments,
             )
+            if instance is not None:
+                benchmark_ref = context.resolve_benchmark(study.benchmarks[0])
+                if (
+                    benchmark_ref.reference.semantic_digest
+                    != instance.spec.benchmark.semantic_digest
+                ):
+                    raise PipelineError(
+                        "Benchmark changed after preview. Recompile before execution."
+                    )
+                # The study and benchmark fix the entire expansion cardinality.
+                # Bound the single-case recompile even for a changed workspace.
+                if (
+                    len(benchmark_ref.definition.scenarios)
+                    * len(study.environments)
+                    * len(study.systems_under_test)
+                    * study.replicates
+                    * len(study.seeds)
+                    > 128
+                ):
+                    raise PipelineError("Experiment expansion exceeds 128 instances.")
             plan = plan_study(study, context, factor_cases=(factor_case,))
         except (PlanningError, ValueError) as error:
             raise PipelineError(f"the study could not be planned: {str(error)[:300]}") from error
@@ -372,7 +407,15 @@ class RunCoordinator:
             system_under_test=sut,
             environment=environment,
             selection=selection,
-            experiment=instance is not None,
+            experiment={
+                "plan_digest": semantic_sha256(snapshot).hex,
+                "ordinal": ordinal,
+                "replicate": planned_run.replicate_index,
+                "attempt": attempt,
+                "seed": str(planned_run.spec.seed),
+            }
+            if snapshot is not None
+            else None,
         )
 
     def preflight(
@@ -477,7 +520,7 @@ class RunCoordinator:
             if self._closed:
                 raise PipelineError("the application is stopping; no run can start")
             if any(progress.state in _ACTIVE for progress in self._runs.values()):
-                raise PipelineError("a run is already executing in this session; wait or cancel it")
+                raise RunBusy("a run is already executing in this session; wait or cancel it")
             run_id = self._next_run_id(workspace, prepared, reserve=True)
             progress = self._runs[run_id]
             thread = threading.Thread(
@@ -628,6 +671,7 @@ class RunCoordinator:
                     progress.run_id,
                     case_id=prepared.case_id,
                     study=study,
+                    experiment=prepared.experiment,
                 )
             except DerivationError as error:
                 progress.state = "failed"
@@ -668,9 +712,9 @@ class RunCoordinator:
             progress = self._runs.get(run_id)
         if progress is None:
             return None
+        # The execution thread alone publishes states. A simultaneous terminal
+        # publication must never be overwritten by a late cancellation request.
         progress.cancel.set()
-        if progress.state in _ACTIVE:
-            progress.state = "canceling"
         return progress.as_json_object()
 
     def progress(self, workspace: Workspace, run_id: str) -> dict[str, Any] | None:

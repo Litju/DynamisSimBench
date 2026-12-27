@@ -185,6 +185,7 @@ def derive_run(
     *,
     case_id: str = "sealed-execution",
     study: Mapping[str, str] | None = None,
+    experiment: Mapping[str, Any] | None = None,
 ) -> SealResult:
     """Normalize and seal the derived evidence of one successful sealed squat execution."""
     try:
@@ -327,6 +328,7 @@ def derive_run(
                     "version": pins.REALIZATION_VERSION,
                 },
                 **({"study": dict(study)} if study is not None else {}),
+                **({"experiment": dict(experiment)} if experiment is not None else {}),
                 "claim": squat.CANONICAL_SLICE_CLAIM,
             }
         ),

@@ -13,7 +13,7 @@ from dynamisbench.execution.protected_squat_profile import experiment_clock
 from dynamisbench.identity import canonical_semantic_bytes, semantic_sha256
 from dynamisbench.pipeline import squat
 from dynamisbench.pipeline.authority import load_workspace_authority
-from dynamisbench.pipeline.coordinator import PipelineError, RunCoordinator
+from dynamisbench.pipeline.coordinator import PipelineError, RunBusy, RunCoordinator
 from dynamisbench.planning import PlanningContext, plan_study
 from dynamisbench.planning.errors import PlanningError
 from dynamisbench.planning.plan import PlannedRun, StudyPlan
@@ -26,7 +26,10 @@ MAX_BATCHES = 16
 
 
 def _local(run: PlannedRun) -> bool:
-    return str(run.spec.environment.identifier) == pins.environment_id_for(pins.platform_tag())
+    try:
+        return str(run.spec.environment.identifier) == pins.environment_id_for(pins.platform_tag())
+    except pins.SquatAuthorityError:
+        return False
 
 
 def _values(run: PlannedRun) -> dict[str, float]:
@@ -199,10 +202,12 @@ class ExperimentQueue:
         self.batches: dict[tuple[str, str, str], Batch] = {}
         self.worker: threading.Thread | None = None
         self.closed = False
+        self.stopping = threading.Event()
 
     def close(self) -> None:
         with self.lock:
             self.closed = True
+            self.stopping.set()
             worker = self.worker
         if worker is not None:
             worker.join(2)
@@ -295,7 +300,9 @@ class ExperimentQueue:
                     str(batch.plan.study.identifier),
                     row["case_id"],
                     row["values"],
-                    instance=batch.plan.runs[index],
+                    snapshot=batch.plan,
+                    ordinal=index,
+                    attempt=len(batch.attempts[index]),
                 )
                 if prepared.plan.study != batch.plan.study:
                     raise PipelineError("Study changed after preview. Recompile before execution.")
@@ -319,6 +326,11 @@ class ExperimentQueue:
                         )
                     if not progress["active"]:
                         break
+            except RunBusy:
+                with self.lock:
+                    if attempt.state == "preparing":
+                        attempt.state = "queued"
+                self.stopping.wait(0.5)
             except Exception as error:  # noqa: BLE001 - keep the remaining queue operable
                 with self.lock:
                     if attempt.state != "canceled":
