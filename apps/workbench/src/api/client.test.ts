@@ -475,7 +475,7 @@ describe("what an error may carry", () => {
       // The message is composed from the status and the code, and the envelope's own message
       // carried the credential, so it is not retained in any field at all.
       expect(parsed.message).toBe(
-        "The DynamisBench application API refused the request (500 internal_error).",
+        "The DynamisSimBench application API refused the request (500 internal_error).",
       );
       expect(parsed.apiMessage).toBeNull();
       expect(parsed.message).not.toContain(FIXTURE_CREDENTIAL);

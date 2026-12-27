@@ -544,7 +544,7 @@ export class LaboratoryScene {
     this.setPalette(palette);
   }
 
-  /** Re-colour every material for a ground (Studiolo or Vellum). */
+  /** Re-colour every material for the current theme. */
   setPalette(palette: Palette): void {
     const m = this.materials;
     this.scene.background = new THREE.Color(palette.stage);

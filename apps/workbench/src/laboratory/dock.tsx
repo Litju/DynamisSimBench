@@ -121,10 +121,10 @@ export function plotDefinition(
         unit: "deg",
         digits: 1,
         series: [
-          { key: "knee", label: "knee", values: column(kinematics, "knee_flexion_l.angle_deg"), color: "var(--codex-lapis)" },
-          { key: "hip", label: "hip", values: column(kinematics, "hip_flexion_l.angle_deg"), color: "var(--codex-ochre)" },
-          { key: "ankle", label: "ankle", values: column(kinematics, "ankle_dorsiflexion_l.angle_deg"), color: "var(--codex-verdigris)" },
-          { key: "knee-ref", label: "knee ref", values: column(kinematics, "knee_flexion_l.reference_deg"), color: "var(--codex-ink-2)", dashed: true, width: 1.1 },
+          { key: "knee", label: "knee", values: column(kinematics, "knee_flexion_l.angle_deg"), color: "var(--dy-ember)" },
+          { key: "hip", label: "hip", values: column(kinematics, "hip_flexion_l.angle_deg"), color: "var(--dy-iris)" },
+          { key: "ankle", label: "ankle", values: column(kinematics, "ankle_dorsiflexion_l.angle_deg"), color: "var(--dy-plum)" },
+          { key: "knee-ref", label: "knee ref", values: column(kinematics, "knee_flexion_l.reference_deg"), color: "var(--dy-soft)", dashed: true, width: 1.1 },
         ],
       };
     case "kinetics":
@@ -134,10 +134,10 @@ export function plotDefinition(
         digits: 1,
         note: "extensor moment = −τ about each flexion axis (left side)",
         series: [
-          { key: "knee", label: "knee", values: negate(column(kinetics, "knee_flexion_l.torque_nm")), color: "var(--codex-sanguine)" },
-          { key: "hip", label: "hip", values: negate(column(kinetics, "hip_flexion_l.torque_nm")), color: "var(--codex-gold)" },
-          { key: "lumbar", label: "lumbar", values: negate(column(kinetics, "lumbar_flexion.torque_nm")), color: "var(--codex-ink-2)", dashed: true },
-          { key: "ankle", label: "ankle", values: negate(column(kinetics, "ankle_dorsiflexion_l.torque_nm")), color: "var(--codex-verdigris)" },
+          { key: "knee", label: "knee", values: negate(column(kinetics, "knee_flexion_l.torque_nm")), color: "var(--dy-ember)" },
+          { key: "hip", label: "hip", values: negate(column(kinetics, "hip_flexion_l.torque_nm")), color: "var(--dy-iris)" },
+          { key: "lumbar", label: "lumbar", values: negate(column(kinetics, "lumbar_flexion.torque_nm")), color: "var(--dy-soft)", dashed: true },
+          { key: "ankle", label: "ankle", values: negate(column(kinetics, "ankle_dorsiflexion_l.torque_nm")), color: "var(--dy-plum)" },
         ],
       };
     case "ground": {
@@ -148,12 +148,12 @@ export function plotDefinition(
         digits: 3,
         note: "both feet over the published weight; plan = the internal model's prediction",
         series: [
-          { key: "measured", label: "measured", values: vertical, color: "var(--codex-sanguine)" },
+          { key: "measured", label: "measured", values: vertical, color: "var(--dy-ember)" },
           {
             key: "plan",
             label: "internal-model plan",
             values: mapColumn(column(kinetics, "grf_planned_vertical_n"), (value) => value / weightN),
-            color: "var(--codex-ink-2)",
+            color: "var(--dy-soft)",
             dashed: true,
             width: 1.2,
           },
@@ -166,8 +166,8 @@ export function plotDefinition(
         unit: "mm",
         digits: 0,
         series: [
-          { key: "cop", label: "CoP margin", values: millimetres(column(kinetics, "cop_margin_m")), color: "var(--codex-verdigris)" },
-          { key: "xcom", label: "XCoM margin", values: millimetres(column(kinetics, "xcom_margin_m")), color: "var(--codex-lapis)" },
+          { key: "cop", label: "CoP margin", values: millimetres(column(kinetics, "cop_margin_m")), color: "var(--dy-ember)" },
+          { key: "xcom", label: "XCoM margin", values: millimetres(column(kinetics, "xcom_margin_m")), color: "var(--dy-iris)" },
         ],
       };
     case "contact":
@@ -176,11 +176,11 @@ export function plotDefinition(
         unit: "N",
         digits: 0,
         series: [
-          { key: "heel-lateral", label: "heel lat.", values: column(kinetics, "contact.l_heel_lateral.normal_n"), color: "var(--codex-verdigris)" },
-          { key: "heel-medial", label: "heel med.", values: column(kinetics, "contact.l_heel_medial.normal_n"), color: "var(--codex-verdigris)", dashed: true },
-          { key: "met1", label: "met 1", values: column(kinetics, "contact.l_met1.normal_n"), color: "var(--codex-lapis)" },
-          { key: "met5", label: "met 5", values: column(kinetics, "contact.l_met5.normal_n"), color: "var(--codex-lapis)", dashed: true },
-          { key: "hallux", label: "hallux", values: column(kinetics, "contact.l_hallux.normal_n"), color: "var(--codex-gold)" },
+          { key: "heel-lateral", label: "heel lat.", values: column(kinetics, "contact.l_heel_lateral.normal_n"), color: "var(--dy-ember)" },
+          { key: "heel-medial", label: "heel med.", values: column(kinetics, "contact.l_heel_medial.normal_n"), color: "var(--dy-ember)", dashed: true },
+          { key: "met1", label: "met 1", values: column(kinetics, "contact.l_met1.normal_n"), color: "var(--dy-iris)" },
+          { key: "met5", label: "met 5", values: column(kinetics, "contact.l_met5.normal_n"), color: "var(--dy-iris)", dashed: true },
+          { key: "hallux", label: "hallux", values: column(kinetics, "contact.l_hallux.normal_n"), color: "var(--dy-plum)" },
         ],
       };
     case "energy":
@@ -190,7 +190,7 @@ export function plotDefinition(
         digits: 0,
         note: "Σ τ·ω over all joint actuators",
         series: [
-          { key: "power", label: "actuator power", values: column(kinetics, "actuator_power_w"), color: "var(--codex-sanguine)" },
+          { key: "power", label: "actuator power", values: column(kinetics, "actuator_power_w"), color: "var(--dy-ember)" },
         ],
       };
   }
@@ -210,8 +210,8 @@ function ComparePlot() {
   const t = other !== undefined && other.count > frames.kinematics.count ? other.t : frames.kinematics.t;
   const series = useMemo<PlotSeries[]>(
     () => [
-      { key: "this", label: "this recording", values: column(frames.kinematics, "knee_flexion_l.angle_deg"), color: "var(--codex-lapis)" },
-      { key: "other", label: otherLabel, values: column(other, "knee_flexion_l.angle_deg"), color: "var(--codex-sanguine)", dashed: true },
+      { key: "this", label: "this recording", values: column(frames.kinematics, "knee_flexion_l.angle_deg"), color: "var(--dy-ember)" },
+      { key: "other", label: otherLabel, values: column(other, "knee_flexion_l.angle_deg"), color: "var(--dy-iris)", dashed: true },
     ],
     [frames.kinematics, other, otherLabel],
   );

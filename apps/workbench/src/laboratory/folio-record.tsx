@@ -26,6 +26,7 @@ import type {
   RunListResponse,
 } from "../api/run-types";
 import { useLabData } from "./data";
+import { Plot } from "./plot";
 import { Seal } from "./folio-analysis";
 import { LIVE_WORKSPACE_RUN_EVIDENCE_AVAILABLE } from "./m1-capabilities";
 import { formatNumber, shortDigest } from "./series";
@@ -88,16 +89,16 @@ export function RecordFolio() {
       {workspaceId !== null ? (
         <div className="lab-evidence-select">
           <label className="lab-field">
-            <span>Inspect</span>
+            <span>Evidence of</span>
             <select
               aria-label="Evidence of"
-              value={target ?? ""}
+              value={evidenceRunId ?? ""}
               onChange={(event) => inspectEvidence(event.target.value === "" ? null : event.target.value)}
             >
-              <option value="">{ref.source === "dataset" ? "the packaged recording on show" : "the run on show"}</option>
+              <option value="">{ref.source === "dataset" ? "the packaged recording on stage" : "the run on stage"}</option>
               {runIds.map((id) => (
                 <option key={id} value={id}>
-                  run {id}
+                  {id}
                 </option>
               ))}
             </select>
@@ -227,10 +228,11 @@ function DatasetEvidence() {
 
       <section className="lab-card lab-colophon" aria-labelledby="colophon-title">
         <h2 id="colophon-title" className="lab-card-title lab-display">
-          Colophon
+          Claims and limits
         </h2>
         <h3 className="lab-rubric">Claim</h3>
-        <p>{index.claim}</p>
+        <p className="lab-note">Original dataset wording</p>
+        <blockquote>{index.claim}</blockquote>
         {recording.kind !== "nominal" && <p className="lab-note">{recording.description}</p>}
         <h3 className="lab-rubric">Limitations</h3>
         <ul>
@@ -291,7 +293,7 @@ function RunEvidence({ workspaceId, runId }: { workspaceId: string; runId: strin
       </section>
     );
   }
-  if (evidence.data === undefined) {
+  if (evidence.isFetching || evidence.isPaused || evidence.data === undefined) {
     return (
       <p className="lab-marginal" aria-busy="true">
         re-verifying {runId} from its seals…
@@ -431,7 +433,7 @@ export function RunEvidenceView({ evidence, verifiedAt }: { evidence: RunEvidenc
           </ul>
         ) : null}
         <p className="lab-marginal">
-          re-verified by the run service from the sealed bundles at {new Date(verifiedAt).toLocaleTimeString("en-GB")}
+          Read back by the run service at {new Date(verifiedAt).toLocaleTimeString("en-GB")}
           {evidence.case_id === null ? " · no case could be read" : ` · case ${evidence.case_id}`}
         </p>
       </section>
@@ -571,11 +573,9 @@ export function RunEvidenceView({ evidence, verifiedAt }: { evidence: RunEvidenc
           {evidence.failure !== null ? <p className="lab-refusal">{evidence.failure}</p> : null}
         </section>
 
-        {evidence.canonical_trace ? <CanonicalTrace trace={evidence.canonical_trace} /> : null}
-
         <section className="lab-card lab-colophon" aria-labelledby="run-colophon-title">
           <h2 id="run-colophon-title" className="lab-card-title lab-display">
-            Colophon
+            Claims and limits
           </h2>
           <h3 className="lab-rubric">Claim</h3>
           <p>{evidence.claim ?? "No claim could be read from this run."}</p>
@@ -596,6 +596,9 @@ uv run python tools/mujoco_squat_authority.py \
         </section>
       </div>
 
+      {evidence.status === "verified" && evidence.canonical_trace && (
+        <CanonicalTrace trace={evidence.canonical_trace} runId={evidence.run_id} />
+      )}
       <div className="lab-bundles">
         <BundleCard title="Execution bundle" bundle={evidence.execution} pigment="sanguine" />
         <BundleCard title="Derived bundle" bundle={evidence.derived} pigment="verdigris" />
@@ -604,14 +607,18 @@ uv run python tools/mujoco_squat_authority.py \
   );
 }
 
-function CanonicalTrace({ trace }: { trace: CanonicalTraceView }) {
+function CanonicalTrace({ trace, runId }: { trace: CanonicalTraceView; runId: string }) {
+  // Evidence may refer to a different run from the stage. Never bind its time to playback.
+  const times = Float64Array.from(trace.samples, (sample) => sample.t);
+  const duration = times.at(-1) ?? 0;
+  const ordered = times[0] === 0 && times.every((t, i) => i === 0 || t > times[i - 1]!);
   return (
     <section className="lab-card lab-trace" aria-labelledby="run-trace-title">
       <h2 id="run-trace-title" className="lab-card-title lab-display">
         Canonical trace
       </h2>
       <p className="lab-marginal">
-        RES-569 first canonical slice · one mapped quantity with explicit unit, frame, sign, time and transform provenance
+        <code>{runId}</code> · One mapped quantity with its unit, frame, sign, time and transform provenance
       </p>
       <dl className="lab-trace-meta">
         <div>
@@ -661,7 +668,16 @@ function CanonicalTrace({ trace }: { trace: CanonicalTraceView }) {
           </dd>
         </div>
       </dl>
-      <div className="lab-trace-scroll">
+      {ordered && duration > 0 && (
+        <Plot title={trace.label} unit={trace.unit} t={times} duration={duration} spans={[]} linked={false}
+          series={[{
+            key: trace.quantity_id,
+            label: runId + " · " + trace.quantity_id,
+            values: Float64Array.from(trace.samples, (sample) => sample.value),
+            color: "var(--dy-ember)",
+          }]} />
+      )}
+      <div className="lab-trace-scroll" tabIndex={0} role="region" aria-label="Canonical samples">
         <table className="lab-table lab-trace-table" aria-label="Canonical trace">
           <caption>
             {trace.quantity_id} ({trace.unit}) · {trace.rows} samples · native source {trace.source}

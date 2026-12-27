@@ -68,8 +68,19 @@ test("the laboratory reads, plays, seeks, selects and turns its folios over the 
 
   // Provenance: the recording on show is the qualified physics, and says what it is not.
   const provenance = page.getByLabel("Provenance", { exact: true });
+  const details = provenance.getByRole("button", { name: "Provenance details" });
+  await details.press("Enter");
+  await expect(provenance.getByText(NOMINAL_TRAJECTORY)).toBeVisible();
   await expect(provenance).toContainText(NOMINAL_TRAJECTORY);
-  await expect(provenance).toContainText(/not sealed DynamisBench evidence/i);
+  await expect(provenance).toContainText(/not sealed DynamisSimBench evidence/i);
+
+  await page.keyboard.press("Escape");
+  await expect(details).toBeFocused();
+  await expect(details).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("playback-frame")).toHaveText("2");
+  await page.keyboard.press("Home");
+  await expect(page.getByTestId("playback-frame")).toHaveText("1");
 
   // The stage is drawn with WebGL2 where the browser provides it (a drawn scene compresses far
   // worse than an empty canvas); a host without WebGL2 gets the stated fallback instead.
@@ -83,6 +94,7 @@ test("the laboratory reads, plays, seeks, selects and turns its folios over the 
     const stage = page.getByRole("region", { name: "Stage" });
     await expect(stage).toHaveAttribute("data-figure", "anatomical", { timeout: 30_000 });
     expect(laboratoryRequests.map((request) => request.url)).toContain("/api/v1/laboratory/figure");
+    await stage.getByRole("button", { name: /View ·/ }).click();
     const projection = stage.getByRole("button", { name: "Orthographic" });
     await projection.click();
     await expect(projection).toHaveAttribute("aria-pressed", "true");
@@ -102,6 +114,7 @@ test("the laboratory reads, plays, seeks, selects and turns its folios over the 
     test.info().annotations.push({ type: "webgl", description: "this browser provides no WebGL2" });
   }
 
+  await page.getByRole("button", { name: "All labels" }).click();
   // One clock, from the keyboard.
   await page.locator("body").click({ position: { x: 5, y: 5 } });
   await page.keyboard.press("ArrowRight");
@@ -171,7 +184,9 @@ test("the laboratory reads, plays, seeks, selects and turns its folios over the 
   expect(await playbackTime(page)).toBe(held);
 
   // One selection: the model tree selects the joint the inspector and stage show.
+  await page.getByRole("button", { name: "Recordings & model" }).click();
   await page.getByRole("button", { name: /Thigh L/ }).click();
+  await page.keyboard.press("Escape");
   await expect(inspector.getByText("Hip · left")).toBeVisible();
   await expect(page.getByLabel("Status")).toContainText("selection: hip_flexion_l");
 
@@ -241,7 +256,7 @@ test("the laboratory reads, plays, seeks, selects and turns its folios over the 
   ).toBeVisible();
 
   // An ablation: the register shows exactly what the checks reject.
-  await page.getByRole("combobox", { name: "Recording" }).selectOption("dataset:ablation-no-internal-model");
+  await page.getByRole("combobox", { name: "Stage recording" }).selectOption("dataset:ablation-no-internal-model");
   await expect(provenance).toContainText(ABLATION_TRAJECTORY, { timeout: 30_000 });
   await expect(page.getByTestId("check-tally")).toContainText("13 pass · 6 fail · 3 not evaluated");
   await expect(page.locator('tr[data-criterion="heel"]')).toHaveAttribute("data-status", "fail");
@@ -343,26 +358,33 @@ screenshotTest("laboratory screenshots", async ({ page, harness }) => {
   }
 
   await page.getByRole("button", { name: "Toggle color theme" }).click();
-  await page.getByRole("combobox", { name: "Recording" }).selectOption("dataset:ablation-no-internal-model");
+  await page.getByRole("combobox", { name: "Stage recording" }).selectOption("dataset:ablation-no-internal-model");
   await expect(page.getByLabel("Provenance", { exact: true })).toContainText(ABLATION_TRAJECTORY, { timeout: 30_000 });
   await shoot("50-evidence-ablation-studiolo");
   await folios.getByRole("button", { name: /Laboratory/ }).click();
   await seek(3.5);
   await shoot("51-laboratory-ablation-studiolo");
 
-  await page.getByRole("combobox", { name: "Recording" }).selectOption("dataset:repetition");
+  await page.getByRole("combobox", { name: "Stage recording" }).selectOption("dataset:repetition");
   await expect(page.getByLabel("Provenance", { exact: true })).toContainText(NOMINAL_TRAJECTORY, { timeout: 30_000 });
+  const views = page.getByRole("button", { name: /View ·/ });
+  await views.click();
   await page.getByRole("button", { name: "Sagittal" }).click();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Balance" }).click();
   await page.getByRole("button", { name: "Contact" }).click();
   await seek(2.7);
   await shoot("60-laboratory-sagittal-bottom-studiolo");
 
+  await views.click();
   await page.getByRole("group", { name: "Figure" }).getByRole("button", { name: "Scientific" }).click();
+  await page.keyboard.press("Escape");
   await shoot("61-laboratory-sagittal-bottom-scientific-studiolo");
+  await views.click();
   await page.getByRole("group", { name: "Figure" }).getByRole("button", { name: "Anatomical" }).click();
 
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.getByRole("button", { name: "Oblique" }).click();
+  await page.keyboard.press("Escape");
   await shoot("70-laboratory-1366x768-studiolo");
 });

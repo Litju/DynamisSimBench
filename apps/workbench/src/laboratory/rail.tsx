@@ -1,16 +1,13 @@
 /**
- * The codex rail: the packaged recordings, the bound workspace's runs, the model tree, and the
+ * The recordings rail: the packaged recordings, the bound workspace's runs, the model tree, and the
  * stage layers. A run that is not verified is listed with its status and cannot be put on the
  * stage; its evidence can still be inspected.
  */
 
-import { ChevronsLeft, ChevronsRight } from "lucide-react";
-
 import type { LaboratoryRecordingEntry } from "../api/laboratory-types";
 import { sameRef, type CatalogueEntry } from "./sources";
-import { bodyLabel, bodyTree } from "./anatomy";
+import { bodyLabel, bodyTree, primaryJointOf } from "./anatomy";
 import { useLabData } from "./data";
-import { primaryJointOf } from "./stage/stage";
 import { LAYERS, useLaboratoryStore, type Layer } from "./store";
 
 export const LAYER_LABELS: Record<Layer, string> = {
@@ -26,15 +23,15 @@ export const LAYER_LABELS: Record<Layer, string> = {
 };
 
 const LAYER_PIGMENTS: Record<Layer, string> = {
-  athlete: "var(--codex-bone)",
-  grf: "var(--codex-sanguine)",
-  com: "var(--codex-gold)",
-  support: "var(--codex-verdigris)",
-  plantar: "var(--codex-verdigris)",
-  barPath: "var(--codex-gold)",
-  comPath: "var(--codex-ochre)",
-  jointAxes: "var(--codex-lapis)",
-  floor: "var(--codex-ink-3)",
+  athlete: "var(--dy-clay)",
+  grf: "var(--dy-ember-ink)",
+  com: "var(--dy-ember)",
+  support: "var(--dy-plum)",
+  plantar: "var(--dy-plum)",
+  barPath: "var(--dy-ember)",
+  comPath: "var(--dy-soft)",
+  jointAxes: "var(--dy-iris)",
+  floor: "var(--dy-mute)",
 };
 
 /** "dt 1 ms · all 22 checks pass" / "6 checks fail" */
@@ -69,28 +66,11 @@ function formatMilliseconds(seconds: number): string {
 }
 
 export function Rail() {
-  const collapsed = useLaboratoryStore((state) => state.railCollapsed);
-  const toggleRail = useLaboratoryStore((state) => state.toggleRail);
   return (
-    <aside className="lab-rail" aria-label="Codex" data-collapsed={collapsed}>
-      <button
-        type="button"
-        className="lab-rail-toggle"
-        onClick={toggleRail}
-        aria-expanded={!collapsed}
-        aria-label={collapsed ? "Expand codex rail" : "Collapse codex rail"}
-      >
-        {collapsed ? <ChevronsRight size={14} aria-hidden /> : <ChevronsLeft size={14} aria-hidden />}
-      </button>
-      {collapsed ? (
-        <span className="lab-rail-spine">Recordings · Model · Layers</span>
-      ) : (
-        <>
-          <Recordings />
-          <ModelTree />
-          <Layers />
-        </>
-      )}
+    <aside className="lab-rail" aria-label="Recordings, model and layers">
+      <Recordings />
+      <ModelTree />
+      <Layers />
     </aside>
   );
 }

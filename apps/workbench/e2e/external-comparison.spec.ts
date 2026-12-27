@@ -137,7 +137,13 @@ test("explains quantity, timebase and value refusals using admitted and corrupt 
   await sourceB.selectOption({ label: "b.csv" });
   await expect(comparison).toContainText("4 exact pairs · 1 A-only · 1 B-only");
   await expect(comparison).toContainText("Different recorded time grids");
+  const summary = comparison.getByRole("region", { name: "Visible differences" });
+  const jump = summary.getByRole("button", { name: "Inspect largest difference for position" });
+  await expect(summary).toHaveCount(0);
   await confirm.check();
+  await expect(summary).toContainText("B − A = 3 m at 0 s");
+  await expect(summary).toContainText("2 of 6 times compared · 2 unmatched · 1 missing · 1 nonfinite");
+  await expect(summary).not.toContainText("force");
   await cursor.focus();
   await cursor.press("ArrowRight");
   const table = comparison.getByRole("table");
@@ -147,10 +153,26 @@ test("explains quantity, timebase and value refusals using admitted and corrupt 
   await expect(table).toContainText("Unmatched time");
   await cursor.press("ArrowRight");
   await expect(table).toContainText("Missing value");
+  // Zooming around t=2 retains one blank and one nonfinite pair plus one unmatched time.
+  await comparison.getByRole("button", { name: "Zoom in" }).click();
+  await expect(summary).toContainText("No comparable samples in view");
+  await expect(summary).toContainText("0 of 3 times compared");
+  await expect(jump).toHaveCount(0);
+  await comparison.getByRole("button", { name: "Reset zoom" }).click();
   await cursor.press("ArrowRight");
   await expect(table).toContainText("Nonfinite value");
   await cursor.press("End");
   await expect(table.getByRole("row", { name: "position [m] 5 2 -3" })).toBeVisible();
+  await comparison.getByRole("button", { name: "Zoom in" }).click();
+  await expect(summary).toContainText("B − A = -3 m at 4 s");
+  await comparison.getByRole("button", { name: "Reset zoom" }).click();
+  await jump.press("Enter");
+  await expect(cursor).toHaveAttribute("aria-valuetext", "0 s · A row 1 · B row 1");
+  await expect(table.getByRole("row", { name: "position [m] 1 4 3" })).toBeVisible();
+  await confirm.uncheck();
+  await expect(summary).toHaveCount(0);
+  await confirm.check();
+  await cursor.press("End");
   await expect(comparison.getByText("Marks below axis · A above B")).toBeVisible();
   await comparison.getByText("1 unsupported quantity", { exact: true }).click();
   await expect(comparison.getByText("force · unit mismatch · A [N] · B [kg*m/s^2]")).toBeVisible();
@@ -165,6 +187,7 @@ test("explains quantity, timebase and value refusals using admitted and corrupt 
   }
   await sourceB.selectOption({ label: "units.csv" });
   await expect(comparison).toContainText("Unsupported quantities");
+  await expect(summary).toHaveCount(0);
   await expect(comparison).toContainText("position · unit mismatch · A [m] · B [s]");
   await expect(comparison.getByRole("img")).toHaveCount(0);
   await sourceB.selectOption({ label: "duplicate.csv" });
@@ -216,4 +239,56 @@ test("keeps both maximum-row sources inspectable and refuses an oversized candid
   await cursor.press("End");
   await expect(cursor).toHaveAttribute("aria-valuetext", "39999 s · A has no row · B row 20000");
   await expect(comparison.getByRole("row", { name: "x [m] No sample 19999 Unmatched time" })).toBeVisible();
+});
+
+test("exports loaded A/B compatibility and drops both downloads when a source changes", async ({ page, harness }) => {
+  const folder = path.join(harness.workspace.sourceRoot, "external-results");
+  const a = "time[s],x[m],force[N]\n0,3,1\n2,,2";
+  const b = "time[s],x[m],force[kg*m/s^2]\n0,2,1\n1,NaN,3\n2,6,4";
+  await mkdir(folder);
+  await writeFile(path.join(folder, "baseline.csv"), a);
+  await writeFile(path.join(folder, "revision.csv"), b);
+  const { pickA, sourceB, confirm } = await openComparisonWorkspace(page, harness);
+  const controls = page.getByRole("group", { name: "Compatibility report" });
+  await pickA("baseline.csv");
+  await expect(controls).toHaveCount(0);
+  await sourceB.selectOption({ label: "revision.csv" });
+  await expect(controls).toBeVisible();
+  const handle = await sourceB.inputValue();
+  expect(handle).toHaveLength(32);
+  async function download(format: "json" | "txt") {
+    const pending = page.waitForEvent("download");
+    await controls.getByRole("button", { name: `Save report (.${format})` }).press("Enter");
+    const file = await pending;
+    expect(file.suggestedFilename()).toBe(`recording-compatibility.${format}`);
+    const data = await readFile(await file.path(), "utf8");
+    await file.delete();
+    for (const input of [a, b]) expect(data).toContain(createHash("sha256").update(input).digest("hex"));
+    for (const secret of [handle, harness.workspace.sourceRoot, harness.workspace.evidenceRoot, harness.sidecar.credential]) {
+      expect(data.includes(secret)).toBe(false);
+    }
+    expect(data).not.toContain("result_id");
+    return data;
+  }
+  const raw = await download("json");
+  const report = JSON.parse(raw);
+  expect(report.alignment.coverage).toEqual({
+    exact_pairs: 2, a_only: 0, b_only: 1, first_unpaired: { seconds: 1, source: "B", row: 2 },
+  });
+  expect(report.sources.A.file).toBe("baseline.csv");
+  expect(report.sources.B.file).toBe("revision.csv");
+  expect(report.excluded).toMatchObject([{ reason: "unit mismatch", A: { unit: "N" }, B: { unit: "kg*m/s^2" } }]);
+  expect(report.sources.A.findings).toContainEqual(expect.objectContaining({
+    check: "missing", first_affected_row: 2, status: "FAIL",
+  }));
+  const text = await download("txt");
+  expect(text).toContain("First unpaired sample  B row 2 at 1 s");
+  expect(text).toContain("Excluded (unit mismatch)");
+  await confirm.check();
+  await page.getByRole("button", { name: "Zoom in", exact: true }).click();
+  expect(await download("json")).toBe(raw);
+  await writeFile(path.join(folder, "revision.csv"), b + "\n3,7,2");
+  await page.getByRole("button", { name: "Revalidate sources" }).click();
+  await expect(page.getByRole("alert")).toContainText("Source B · The result changed");
+  await expect(controls).toHaveCount(0);
 });

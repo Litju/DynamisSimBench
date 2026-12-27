@@ -12,6 +12,7 @@
  * page itself executes nothing and computes no physics: it asks, and renders the answers.
  */
 
+import { Mark } from "../ui/mark";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
@@ -29,7 +30,7 @@ import { AtlasFolio } from "./folio-atlas";
 import { RecordFolio } from "./folio-record";
 import { StudyFolio } from "./folio-study";
 import { Inspector } from "./inspector";
-import { Rail } from "./rail";
+import { Disclosure } from "./disclosure";
 import { at, formatNumber, nearestBoundary, shortDigest } from "./series";
 import { Stage } from "./stage/stage";
 import { entryOptionLabel } from "./entry-label";
@@ -64,7 +65,7 @@ function SessionNotReady({ session }: { session: WorkbenchSession }) {
       {session.phase === "unavailable" ? (
         <p>
           A ready local API session is required to read the laboratory dataset. This is unavailable in an ordinary browser; open
-          the DynamisBench desktop application.
+          the DynamisSimBench desktop application.
         </p>
       ) : waiting ? (
         <p role="status">Waiting for the local API session to become ready before the laboratory is read…</p>
@@ -176,7 +177,7 @@ function describeFailure(error: unknown): string {
 function LoadingPlate({ state }: { state: LoadState }) {
   return (
     <section className="lab-loading" aria-live="polite" aria-busy={state.status === "loading"}>
-      <Emblem size={54} />
+      <Mark width={54} />
       {state.status === "error" ? (
         <>
           <h1>The laboratory could not be read</h1>
@@ -194,21 +195,14 @@ function LoadingPlate({ state }: { state: LoadState }) {
   );
 }
 
-export function Emblem({ size = 28 }: { size?: number }) {
-  // Circle, square and plumb: the measured figure, in one mark.
-  return (
-    <svg className="lab-emblem" width={size} height={size} viewBox="0 0 40 40" aria-hidden="true">
-      <circle cx="20" cy="20" r="17" />
-      <rect x="9" y="9" width="22" height="22" />
-      <line x1="20" y1="3" x2="20" y2="32" />
-      <circle cx="20" cy="34" r="2.6" className="lab-emblem-bob" />
-    </svg>
-  );
-}
-
 function LaboratoryWorkbench({ pending }: { pending: LoadState }) {
   const data = useLabData();
   const folio = useLaboratoryStore((state) => state.folio);
+  const evidenceRunId = useLaboratoryStore((state) => state.evidenceRunId);
+  const evidenceTarget = folio === "record" && data.workspaceId !== null
+    ? evidenceRunId ?? (data.ref.source === "run" ? data.ref.id : null)
+    : null;
+  const showReplayContext = folio !== "study" && evidenceTarget === null;
   const setTimebase = useLaboratoryStore((state) => state.setTimebase);
   const { recording, frames } = data;
 
@@ -228,7 +222,12 @@ function LaboratoryWorkbench({ pending }: { pending: LoadState }) {
   return (
     <div className="lab" data-folio={folio} data-source={data.ref.source}>
       <LabBar pending={pending} />
-      <Ribbon />
+      {showReplayContext ? <Ribbon /> : (
+        <div className="lab-workspace-source">
+          {data.workspaceId === null ? "No workspace open" : <>Workspace <code>{data.workspaceId}</code></>}
+          {evidenceTarget !== null && <span>Evidence for <code>{evidenceTarget}</code></span>}
+        </div>
+      )}
       <div className="lab-notices">
         <Withdrawn />
       </div>
@@ -239,7 +238,11 @@ function LaboratoryWorkbench({ pending }: { pending: LoadState }) {
         {folio === "analysis" && <AnalysisFolio />}
         {folio === "record" && <RecordFolio />}
       </div>
-      <StatusBar />
+      {showReplayContext ? <StatusBar /> : evidenceTarget !== null && (
+        <footer className="lab-status" aria-label="Evidence context">
+          Evidence for {evidenceTarget} · Stage playback has a separate selection
+        </footer>
+      )}
     </div>
   );
 }
@@ -247,13 +250,10 @@ function LaboratoryWorkbench({ pending }: { pending: LoadState }) {
 function LaboratoryFolio() {
   return (
     <div className="lab-folio-laboratory">
-      <Rail />
-      <div className="lab-centre">
-        <Stage />
-        <Timeline />
-        <Dock />
-      </div>
+      <Stage />
       <Inspector />
+      <Timeline />
+      <Dock />
     </div>
   );
 }
@@ -288,9 +288,9 @@ function LabBar({ pending }: { pending: LoadState }) {
         ))}
       </nav>
       <label className="lab-recording-select">
-        <span>Recording</span>
+        <span>Stage recording</span>
         <select
-          aria-label="Recording"
+          aria-label="Stage recording"
           value={refKey(requested ?? ref)}
           onChange={(event) => {
             const next = parseRefKey(event.target.value);
@@ -356,46 +356,55 @@ function Ribbon() {
   const { index, recording, model, ref } = useLabData();
   const run = ref.source === "run";
   return (
-    <dl className="lab-ribbon" aria-label="Provenance" data-source={ref.source}>
-      <div>
-        <dt>{run ? "Run" : "Recording"}</dt>
-        <dd>
-          {recording.recording_id} · dt {formatNumber(recording.timestep_s * 1000, 2)} ms · {recording.frame_count} frames @{" "}
-          {formatNumber(1 / recording.sample_period_s, 0)} Hz
-        </dd>
-      </div>
-      <div>
-        <dt>Trajectory</dt>
-        <dd title={recording.trajectory_sha256}>{shortDigest(recording.trajectory_sha256)}</dd>
-      </div>
-      <div>
-        <dt>Model</dt>
-        <dd title={model.model_sha256}>{shortDigest(model.model_sha256)}</dd>
-      </div>
-      <div>
-        <dt>Engine</dt>
-        <dd>
-          MuJoCo {index.generated_with.engine_version ?? "—"} · {model.integrator}
-        </dd>
-      </div>
-      {run ? (
-        <>
+    <div className="lab-origin" aria-label="Provenance" data-source={ref.source}>
+      <span className={run ? "lab-sealed" : "lab-not-sealed"}>
+        {run ? "Verified workspace run" : "Packaged diagnostic"}
+      </span>
+      <span>{run ? ref.id : recording.label}</span>
+      <span>{recording.frame_count} frames · {formatNumber(1 / recording.sample_period_s, 0)} Hz</span>
+      <Disclosure className="lab-source-control" label="Provenance details">
+        <dl className="lab-ribbon">
           <div>
-            <dt>Source</dt>
-            <dd>workspace run · RunSpec → preflight → isolated worker</dd>
+            <dt>{run ? "Run" : "Recording"}</dt>
+            <dd>
+              {recording.recording_id} · dt {formatNumber(recording.timestep_s * 1000, 2)} ms · {recording.frame_count} frames @{" "}
+              {formatNumber(1 / recording.sample_period_s, 0)} Hz
+            </dd>
           </div>
-          <p className="lab-sealed">Sealed run — execution and derived bundles re-verified on read</p>
-        </>
-      ) : (
-        <>
           <div>
-            <dt>Dataset</dt>
-            <dd title={index.manifest_sha256}>{index.dataset_id} · packaged, SHA-pinned</dd>
+            <dt>Trajectory</dt>
+            <dd title={recording.trajectory_sha256}>{shortDigest(recording.trajectory_sha256)}</dd>
           </div>
-          <p className="lab-not-sealed">Diagnostic record — not sealed DynamisBench evidence</p>
-        </>
-      )}
-    </dl>
+          <div>
+            <dt>Model</dt>
+            <dd title={model.model_sha256}>{shortDigest(model.model_sha256)}</dd>
+          </div>
+          <div>
+            <dt>Engine</dt>
+            <dd>
+              MuJoCo {index.generated_with.engine_version ?? "—"} · {model.integrator}
+            </dd>
+          </div>
+          {run ? (
+            <>
+              <div>
+                <dt>Source</dt>
+                <dd>workspace run · RunSpec → preflight → isolated worker</dd>
+              </div>
+              <p className="lab-sealed">Sealed run — execution and derived bundles re-verified on read</p>
+            </>
+          ) : (
+            <>
+              <div>
+                <dt>Dataset</dt>
+                <dd title={index.manifest_sha256}>{index.dataset_id} · packaged, SHA-pinned</dd>
+              </div>
+              <p className="lab-not-sealed">Diagnostic record — not sealed DynamisSimBench evidence</p>
+            </>
+          )}
+        </dl>
+      </Disclosure>
+    </div>
   );
 }
 
@@ -474,7 +483,10 @@ function useLaboratoryKeyboard() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const store = useLaboratoryStore.getState();
-      if (store.folio !== "laboratory" || event.ctrlKey || event.metaKey || event.altKey || isEditable(event.target)) {
+      const panel = event.target instanceof Element &&
+        event.target.closest('dialog, .wb-modules[data-open="true"], .wb-places, .lab-disclosure[data-open="true"]');
+      if (store.folio !== "laboratory" || event.ctrlKey || event.metaKey || event.altKey ||
+          event.defaultPrevented || isEditable(event.target) || panel) {
         return;
       }
       const target = event.target instanceof HTMLElement ? event.target : null;

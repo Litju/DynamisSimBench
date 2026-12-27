@@ -20,7 +20,7 @@ export function repositoryRoot(): string {
     }
     const parent = path.dirname(current);
     if (parent === current) {
-      throw new Error("the DynamisBench repository root could not be located");
+      throw new Error("the DynamisSimBench repository root could not be located");
     }
     current = parent;
   }

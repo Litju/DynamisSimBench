@@ -60,7 +60,7 @@ export const MODULE_GROUPS: readonly ModuleGroup[] = [
         id: "external-results",
         label: "External results",
         availability: "available",
-        note: "Inspect recorded CSV signals and their source hashes",
+        note: "Inspect, compare and export recorded CSV signals",
         target: { kind: "external-results" },
       },
       {
@@ -86,14 +86,14 @@ export const MODULE_GROUPS: readonly ModuleGroup[] = [
         id: "study-runs",
         label: "Study & Runs",
         availability: "available",
-        note: "Reference studies; run execution is not enabled",
+        note: "Configure and preflight an admitted study in an open workspace",
         target: { kind: "folio", folio: "study" },
       },
       {
         id: "laboratory",
         label: "Laboratory",
         availability: "available",
-        note: "Reference squat recordings",
+        note: "Packaged recordings and verified workspace replay",
         target: { kind: "folio", folio: "laboratory" },
       },
       {
@@ -155,7 +155,7 @@ export const MODULE_GROUPS: readonly ModuleGroup[] = [
         id: "evidence",
         label: "Evidence",
         availability: "available",
-        note: "Reference runs only",
+        note: "Seals, provenance and canonical trace for workspace runs",
         target: { kind: "folio", folio: "record" },
       },
       {
@@ -170,6 +170,12 @@ export const MODULE_GROUPS: readonly ModuleGroup[] = [
     id: "extensions",
     label: "Extensions",
     entries: [
+      {
+        id: "opensim",
+        label: "OpenSim",
+        availability: "planned",
+        note: "Model scaling and inverse kinematics are unavailable",
+      },
       {
         id: "extensions",
         label: "Extensions",

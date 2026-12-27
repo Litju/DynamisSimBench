@@ -1,7 +1,10 @@
 # Codex — design specification of the DynamisBench biomechanics laboratory
 
-Status: the specification the workbench implements (route `/laboratory`, source in
-`src/laboratory/`; §8 maps the specification to the code). Scope: the frontend's visual language,
+**Historical presentation reference.** [RES-547](../../../evidence/RES-547/README.md)
+records the shared Dynamis V2 implementation for owner review. The original plates below
+remain useful for checking the model, camera, timeline and signal interactions.
+
+The original specification covers the frontend’s visual language,
 layout, interaction and its data contract with the local application API. It is a workbench
 design document, not architecture authority: where it touches an architectural boundary it
 cites the boundary it respects.

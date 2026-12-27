@@ -52,8 +52,8 @@ export function OpenWorkspaceForm({ client }: { client: ApiClient }) {
   return (
     <form onSubmit={submit} className="flex flex-col gap-3" aria-describedby="open-help">
       <p id="open-help" className="text-sm text-ink-2">
-        Enter the paths to an existing repository and its evidence directory. Both paths
-        stay out of the address bar. You will need them again after restarting the app.
+        Open a local project to inspect sources, preflight a study or reopen sealed runs.
+        Both paths stay out of the address bar. Enter them again after restarting.
       </p>
 
       <label className="flex flex-col gap-1 text-sm">
@@ -93,7 +93,7 @@ export function OpenWorkspaceForm({ client }: { client: ApiClient }) {
           type="submit"
           size="icon"
           disabled={open.isPending || sourceRoot.trim() === "" || evidenceRoot.trim() === ""}
-          className="w-auto px-3"
+          className="wb-primary w-auto px-3"
         >
           <FolderOpen aria-hidden className="h-4 w-4" />
           {open.isPending ? "Opening…" : "Open workspace"}

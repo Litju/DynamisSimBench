@@ -1,6 +1,6 @@
-# DynamisBench
+# DynamisSimBench
 
-DynamisBench is a local-first scientific workbench for verification, validation,
+DynamisSimBench is a local-first scientific workbench for verification, validation,
 uncertainty quantification (VVUQ), benchmarking, and reproducible comparison of
 computational human-movement models, simulator realizations, controllers, and
 complete systems.
@@ -8,7 +8,7 @@ complete systems.
 ## Open the Windows workbench
 
 With Git, uv, Node.js, pnpm, Rust, Microsoft C++ build tools and WebView2 installed,
-double-click **Start-DynamisBench.cmd** in this checkout. The launcher synchronizes
+double-click **Start-DynamisSimBench.cmd** in this checkout. The launcher synchronizes
 the locked Python and JavaScript dependencies and starts Tauri in development mode.
 Leave the console open while working. The first build downloads dependencies and
 compiles the desktop shell. Port 5173 must be available.
@@ -29,6 +29,19 @@ does not establish a session.
 This is a source-checkout launcher. Standalone distribution still requires a
 packaged API sidecar and release qualification.
 
+## Trace a numerical finding to a CSV cell
+
+Open **Modules → External results** and select one recording. Expand a
+numerical finding that lists a first affected data row, then choose
+**Inspect row**. The table opens the relevant page and focuses the affected
+cell. The plot cursor moves to that same row, revealing the signal if hidden.
+Zoom resets only when the row falls outside the current time range.
+
+Row numbers start at 1 after the header. For checks on adjacent times the
+link selects the later row. For repeated timestamps it selects the first
+repeat in file order, even if the original timestamp is several rows earlier.
+The diagnostic counts still cover the entire admitted recording.
+
 ## Inspect and compare recordings
 
 - Press **Ctrl+K** to search available commands. Use the arrow keys and Enter to navigate.
@@ -36,6 +49,22 @@ packaged API sidecar and release qualification.
 - In **Analysis → Signal review**, select a channel and click the plot to position the clock. Set the start and end at two different samples. Min and Max move the clock to the first occurrence of each extreme.
 - Pick another packaged recording to compare samples. The comparison requires matching timestamp arrays. A positive residual means the primary value exceeds the comparison value. The two curves use the full time axis. The statistics and CSV use the selected interval.
 - Export the CSV for numeric work and the JSON report for recording identities, methods, descriptive statistics and full-recording checks. Both are derived diagnostics. Neither export is a sealed evidence bundle.
+
+## Inspect differences between external recordings
+
+In **Modules → External results**, select A as the baseline and B as the
+comparison. Confirm the time origin, quantity, scale and frame only if you
+know they agree. For each selected channel, **Largest differences in view**
+shows the signed B − A at the greatest absolute difference. For example,
+A = 5 m and B = 2 m gives −3 m. **Inspect sample** moves the shared cursor
+to that time and shows both original row numbers. Ties use the earliest time.
+
+Zoom to restrict the search. The denominator counts distinct visible timestamps
+across both files. Each excluded timestamp counts once, in order of precedence:
+unmatched time, missing value, nonfinite value or subtraction overflow.
+There is no interpolation. An interval with no usable pairs has no maximum.
+These are observed differences between recordings. Establishing their cause
+or assessing a model requires additional evidence.
 
 ## Compile a parameter sweep
 
@@ -58,7 +87,7 @@ duplicates, nonfinite levels, mixing explicit case files with a grid, and grids 
 ## Authority
 
 This repository is **not** the architectural authority. The living authority is the
-Linear project **P-RES-35 — DynamisBench**:
+Linear project **P-RES-35 — DynamisSimBench**:
 
 * Architecture & System Design
 * Architecture Decision Register (ADR-001 … ADR-025)
@@ -74,8 +103,7 @@ generated documents as a substitute for it. When implementation contradicts an
 accepted decision, stop and amend the decision explicitly — see
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Repository identity: `Litju/DynamisBench`. The local checkout directory name
-(`DynamisSimBench`) is not the project name.
+Repository identity: `Litju/DynamisSimBench`. The internal package, API and storage identifiers retain their existing names.
 
 ## Platform
 
@@ -179,6 +207,13 @@ loopback sidecar) exist and are qualified, as does the workbench foundation that
 them (volatile desktop session boundary, typed `/api/v1` client, TanStack Query server
 state, code-based routes).
 
+The desktop opens source definitions through the session-secured local API.
+Explorer counts reflect the last successful reads. Select a definition and use
+**Re-read** after editing it externally. A schema-valid definition has passed
+the application's structural and domain checks. Scientific validation requires
+separate evidence. Use the arrow keys, Home or End to move through Explorer,
+then Enter or Space to inspect the focused definition.
+
 RES-550 adds the first real simulator execution: a fixed, self-contained MuJoCo planar
 pendulum reference adapter in `python/src/dynamisbench/adapters/mujoco`, run only in the
 separate locked environment defined by `python/worker-mujoco`. It advertises only
@@ -211,24 +246,28 @@ platform. A receipt is a numerical solution-verification artifact, **not** `nati
 independently checks identity consistency, numerical tolerance compliance and unexpected
 platform divergence; it does not require bitwise cross-platform equality.
 
-### VM Laboratory — packaged diagnostic mode (M1)
+### Simulation and evidence in DynamisSimBench
 
-The `/laboratory` route is the Turn 4 + Turn 5 scientific workbench UI, connected to the
-authenticated, read-only `/api/v1/laboratory` dataset routes. It includes the Study & Runs,
-Laboratory, Model Atlas, Analysis, and Evidence folios; the articulated anatomical presentation
-asset and scientific segment geometry; a synchronized timeline, inspector and signal plots;
-and comparison and provenance views for the pinned packaged recordings. Workspace-run
-comparison and sealed-evidence readback remain unavailable in M1. Packaged records are labeled
-**diagnostic recordings, not sealed DynamisBench evidence**. Their files are checked against the
-dataset manifest; this view does not rerun the historical MuJoCo worker. The underlying model is
-synthetic and has not been validated against measured human motion.
+The launcher synchronizes the locked API and the separate, locked MuJoCo worker.
+To create a new squat workspace, run the following from the repository root with
+a fresh directory.
 
-In this M1 integration, workspace study catalogues, preflight, execute, cancel, and workspace-run
-evidence routes are deliberately unavailable. The VM's live-workflow source is preserved for
-later authority-gated work; the UI reports the M1 read-only state and never substitutes a fake
-run or seal.
+```powershell
+uv run --project python --frozen python/tools/mujoco_squat_authority.py --workspace C:\Projects\SquatStudy
+```
 
-Still not qualified: arbitrary model/asset materialization for a generic MuJoCo realization,
-accepted native→canonical normalization and `assessment.json`, benchmark acceptance or model
-validation, the VM live RunSpec execution API, OpenSim, packaging, native Windows Tauri/WebView2
-usability, and empirical biomechanical validation.
+Open its source and evidence directories. Choose **Study & Runs**, select the
+admitted configuration and run **Preflight**. Check the identities and limits,
+then choose **Execute run**. Changing a factor requires a fresh preflight.
+**Cancel** requests a stop. Preparing a protected runtime can take several
+minutes, including after a cancellation request. Wait for the terminal state.
+
+Open **Evidence** to inspect the seals, provenance, independent checks, reported
+metric and canonical left knee flexion samples. **Play** reopens a verified
+trajectory in the interactive laboratory. Sealed failures and rejected results
+are not playable. The packaged recordings are separately pinned diagnostics
+and can also be opened without a workspace.
+
+This release of the source workbench does not establish empirical validation,
+generic model execution, OpenSim support or a public installer. See the
+[interface and qualification notes](evidence/RES-547/README.md).

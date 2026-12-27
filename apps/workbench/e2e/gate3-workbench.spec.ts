@@ -21,7 +21,7 @@ test("gate3: the landing route reports readiness from the real secured API", asy
   network,
 }) => {
   await expect(page.locator('[data-runtime-state="ready"]').first()).toBeVisible();
-  await expect(page.getByText(/DynamisBench 0\.0\.0, API v1\./).first()).toBeVisible();
+  await expect(page.getByText(/DynamisSimBench 0\.0\.0, API v1\./).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Open workspace" })).toBeVisible();
   await expect(page.getByLabel("Source root")).toBeVisible();
   await expect(page.getByLabel("Evidence root")).toBeVisible();

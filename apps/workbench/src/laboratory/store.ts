@@ -106,7 +106,6 @@ export interface LaboratoryState {
   readonly figureMode: FigureMode;
   readonly layers: Readonly<Record<Layer, boolean>>;
   readonly pinned: readonly DockPlot[];
-  readonly railCollapsed: boolean;
   /** What the stage could draw with, and its measured render rate (frames per second). */
   readonly renderer: {
     readonly kind: "webgl2" | "unavailable" | "failed" | "lost";
@@ -137,7 +136,6 @@ export interface LaboratoryState {
   setFigureMode(mode: FigureMode): void;
   toggleLayer(layer: Layer): void;
   togglePinned(plot: DockPlot): void;
-  toggleRail(): void;
   setRenderer(renderer: LaboratoryState["renderer"]): void;
 }
 
@@ -177,7 +175,6 @@ export const INITIAL_LABORATORY_STATE = {
   figureMode: "anatomical" as FigureMode,
   layers: DEFAULT_LAYERS,
   pinned: ["kinematics", "kinetics", "ground"] as DockPlot[],
-  railCollapsed: false,
   renderer: null,
 } satisfies Partial<LaboratoryState>;
 
@@ -298,7 +295,6 @@ export const useLaboratoryStore = create<LaboratoryState>((set, get) => ({
       return { pinned: pinned.slice(Math.max(0, pinned.length - MAX_PINNED)) };
     }),
 
-  toggleRail: () => set((state) => ({ railCollapsed: !state.railCollapsed })),
 
   setRenderer: (renderer) => set({ renderer }),
 }));

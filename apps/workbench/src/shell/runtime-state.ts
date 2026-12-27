@@ -67,7 +67,7 @@ export function runtimeState(session: WorkbenchSession, info: InfoState): Runtim
         tone: "neutral",
         label: "Desktop session unavailable",
         detail:
-          "This browser is not running inside the DynamisBench desktop shell, so there is no local API session.",
+          "This browser is not running inside the DynamisSimBench desktop shell, so there is no local API session.",
       };
 
     case "starting":
@@ -133,7 +133,7 @@ function readyState(info: InfoState): RuntimeState {
         id: "ready",
         tone: "ready",
         label: "Ready",
-        detail: `${info.application} ${info.version}, API ${info.apiVersion}.`,
+        detail: `${info.application === "DynamisBench" ? "DynamisSimBench" : info.application} ${info.version}, API ${info.apiVersion}.`,
       };
   }
 }

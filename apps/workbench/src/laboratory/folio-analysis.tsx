@@ -1,3 +1,5 @@
+import { ArrowUpRight } from "lucide-react";
+import { plotDefinition } from "./dock";
 import { SignalReview } from "./signal-review";
 /**
  * Folio III · Analysis: the recording's published measurements, its work–energy ledger, its
@@ -16,10 +18,10 @@ import { measuredPhases, summaryNumber } from "../api/laboratory-decode";
 import type { LaboratoryPhaseSpan, LaboratoryRecordingResponse } from "../api/laboratory-types";
 import { useLabData, useRecordingSet } from "./data";
 import { findEntry, sameRef } from "./sources";
-import { useLaboratoryStore } from "./store";
+import { useLaboratoryStore, type DockPlot } from "./store";
 import { phaseVariable, phaseWash } from "./palette";
 import { Plot, type PlotSeries } from "./plot";
-import { column, combine, formatNumber, mapColumn, niceTicks } from "./series";
+import { at, column, combine, formatNumber, mapColumn, niceTicks } from "./series";
 
 const PHASE_ORDER = ["standing", "descent", "bottom", "ascent", "return"] as const;
 const PHASE_TITLES: Record<string, string> = {
@@ -39,6 +41,48 @@ function span(phases: readonly LaboratoryPhaseSpan[], phase: string): number | n
 export function boundValue(bound: string): number | null {
   const match = /[-+]?\d*\.?\d+(?:e[-+]?\d+)?/i.exec(bound);
   return match === null ? null : Number(match[0]);
+}
+
+// Use the exact series definitions drawn in the replay dock. Each small chart has its
+// own scale and opens the labelled axes, values and shared clock in the Laboratory.
+const previews: Record<string, [Exclude<DockPlot, "compare">, string]> = {
+  depth: ["kinematics", "Knee angle"],
+  moments: ["kinetics", "Knee moment"],
+  ground: ["ground", "Vertical force"],
+  balance: ["balance", "CoP margin"],
+};
+
+function SignalPreview({ signal }: { signal: [Exclude<DockPlot, "compare">, string] }) {
+  const [plot, label] = signal;
+  const { recording, frames, weightN } = useLabData();
+  const trace = useMemo(() => {
+    const definition = plotDefinition(plot, recording, frames.kinematics, frames.kinetics, weightN);
+    const values = definition.series[0]?.values;
+    const times = frames.kinematics.t;
+    const end = times.at(-1);
+    if (!end || !values?.length || times.length !== values.length || !values.every(Number.isFinite)) return null;
+    const lo = values.reduce((a, b) => Math.min(a, b));
+    const hi = values.reduce((a, b) => Math.max(a, b));
+    const points = Array.from(values, (v, i) => {
+      const x = at(times, i) * 96 / end;
+      const y = hi === lo ? 15 : 28 - (v - lo) * 26 / (hi - lo);
+      return x.toFixed(2) + "," + y.toFixed(2);
+    });
+    return { points: points.join(" "), unit: definition.unit };
+  }, [plot, recording, frames, weightN]);
+  if (!trace) return null;
+  return (
+    <button type="button" className="lab-preview" onClick={() => {
+      const state = useLaboratoryStore.getState();
+      if (!state.pinned.includes(plot)) state.togglePinned(plot);
+      state.setFolio("laboratory");
+    }} title="Open the full plot on the replay timeline">
+      <svg viewBox="0 0 96 30" width="96" height="30" aria-hidden>
+        <polyline points={trace.points} stroke="var(--dy-ember)" strokeWidth="1.8" fill="none" />
+      </svg>
+      <span>{label} ({trace.unit}) <ArrowUpRight size={13} aria-hidden /></span>
+    </button>
+  );
 }
 
 export function AnalysisFolio() {
@@ -134,19 +178,23 @@ export function AnalysisFolio() {
       </header>
       {ref.source === "dataset" && <SignalReview key={ref.id} />}
       <div className="lab-summary-cards">
-        {cards.map((card) => (
-          <article key={card.key} className="lab-summary-card" data-pigment={card.pigment} aria-label={card.rubric}>
-            <h3 className="lab-rubric">{card.rubric}</h3>
-            <p className="lab-summary-value">
-              <strong>{card.value}</strong> <span>{card.unit}</span>
-            </p>
-            <ul>
-              {card.lines.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          </article>
-        ))}
+        {cards.map((card) => {
+          const preview = previews[card.key];
+          return (
+            <article key={card.key} className="lab-summary-card" data-pigment={card.pigment} aria-label={card.rubric}>
+              {preview && <SignalPreview signal={preview} />}
+              <h3 className="lab-rubric">{card.rubric}</h3>
+              <p className="lab-summary-value">
+                <strong>{card.value}</strong> <span>{card.unit}</span>
+              </p>
+              <ul>
+                {card.lines.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </article>
+          );
+        })}
       </div>
       <div className="lab-analysis-middle">
         <Ledger recording={recording} />
@@ -326,8 +374,8 @@ function Comparisons() {
 
   const heel = useMemo<PlotSeries[]>(
     () => [
-      { key: "this", label: recording.label, values: mapColumn(column(frames.kinetics, "heel_load_fraction"), (v) => v * 100), color: "var(--codex-verdigris)" },
-      { key: "other", label: otherLabel, values: mapColumn(column(other.tables.kinetics, "heel_load_fraction"), (v) => v * 100), color: "var(--codex-sanguine)" },
+      { key: "this", label: recording.label, values: mapColumn(column(frames.kinetics, "heel_load_fraction"), (v) => v * 100), color: "var(--dy-ember)" },
+      { key: "other", label: otherLabel, values: mapColumn(column(other.tables.kinetics, "heel_load_fraction"), (v) => v * 100), color: "var(--dy-iris)" },
     ],
     [frames.kinetics, other.tables.kinetics, recording.label, otherLabel],
   );
@@ -339,8 +387,8 @@ function Comparisons() {
     );
   const plan = useMemo<PlotSeries[]>(
     () => [
-      { key: "this", label: recording.label, values: planError(frames.kinetics), color: "var(--codex-verdigris)" },
-      { key: "other", label: otherLabel, values: planError(other.tables.kinetics), color: "var(--codex-sanguine)" },
+      { key: "this", label: recording.label, values: planError(frames.kinetics), color: "var(--dy-ember)" },
+      { key: "other", label: otherLabel, values: planError(other.tables.kinetics), color: "var(--dy-iris)" },
     ],
     // planError reads only its argument and the published weight.
     [frames.kinetics, other.tables.kinetics, recording.label, otherLabel, weightN],
@@ -357,7 +405,7 @@ function Comparisons() {
               (v) => v * 1000,
             )
           : combine(column(frames.kinematics, "knee_flexion_l.angle_deg"), column(other.tables.kinematics, "knee_flexion_l.angle_deg"), (a, b) => a - b),
-        color: "var(--codex-lapis)",
+        color: "var(--dy-iris)",
       },
     ],
     [frames.kinematics, fine.tables.kinematics, other.tables.kinematics, timestepStudy, otherLabel],

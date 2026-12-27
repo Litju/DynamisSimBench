@@ -23,7 +23,7 @@ describe("the application's routes", () => {
     // The header carries the status at a glance and the route explains it, so the sentence
     // is deliberately present twice.
     expect(
-      screen.getAllByText(/not running inside the DynamisBench desktop shell/i),
+      screen.getAllByText(/not running inside the DynamisSimBench desktop shell/i),
     ).toHaveLength(2);
   });
 
@@ -51,7 +51,7 @@ describe("the application's routes", () => {
     expect(await screen.findByRole("heading", { name: "Workspace" })).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "Workbench" })).toBeInTheDocument();
     expect(
-      screen.getAllByText(/not running inside the DynamisBench desktop shell/i),
+      screen.getAllByText(/not running inside the DynamisSimBench desktop shell/i),
     ).not.toHaveLength(0);
   });
 

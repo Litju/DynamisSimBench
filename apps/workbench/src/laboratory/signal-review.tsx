@@ -87,8 +87,8 @@ export function SignalReview() {
     </div>
     {y && <div style={{ height: 230 }}>
       <Plot title={title} t={t} unit={unit} duration={t[t.length - 1]!} spans={recording.phase_spans}
-        series={[{ key: "primary", label: recording.label, values: y, color: "var(--codex-lapis)" },
-          ...(delta && other ? [{ key: "other", label: other.label, values: b, color: "var(--codex-sanguine)" }] : [])]} />
+        series={[{ key: "primary", label: recording.label, values: y, color: "var(--dy-ember)" },
+          ...(delta && other ? [{ key: "other", label: other.label, values: b, color: "var(--dy-iris)" }] : [])]} />
     </div>}
     {candidate && !difference && <p role="status">Comparison unavailable until both signals have identical time grids and a valid interval.</p>}
     {!stats ? <p role="status">Choose a signal with finite samples and an end after the start.</p> : <>

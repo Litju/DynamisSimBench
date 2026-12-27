@@ -233,3 +233,46 @@ test("header controls and command search stay accessible across desktop widths a
     }
   }
 });
+
+test("the shared dock, compact replay panels and analysis previews preserve the selected frame", async ({ page, harness, network }) => {
+  test.setTimeout(120_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.getByRole("link", { name: "Open the laboratory", exact: true }).click();
+  await expect(page.getByTestId("stage-hud")).toBeVisible({ timeout: 30_000 });
+  const frame = page.getByTestId("playback-frame");
+  await page.getByRole("slider", { name: "Playback position" }).press("PageUp");
+  await expect(frame).toHaveText("11");
+  for (const width of [600, 760, 820, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const theme of ["dark", "light"]) {
+      const root = page.locator("html");
+      if (await root.getAttribute("data-theme") !== theme) {
+        await page.getByRole("button", { name: /Toggle color theme/ }).click();
+      }
+      await expect(root).toHaveAttribute("data-theme", theme);
+      await expect(page.locator(".wb-shell")).toHaveCSS("background-color",
+        theme === "light" ? "rgb(227, 227, 224)" : "rgb(18, 18, 20)");
+      const dock = page.getByRole("navigation", { name: "Workbench" });
+      await expect(dock.getByRole("link", { name: "Laboratory" })).toBeInViewport();
+      const model = page.getByRole("button", { name: "Recordings & model" });
+      await model.press("Enter");
+      await expect(page.getByRole("switch", { name: "Floor instrument" })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(model).toBeFocused();
+      const details = page.getByRole("button", { name: "Inspector details" });
+      await details.press("Enter");
+      await expect(page.getByRole("region", { name: "Segment" })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(details).toHaveAttribute("aria-expanded", "false");
+      await expect(frame).toHaveText("11");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      expect(await page.locator(".lab-dock-plots .lab-plot-frame").first().evaluate(el => el.clientHeight)).toBeGreaterThanOrEqual(70);
+    }
+  }
+  await page.getByRole("navigation", { name: "Folios" }).getByRole("button", { name: /Analysis/ }).click();
+  await page.getByRole("button", { name: "CoP margin (mm)" }).press("Enter");
+  await expect(page.getByRole("button", { name: "Balance" })).toHaveAttribute("aria-pressed", "true");
+  await expect(frame).toHaveText("11");
+  expect(await page.content()).not.toContain(harness.sidecar.credential);
+  expect(network.offenses).toEqual([]);
+});

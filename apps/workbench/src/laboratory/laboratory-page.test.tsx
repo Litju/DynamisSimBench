@@ -112,7 +112,7 @@ describe("the laboratory route", () => {
     const provenance = screen.getByLabelText("Provenance");
     expect(provenance).toHaveTextContent("d3b4edafc090");
     expect(provenance).toHaveTextContent("c91b2fa2ca1e");
-    expect(provenance).toHaveTextContent(/not sealed DynamisBench evidence/i);
+    expect(provenance).toHaveTextContent(/not sealed DynamisSimBench evidence/i);
     expect(document.body).not.toHaveTextContent(FIXTURE_CREDENTIAL);
   });
 
@@ -137,6 +137,7 @@ describe("the laboratory route", () => {
     expect(screen.getByRole("slider", { name: "Playback position" })).toHaveAttribute("aria-valuemax", "5.5");
     expect(screen.getAllByRole("img", { name: /Click to seek/ })).toHaveLength(3);
     expect(within(screen.getByLabelText("Inspector")).getByText("Knee · left")).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Recordings & model" }));
     expect(screen.getByRole("button", { name: /Back squat — nominal/ })).toHaveAttribute("aria-pressed", "true");
   });
 
@@ -164,6 +165,17 @@ describe("the laboratory route", () => {
     expect(screen.getByTestId("stage-hud")).toHaveTextContent(/descent/i);
   });
 
+  it("opens the exact signal behind an analysis preview without losing the clock", async () => {
+    const user = userEvent.setup();
+    await renderLaboratory();
+    await user.click(screen.getByRole("button", { name: "Next frame" }));
+    await user.click(screen.getByRole("button", { name: /Analysis/ }));
+    await user.click(screen.getByRole("button", { name: "CoP margin (mm)" }));
+    expect(screen.getByRole("button", { name: "Balance" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("playback-frame")).toHaveTextContent("2");
+    expect(screen.getByRole("img", { name: /Balance — margins/ })).toBeInTheDocument();
+  });
+
   it("plays and pauses", async () => {
     const user = userEvent.setup();
     await renderLaboratory();
@@ -179,6 +191,7 @@ describe("the laboratory route", () => {
     const user = userEvent.setup();
     await renderLaboratory();
 
+    await user.click(screen.getByRole("button", { name: "Recordings & model" }));
     await user.click(screen.getByRole("button", { name: /Thigh L/ }));
 
     const inspector = screen.getByLabelText("Inspector");
@@ -255,7 +268,7 @@ describe("the laboratory route", () => {
     const user = userEvent.setup();
     await renderLaboratory();
 
-    await user.selectOptions(screen.getByRole("combobox", { name: "Recording" }), "dataset:ablation-no-internal-model");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Stage recording" }), "dataset:ablation-no-internal-model");
     await waitFor(() => expect(screen.getByLabelText("Provenance")).toHaveTextContent("6d34a139189a"), { timeout: 10_000 });
     await user.click(within(screen.getByRole("navigation", { name: "Folios" })).getByRole("button", { name: /Evidence/ }));
 
@@ -265,13 +278,13 @@ describe("the laboratory route", () => {
     expect(within(heel as HTMLElement).getByText("FAIL")).toBeInTheDocument();
   });
 
-  it("switches the ground between Studiolo and Vellum", async () => {
+  it("switches the shared theme between dark and light", async () => {
     const user = userEvent.setup();
     const { container } = await renderLaboratory();
     const shell = container.querySelector(".wb-shell");
 
     expect(shell).toHaveAttribute("data-theme", "dark");
-    await user.click(screen.getByRole("button", { name: "Toggle color theme" }));
+    await user.click(screen.getByRole("button", { name: /Lights up · Toggle color theme/ }));
     expect(shell).toHaveAttribute("data-theme", "light");
   });
 

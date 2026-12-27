@@ -9,11 +9,10 @@
 import { useMemo } from "react";
 
 import type { LaboratoryJoint, LaboratoryModelResponse } from "../api/laboratory-types";
-import { bodyLabel, jointName } from "./anatomy";
+import { bodyLabel, jointName, primaryJointOf } from "./anatomy";
 import { useLabData } from "./data";
 import { bodyPose, engrave, projectPoint, type EngravedItem, type OrthoView } from "./engraving";
 import { at, column, formatNumber, shortDigest } from "./series";
-import { primaryJointOf } from "./stage/stage";
 import { useLaboratoryStore } from "./store";
 
 /** Plate letters, in the Renaissance manner (no J). */
@@ -42,7 +41,7 @@ export function AtlasFolio() {
   return (
     <div className="lab-folio lab-atlas">
       <section className="lab-plate" aria-labelledby="atlas-title">
-        <p className="lab-tabula">Tabula I</p>
+        <p className="lab-tabula">Model geometry</p>
         <h2 id="atlas-title" className="lab-plate-title">
           The athlete and the bar, in the standing keyframe
         </h2>
@@ -433,7 +432,7 @@ function Sources({ modelDigest }: { modelDigest: string }) {
   return (
     <section className="lab-sources" aria-labelledby="atlas-sources">
       <h3 id="atlas-sources" className="lab-rubric">
-        Sources of the plate
+        Model sources
       </h3>
       <ul>
         <li>Segment mass, centre of mass and radii of gyration — de Leva P. (1996) J. Biomech. 29:1223–1230, males.</li>

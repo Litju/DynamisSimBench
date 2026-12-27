@@ -39,8 +39,12 @@ export function ExplorerPane({
   );
   const groups = groupArtifacts(visible);
   const counts = artifactCounts(artifacts);
-  const tabStop = visible.some((item) => item.artifact_id === selectedId)
-    ? selectedId
+  // Focus can move without committing a new inspection. Tab must leave
+  // the list in either direction, even when selection is elsewhere.
+  const [focusedId, setFocusedId] = useState<string | null>(null);
+  const preferred = focusedId ?? selectedId;
+  const tabStop = visible.some((item) => item.artifact_id === preferred)
+    ? preferred
     : groups[0]?.artifacts[0]?.artifact_id;
 
   return (
@@ -126,6 +130,9 @@ export function ExplorerPane({
           ref={listRef}
           className="min-h-0 overflow-y-auto pr-1"
           role="listbox"
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setFocusedId(null);
+          }}
           aria-label="Workspace artifacts"
           onKeyDown={(event) => {
             const options = [
@@ -171,6 +178,7 @@ export function ExplorerPane({
                           ? inspectionState
                           : "available"
                       }
+                      onFocus={() => setFocusedId(artifact.artifact_id)}
                       tabIndex={artifact.artifact_id === tabStop ? 0 : -1}
                       selected={artifact.artifact_id === selectedId}
                       onSelect={onSelect}
@@ -190,12 +198,14 @@ function ArtifactOption({
   artifact,
   inspectionState,
   tabIndex,
+  onFocus,
   selected,
   onSelect,
 }: {
   artifact: ArtifactSummary;
   inspectionState: "pending" | "failed" | "available";
   tabIndex: number;
+  onFocus(): void;
   selected: boolean;
   onSelect(artifactId: string): void;
 }) {
@@ -207,6 +217,7 @@ function ArtifactOption({
       type="button"
       role="option"
       tabIndex={tabIndex}
+      onFocus={onFocus}
       aria-selected={selected}
       onClick={() => onSelect(artifact.artifact_id)}
       className={
@@ -229,12 +240,12 @@ function ArtifactOption({
           {inspectionState === "pending" ? "Revalidating" : "Unavailable"}
         </span>
       ) : artifact.validation_status === "invalid" ? (
-        <AlertTriangle
-          aria-label="Invalid"
-          className="mt-0.5 h-4 w-4 shrink-0 text-rose-600"
-        />
+        <>
+          <span className="sr-only">Invalid definition schema</span>
+          <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+        </>
       ) : (
-        <span className="mt-0.5 text-xs text-emerald-700">valid</span>
+        <span className="mt-0.5 text-xs text-emerald-700"><span className="sr-only">Schema </span><span>valid</span></span>
       )}
     </button>
   );

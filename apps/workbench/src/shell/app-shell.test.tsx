@@ -25,7 +25,7 @@ describe("the workbench shell", () => {
   it("identifies the product", async () => {
     renderApplication("/");
 
-    expect(await screen.findByText("DynamisBench")).toBeInTheDocument();
+    expect(await screen.findByText("DynamisSimBench")).toBeInTheDocument();
     expect(
       screen.getByText("Simulation diagnosis & benchmarking workbench"),
     ).toBeInTheDocument();

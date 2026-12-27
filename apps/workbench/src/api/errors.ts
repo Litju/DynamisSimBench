@@ -95,20 +95,20 @@ function bounded(message: string | null | undefined): string | null {
 function describe(kind: ApiClientErrorKind, facts: ApiClientErrorFacts): string {
   switch (kind) {
     case "network":
-      return "The DynamisBench application API could not be reached.";
+      return "The DynamisSimBench application API could not be reached.";
     case "http": {
       const status = facts.status ?? null;
       const code = facts.code ?? null;
       if (status !== null && code !== null) {
-        return `The DynamisBench application API refused the request (${status} ${code}).`;
+        return `The DynamisSimBench application API refused the request (${status} ${code}).`;
       }
       if (status !== null) {
-        return `The DynamisBench application API refused the request (${status}).`;
+        return `The DynamisSimBench application API refused the request (${status}).`;
       }
-      return "The DynamisBench application API refused the request.";
+      return "The DynamisSimBench application API refused the request.";
     }
     case "invalid_response":
-      return "The DynamisBench application API answered with a response this client could not read.";
+      return "The DynamisSimBench application API answered with a response this client could not read.";
     case "incompatible_session": {
       const versions = facts.versions;
       if (versions === undefined) {

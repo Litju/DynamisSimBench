@@ -115,6 +115,7 @@ async function renderLaboratory(figure: Uint8Array | null = null) {
   await waitFor(() => expect(controlled.listening).toBe(true));
   act(() => controlled.publish({ phase: "ready", api: readyApiSession() }));
   await screen.findByTestId("stage-hud", {}, { timeout: 10_000 });
+  await userEvent.setup().click(screen.getByRole("button", { name: /View ·/ }));
   return screen.getByRole("region", { name: "Stage" });
 }
 

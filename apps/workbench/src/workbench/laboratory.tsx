@@ -1,5 +1,5 @@
 import { Splitter } from "./splitter";
-import { Box, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -224,11 +224,10 @@ export function WorkbenchLayout({
                     <span className="wb-tag">IN THE LABORATORY</span>
                   </div>
                   <div className="wb-unavailable">
-                    <Box size={36} strokeWidth={1} />
-                    <strong>Explore the reference recordings</strong>
+
+                    <strong>Inspect a recording or run a study</strong>
                     <p>
-                      Inspect workspace definitions in Source content. For synchronized 3D
-                      playback and plots, open the{" "}
+                      Open synchronized 3D playback and plots in the{" "}
                       <Link
                         to="/laboratory"
                         search={{ workspace: workspaceId, folio: "laboratory" }}
@@ -236,13 +235,14 @@ export function WorkbenchLayout({
                       >
                         biomechanics laboratory
                       </Link>
-                      . Live workspace execution is unavailable.
+                      .
                     </p>
+                    <div className="wb-study-actions">
+                      <Link className="wb-primary" to="/laboratory" search={{ workspace: workspaceId, folio: "study" }}>Study &amp; Runs</Link>
+                      <Link className="wb-link-button" to="/laboratory" search={{ workspace: workspaceId, folio: "record" }}>Run evidence</Link>
+                    </div>
                   </div>
-                  <div className="wb-toolbar">
-                    <span>{runs.execution}</span>
-                    <span className="ml-auto">{runs.evidence}</span>
-                  </div>
+
                 </div>
 
                 <Splitter name="Scene size" initial={52} value={split} horizontal={layout === "bottom"} onResize={setSplit} />
@@ -274,11 +274,11 @@ export function WorkbenchLayout({
                     <InTheLaboratory
                       workspaceId={workspaceId}
                       folio={dock === "signals" ? "laboratory" : "study"}
-                      title={dock === "signals" ? "Recorded signals" : "No execution log"}
+                      title={dock === "signals" ? "Recorded signals" : "Execution history"}
                       detail={
                         dock === "signals"
                           ? "Replay the reference squat alongside linked signal plots. These recordings are independent of your selected source."
-                          : "Live workspace execution is unavailable. Study & Runs explains the current limits."
+                          : "Follow execution progress, inspect a refusal or reopen a run in Study & Runs."
                       }
                     />
                   )}
@@ -298,8 +298,8 @@ export function WorkbenchLayout({
                   title={mode === "analysis" ? "Recording analysis" : "Recording provenance"}
                   detail={
                     mode === "analysis"
-                      ? "Compare packaged repetitions and inspect the work–energy ledger. Workspace runs and empirical validation are unavailable."
-                      : "Inspect the diagnostic dataset and its provenance. These recordings are not sealed workspace evidence."
+                      ? "Compare recordings and inspect the work–energy ledger. This is not empirical validation."
+                      : "Inspect verified run evidence or the separate packaged diagnostic records."
                   }
                 />
               )}

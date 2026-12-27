@@ -1,12 +1,5 @@
-/**
- * The Codex pigments for drawing surfaces that cannot read CSS variables (the WebGL stage).
- *
- * The same values as the `--codex-*` custom properties in `styles.css` (Studiolo is the dark
- * ground, Vellum the light one); `design/DESIGN.md` §2 is the specification both follow. SVG
- * instruments use the CSS variables directly, so only the stage reads this table.
- */
-
-export type Ground = "studiolo" | "vellum";
+/** WebGL materials use the same opaque sRGB values as dynamis.css. */
+export type Ground = "dark" | "light";
 
 export interface Palette {
   readonly ground: string;
@@ -41,25 +34,25 @@ export interface Palette {
 }
 
 export const PALETTES: Readonly<Record<Ground, Palette>> = {
-  studiolo: {
-    ground: "#0E0C0A",
-    stage: "#110F0C",
-    panel: "#15120F",
-    line: "#2C2721",
-    line2: "#3D362C",
-    ink: "#EEE6D6",
-    ink3: "#9A8C75",
-    ink4: "#6C6150",
-    bone: "#D8C7A6",
-    boneShade: "#8C7A5C",
-    steel: "#AEB2B8",
-    sole: "#5C5140",
-    sanguine: "#D0603F",
-    lapis: "#7393E3",
-    verdigris: "#5FB39A",
-    gold: "#D9AE55",
-    ochre: "#D99A3E",
-    vermilion: "#E2604B",
+  dark: {
+    ground: "#121214",
+    stage: "#18181a",
+    panel: "#1d1d20",
+    line: "#2f2f34",
+    line2: "#44444a",
+    ink: "#f3f3f0",
+    ink3: "#a0a0a4",
+    ink4: "#6a6a70",
+    bone: "#c8c8c9",
+    boneShade: "#6a6a70",
+    steel: "#a0a0a4",
+    sole: "#44444a",
+    sanguine: "#ff6b35",
+    lapis: "#9a8fff",
+    verdigris: "#e88ade",
+    gold: "#ff6b35",
+    ochre: "#c8c8c9",
+    vermilion: "#ff7099",
     shadowOpacity: 0.45,
     figure: {
       skin: "#C8A283",
@@ -70,25 +63,25 @@ export const PALETTES: Readonly<Record<Ground, Palette>> = {
       hair: "#3A2B21",
     },
   },
-  vellum: {
-    ground: "#EDE4D1",
-    stage: "#F4EDDF",
-    panel: "#F8F3E8",
-    line: "#D6C8AB",
-    line2: "#BFAE8C",
-    ink: "#231C13",
-    ink3: "#75684F",
-    ink4: "#9A8C70",
-    bone: "#CDB893",
-    boneShade: "#8E7752",
-    steel: "#7F858D",
-    sole: "#8E7D62",
-    sanguine: "#A4442A",
-    lapis: "#2B4C9E",
-    verdigris: "#2D7A63",
-    gold: "#A77A1E",
-    ochre: "#B2721D",
-    vermilion: "#B83A27",
+  light: {
+    ground: "#e3e3e0",
+    stage: "#efefec",
+    panel: "#fbfbf9",
+    line: "#cbcbc6",
+    line2: "#9a989c",
+    ink: "#141316",
+    ink3: "#5b595f",
+    ink4: "#9a989c",
+    bone: "#cbcbc6",
+    boneShade: "#9a989c",
+    steel: "#5b595f",
+    sole: "#454349",
+    sanguine: "#ee4408",
+    lapis: "#4536d9",
+    verdigris: "#94338c",
+    gold: "#ee4408",
+    ochre: "#454349",
+    vermilion: "#a30f45",
     shadowOpacity: 0.2,
     figure: {
       skin: "#C49C7C",
@@ -101,22 +94,17 @@ export const PALETTES: Readonly<Record<Ground, Palette>> = {
   },
 };
 
-/** The shell theme ("dark" | "light") as a Codex ground. */
-export function groundOf(theme: "light" | "dark"): Ground {
-  return theme === "dark" ? "studiolo" : "vellum";
-}
-
 /** Phase pigments (CSS custom properties), shared by every phase strip and wash. */
 export const PHASE_VARIABLES: Readonly<Record<string, string>> = {
-  standing: "var(--codex-phase-rest)",
-  descent: "var(--codex-lapis)",
-  bottom: "var(--codex-gold)",
-  ascent: "var(--codex-verdigris)",
-  return: "var(--codex-phase-rest)",
+  standing: "var(--dy-faint)",
+  descent: "var(--dy-iris)",
+  bottom: "var(--dy-ember)",
+  ascent: "var(--dy-plum)",
+  return: "var(--dy-faint)",
 };
 
 export function phaseVariable(phase: string): string {
-  return PHASE_VARIABLES[phase] ?? "var(--codex-ink-4)";
+  return PHASE_VARIABLES[phase] ?? "var(--dy-mute)";
 }
 
 /** A phase pigment thinned over the ground, for strips and washes that carry text. */

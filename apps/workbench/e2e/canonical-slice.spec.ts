@@ -131,6 +131,12 @@ test("the Evidence folio reads the sealed canonical slice with its accessible tr
   );
   await expect(trace).toContainText("First RES-569 native-to-canonical research slice");
 
+  await expect(page.locator(".lab-workspace-source")).toContainText(runId);
+  await expect(page.getByLabel("Evidence context")).toContainText(runId);
+  await expect(page.locator(".lab-ribbon")).toHaveCount(0);
+  await expect(trace.locator(".lab-plot-legend")).toContainText(runId);
+  await expect(trace.locator(".lab-plot-curves path")).toHaveCount(1);
+  await expect(trace.locator(".lab-plot-playhead")).toHaveCount(0);
   const table = page.getByRole("table", { name: "Canonical trace" });
   await expect(table.getByRole("columnheader", { name: "t (s)" })).toBeVisible();
   await expect(
@@ -158,7 +164,20 @@ test("the Evidence folio reads the sealed canonical slice with its accessible tr
   await appendFile(derivedSeries, "tampered");
   await selector.selectOption("");
   await expect(page.getByRole("heading", { name: "Canonical trace", exact: true })).toHaveCount(0);
-  await selector.selectOption(runId);
+  // Hold only the outgoing re-read. A cached verdict cannot certify the changed bytes.
+  let release!: () => void;
+  const waitForRelease = new Promise<void>((resolve) => { release = resolve; });
+  await page.route(`**/runs/${runId}/evidence`, async (route) => {
+    await waitForRelease;
+    await route.continue();
+  }, { times: 1 });
+  try {
+    await selector.selectOption(runId);
+    await expect(page.getByText(/re-verifying .* from its seals/)).toBeVisible();
+    await expect(page.locator(".lab-verdict, .lab-trace")).toHaveCount(0);
+  } finally {
+    release();
+  }
   await expect(page.locator(".lab-run-evidence")).toHaveAttribute("data-status", "rejected", {
     timeout: 30_000,
   });
@@ -217,6 +236,14 @@ test("the Study & Runs folio reopens a verified run and verifies evidence before
   });
   await expect(page.getByLabel("Study", { exact: true })).toHaveValue("st.squat.configuration");
   const runs = page.getByRole("table", { name: "Runs" });
+  await page.setViewportSize({ width: 600, height: 900 });
+  await expect(runs).toBeVisible();
+  const register = page.locator(".lab-runs-card");
+  await register.scrollIntoViewIfNeeded();
+  await expect(runs.getByRole("button", { name: "Play " + runId })).toBeInViewport();
+  expect(await register.evaluate(el => el.clientHeight)).toBeGreaterThan(150);
+  expect(await page.locator(".lab-study").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 1600, height: 1000 });
   await expect(runs.locator('tr[data-status="verified"]')).toContainText(runId);
 
   const play = page.getByRole("button", { name: `Play ${runId}` });

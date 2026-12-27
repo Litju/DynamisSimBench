@@ -1,0 +1,102 @@
+[
+  {
+    "width": 600,
+    "height": 900,
+    "scale": 1,
+    "theme": "light",
+    "overflow": 0,
+    "frame": "251",
+    "renderer": "webgl2",
+    "plotHeight": 94
+  },
+  {
+    "width": 600,
+    "height": 900,
+    "scale": 1,
+    "theme": "dark",
+    "overflow": 0,
+    "frame": "251",
+    "renderer": "webgl2",
+    "plotHeight": 94
+  },
+  {
+    "width": 760,
+    "height": 900,
+    "scale": 1,
+    "theme": "light",
+    "overflow": 0,
+    "frame": "251",
+    "renderer": "webgl2",
+    "plotHeight": 110
+  },
+  {
+    "width": 760,
+    "height": 900,
+    "scale": 1,
+    "theme": "dark",
+    "overflow": 0,
+    "frame": "251",
+    "renderer": "webgl2",
+    "plotHeight": 110
+  },
+  {
+    "width": 820,
+    "height": 900,
+    "scale": 1,
+    "theme": "light",
+    "overflow": 0,
+    "frame": "251",
+    "renderer": "webgl2",
+    "plotHeight": 110
+  },
+  {
+    "width": 820,
+    "height": 900,
+    "scale": 1,
+    "theme": "dark",
+    "overflow": 0,
+    "frame": "251",
+    "renderer": "webgl2",
+    "plotHeight": 110
+  },
+  {
+    "width": 1280,
+    "height": 900,
+    "scale": 1,
+    "theme": "light",
+    "overflow": 0,
+    "frame": "251",
+    "renderer": "webgl2",
+    "plotHeight": 129
+  },
+  {
+    "width": 1280,
+    "height": 900,
+    "scale": 1,
+    "theme": "dark",
+    "overflow": 0,
+    "frame": "251",
+    "renderer": "webgl2",
+    "plotHeight": 129
+  },
+  {
+    "width": 1440,
+    "height": 900,
+    "scale": 1,
+    "theme": "light",
+    "overflow": 0,
+    "frame": "251",
+    "renderer": "webgl2",
+    "plotHeight": 129
+  },
+  {
+    "width": 1440,
+    "height": 900,
+    "scale": 1,
+    "theme": "dark",
+    "overflow": 0,
+    "frame": "251",
+    "renderer": "webgl2",
+    "plotHeight": 129
+  }
+]

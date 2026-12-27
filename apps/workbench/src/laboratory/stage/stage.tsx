@@ -7,17 +7,20 @@
  * each render. In a runtime without WebGL2 the pane says so and every other pane still works.
  */
 
+import { Camera, Layers } from "lucide-react";
+import { Disclosure } from "../disclosure";
+import { Rail } from "../rail";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import * as THREE from "three";
 
 import { useUiStore } from "../../store/ui";
-import { jointName, marginaliaFor } from "../anatomy";
+import { jointName, marginaliaFor, primaryJointOf } from "../anatomy";
 import { intersects, stackNotes, type Rect } from "./layout";
 import { useLabData } from "../data";
 import { figureMismatch, type FigureAsset } from "../figure/figure";
 import { laboratoryFigureOptions } from "../figure/query";
-import { PALETTES, groundOf } from "../palette";
+import { PALETTES } from "../palette";
 import { at, column, formatNumber, phaseAt } from "../series";
 import { FIGURE_MODES, VIEW_PRESETS, useLaboratoryStore, type FigureMode, type ViewPreset } from "../store";
 import { orbitDrag, orbitPan, orbitZoom, presetOrbit, type Orbit } from "./camera";
@@ -73,19 +76,6 @@ const PRESET_LABELS: Record<ViewPreset, string> = {
   plan: "Plan",
 };
 
-/** Default joint selected when a body is picked: its primary (sagittal) hinge, if it has one. */
-export function primaryJointOf(
-  joints: readonly { name: string; body: string }[],
-  body: string,
-): string | null {
-  const own = joints.filter((joint) => joint.body === body);
-  return (
-    own.find((joint) => /(?:^|_)(?:flexion|dorsiflexion)(?:_|$)/.test(joint.name))?.name ??
-    own[0]?.name ??
-    null
-  );
-}
-
 export function Stage() {
   const data = useLabData();
   const theme = useUiStore((state) => state.theme);
@@ -103,6 +93,7 @@ export function Stage() {
     webglAvailable() ? { kind: "ready" } : { kind: "unavailable" },
   );
   const [scene, setScene] = useState<LaboratoryScene | null>(null);
+  const [annotations, setAnnotations] = useState(false);
   const [orthographic, setOrthographic] = useState(false);
   useEffect(() => {
     scene?.setOrthographic(orthographic);
@@ -158,7 +149,7 @@ export function Stage() {
     }
     let built: LaboratoryScene;
     try {
-      built = new LaboratoryScene(canvas, data.model, PALETTES[groundOf(useUiStore.getState().theme)]);
+      built = new LaboratoryScene(canvas, data.model, PALETTES[useUiStore.getState().theme]);
     } catch (error) {
       setStatus({ kind: "failed", reason: stageFailureReason(error) });
       return;
@@ -336,6 +327,7 @@ export function Stage() {
         const leader = leaderLines[slot];
         const dot = leaderDots[slot];
         if (leader !== undefined && dot !== undefined) {
+          leader.dataset.selected = dot.dataset.selected = String(name === state.selectedJoint);
           leader.setAttribute("x1", point.x.toFixed(1));
           leader.setAttribute("y1", point.y.toFixed(1));
           leader.setAttribute("x2", plan.anchorX.toFixed(1));
@@ -473,7 +465,7 @@ export function Stage() {
   // Re-colour on a change of ground.
   useEffect(() => {
     if (scene !== null) {
-      scene.setPalette(PALETTES[groundOf(theme)]);
+      scene.setPalette(PALETTES[theme]);
       drawRef.current();
     }
   }, [theme, scene]);
@@ -540,58 +532,70 @@ export function Stage() {
     <section
       className="lab-stage"
       aria-label="Stage"
+      data-annotations={annotations}
       data-webgl={status.kind === "ready" ? "webgl2" : status.kind}
       data-figure={figureMode === "anatomical" && figure !== null ? "anatomical" : "scientific"}
     >
-      <div className="lab-stage-tools" role="toolbar" aria-label="View">
-        {VIEW_PRESETS.map((preset, i) => (
-          <button
-            key={preset}
-            type="button"
-            aria-pressed={view === preset}
-            onClick={() => setView(preset)}
-            title={`${PRESET_LABELS[preset]} view (${i + 1})`}
-          >
-            {PRESET_LABELS[preset]}
-          </button>
-        ))}
-        <button type="button" disabled={!scene} aria-pressed={orthographic}
-          title="Switch between perspective and orthographic projection"
-          onClick={() => setOrthographic(value => !value)}>Orthographic</button>
-        <button type="button" disabled={!scene} title="Export the 3D canvas without interface overlays" onClick={() => {
-          scene?.render();
-          canvasRef.current?.toBlob(blob => {
-            if (!blob) return;
-            const link = document.createElement("a");
-            link.href = URL.createObjectURL(blob);
-            link.download = "stage.png";
-            link.click();
-            setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-          }, "image/png");
-        }}>Save PNG</button>
-        <button type="button" aria-pressed={follow} onClick={toggleFollow} title="Keep the centre of mass in view">
-          Follow · {follow ? "on" : "off"}
-        </button>
-        <div className="lab-figure-mode" role="group" aria-label="Figure">
-          {FIGURE_MODES.map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              aria-pressed={figureMode === mode}
-              disabled={mode === "anatomical" && figure === null}
-              title={
-                mode === "anatomical"
-                  ? figure === null
-                    ? (figureReason ?? "the anatomical figure is unavailable")
-                    : "A skinned surface derived from the model, deformed by the recorded body poses (presentation only)"
-                  : "The model's own segment geometry, exactly as it is simulated"
-              }
-              onClick={() => setFigureMode(mode)}
-            >
-              {FIGURE_LABELS[mode]}
+      <div className="lab-stage-controls">
+        <Disclosure className="lab-model-control" label={<><Layers size={15} aria-hidden />Recordings &amp; model</>}>
+          <Rail />
+        </Disclosure>
+        <Disclosure className="lab-camera-control" label={<><Camera size={15} aria-hidden />View · {PRESET_LABELS[view]}</>}>
+          <div className="lab-stage-tools" role="toolbar" aria-label="View">
+            {VIEW_PRESETS.map((preset, i) => (
+              <button
+                key={preset}
+                type="button"
+                aria-pressed={view === preset}
+                onClick={() => setView(preset)}
+                title={`${PRESET_LABELS[preset]} view (${i + 1})`}
+              >
+                {PRESET_LABELS[preset]}
+              </button>
+            ))}
+            <button type="button" disabled={!scene} aria-pressed={orthographic}
+              title="Switch between perspective and orthographic projection"
+              onClick={() => setOrthographic(value => !value)}>Orthographic</button>
+            <button type="button" disabled={!scene} title="Export the 3D canvas without interface overlays" onClick={() => {
+              scene?.render();
+              canvasRef.current?.toBlob(blob => {
+                if (!blob) return;
+                const link = document.createElement("a");
+                link.href = URL.createObjectURL(blob);
+                link.download = "stage.png";
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+              }, "image/png");
+            }}>Save PNG</button>
+            <button type="button" aria-pressed={follow} onClick={toggleFollow} title="Keep the centre of mass in view">
+              Follow · {follow ? "on" : "off"}
             </button>
-          ))}
-        </div>
+            <div className="lab-figure-mode" role="group" aria-label="Figure">
+              {FIGURE_MODES.map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={figureMode === mode}
+                  disabled={mode === "anatomical" && figure === null}
+                  title={
+                    mode === "anatomical"
+                      ? figure === null
+                        ? (figureReason ?? "the anatomical figure is unavailable")
+                        : "A skinned surface derived from the model, deformed by the recorded body poses (presentation only)"
+                      : "The model's own segment geometry, exactly as it is simulated"
+                  }
+                  onClick={() => setFigureMode(mode)}
+                >
+                  {FIGURE_LABELS[mode]}
+                </button>
+              ))}
+            </div>
+          </div>
+        </Disclosure>
+        <button type="button" className="lab-trigger" aria-pressed={annotations}
+          onClick={() => setAnnotations(!annotations)} title="Show all joint, force and floor labels">
+          All labels
+        </button>
       </div>
 
       <div ref={containerRef} className="lab-stage-canvas">

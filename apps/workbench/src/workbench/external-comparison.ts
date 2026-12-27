@@ -97,3 +97,35 @@ export function compareSampleValues(
   const delta = b - a;
   return Number.isFinite(delta) ? { value: delta } : { reason: "overflow" };
 }
+
+/** The input is the visible subset of the ordered union, never an interpolated grid.
+ * Retain the first maximum in time order, including a genuine zero difference. */
+export function summarizeDifferences(
+  a: ExternalResult,
+  b: ExternalResult,
+  pair: QuantityPair,
+  visible: readonly ComparisonSample[],
+  confirmed: boolean,
+) {
+  if (!confirmed) return null;
+  const excluded = { unmatched: 0, missing: 0, nonfinite: 0, overflow: 0 };
+  let compared = 0;
+  let peak: { sample: ComparisonSample; value: number } | null = null;
+  for (const sample of visible) {
+    const delta = compareSampleValues(
+      sample.aRow === undefined ? undefined : a.rows[sample.aRow]![pair.aColumn],
+      sample.bRow === undefined ? undefined : b.rows[sample.bRow]![pair.bColumn],
+      confirmed,
+    );
+    if ("reason" in delta) {
+      if (delta.reason === "unconfirmed") return null;
+      excluded[delta.reason]++;
+      continue;
+    }
+    compared++;
+    if (peak === null || Math.abs(delta.value) > Math.abs(peak.value)) {
+      peak = { sample, value: delta.value };
+    }
+  }
+  return { compared, excluded, peak };
+}
