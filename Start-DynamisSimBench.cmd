@@ -3,6 +3,7 @@ setlocal
 pushd "%~dp0" || exit /b 1
 echo Preparing the local DynamisSimBench desktop workspace...
 uv sync --project python --frozen || goto failed
+uv sync --project python/worker-mujoco --frozen || goto failed
 call pnpm install --frozen-lockfile || goto failed
 call pnpm --filter @dynamisbench/desktop run dev || goto failed
 popd

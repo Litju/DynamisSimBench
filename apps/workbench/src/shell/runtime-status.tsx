@@ -27,6 +27,7 @@ export function RuntimeStatus({ className }: { className?: string }) {
   return (
     <div
       data-runtime-state={state.id}
+      title={state.detail}
       className={cn("flex min-w-0 items-center gap-3", className)}
     >
       <Badge tone={state.tone}>{state.label}</Badge>

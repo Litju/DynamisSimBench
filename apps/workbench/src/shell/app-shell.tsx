@@ -1,9 +1,7 @@
 import { Commands } from "./commands";
 import { Link, useRouterState } from "@tanstack/react-router";
 
-import type { ReactNode } from "react";
-
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, type ReactNode } from "react";
 import { Moon, Sun } from "lucide-react";
 import { Mark } from "../ui/mark";
 import { useUiStore, type WorkbenchMode } from "../store/ui";
@@ -35,9 +33,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="wb-shell" data-theme={theme} data-route={onLaboratory ? "laboratory" : "workbench"}>
-      <a className="wb-skip" href="#work-area">Skip to content</a>
+      <a className="wb-skip" href="#work-area" onClick={(event) => { event.preventDefault(); document.getElementById("work-area")?.focus(); }}>Skip to content</a>
       <header className="wb-header">
-
         <div className="wb-brand">
           <Mark /><strong>DynamisSimBench</strong>
           <span className="sr-only">Simulation diagnosis &amp; benchmarking workbench</span>
@@ -52,7 +49,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           className="wb-theme"
           type="button"
           onClick={toggleTheme}
-          aria-label="Toggle color theme"
+          aria-label={theme === "dark" ? "Lights up · Toggle color theme" : "Lights down · Toggle color theme"}
           title={theme === "dark" ? "Switch to light" : "Switch to dark"}
         >
           {theme === "dark" ? <Sun size={16} aria-hidden /> : <Moon size={16} aria-hidden />}

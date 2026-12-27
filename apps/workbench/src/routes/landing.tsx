@@ -1,4 +1,4 @@
-import { ArrowRight, Box, FolderOpen } from "lucide-react";
+import { ArrowRight, Box, FolderOpen, Activity, Layers, FileCheck } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 /**
  * The landing route: runtime status, and the explicit open-workspace flow.
@@ -37,7 +37,7 @@ function LandingPage() {
         <h1 className="font-display text-4xl tracking-tight">Workbench overview</h1>
         <section aria-label="Runtime status" className="min-w-0">
           <h2 className="sr-only">Local API session</h2>
-          <RuntimeStatus className="flex-wrap gap-2" />
+          <RuntimeStatus className="flex-wrap gap-2 data-[runtime-state=ready]:hidden" />
         </section>
       </header>
 
@@ -63,16 +63,19 @@ function LandingPage() {
 
         <section
           aria-labelledby="laboratory-heading"
-          className="wb-start-card flex flex-col items-start gap-3"
+          className="wb-start-card flex flex-col items-start gap-2"
         >
-          <p className="wb-category"><Box size={16} aria-hidden />Reference study</p>
+          <p className="wb-category mb-0"><Box size={16} aria-hidden />Reference study</p>
           <h2 id="laboratory-heading" className="font-display text-3xl">Biomechanics laboratory</h2>
           <p className="text-sm leading-relaxed text-ink-2">
-            Replay a MuJoCo barbell back squat in 3D. Scrub the timeline to inspect joint motion
-            alongside synchronized signals, then compare the reference repetition with a
-            different timestep or either ablation.
+            Replay a MuJoCo barbell back squat in 3D, then inspect the joint signals or compare recordings.
           </p>
-          <p className="mb-2 border-l-2 border-line-2 pl-3 text-xs leading-relaxed text-ink-3">
+          <nav aria-label="Reference study tools" className="wb-start-links">
+            <Link to="/laboratory" search={{ folio: "atlas" }}><Layers aria-hidden />Explore model geometry<ArrowRight aria-hidden /></Link>
+            <Link to="/laboratory" search={{ folio: "analysis" }}><Activity aria-hidden />Compare diagnostic signals<ArrowRight aria-hidden /></Link>
+            <Link to="/laboratory" search={{ folio: "record" }}><FileCheck aria-hidden />Review checks and provenance<ArrowRight aria-hidden /></Link>
+          </nav>
+          <p className="text-xs leading-relaxed text-ink-3">
             These four packaged recordings are diagnostics. The synthetic model has no
             validation against measured human motion.
           </p>

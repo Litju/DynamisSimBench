@@ -313,7 +313,7 @@ function DifferenceSummary({ a, b, pair, visible, confirmed, inspect }: {
         </p>
       </div>
       {peak && (
-        <Button type="button" className={CONTROL} aria-label={`Inspect largest difference for ${name}`}
+        <Button type="button" className={CONTROL} aria-label={`Inspect sample · Inspect largest difference for ${name}`}
           onClick={() => inspect(peak.sample)}>
           Inspect sample
         </Button>

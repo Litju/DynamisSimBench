@@ -51,7 +51,7 @@ export function Commands({ workspaceId }: { workspaceId: string | null }) {
     items[i].run();
   };
   return <>
-    <button className="wb-search" type="button" aria-label="Find command" aria-keyshortcuts="Control+k Meta+k" onClick={() => setOpen(true)}><Search size={16} aria-hidden /><span>Search</span><kbd>Ctrl K</kbd></button>
+    <button className="wb-search" type="button" aria-label="Search · Find command" aria-keyshortcuts="Control+k Meta+k" onClick={() => setOpen(true)}><Search size={16} aria-hidden /><span>Search</span><kbd>Ctrl K</kbd></button>
     {open && <dialog ref={dialog} aria-label="Command palette" className="wb-commands"
       onClose={() => { setTerm(""); setIndex(0); setOpen(false); }}>
       <div className="flex items-center gap-3 border-b border-line p-3">

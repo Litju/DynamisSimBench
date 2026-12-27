@@ -198,6 +198,11 @@ function LoadingPlate({ state }: { state: LoadState }) {
 function LaboratoryWorkbench({ pending }: { pending: LoadState }) {
   const data = useLabData();
   const folio = useLaboratoryStore((state) => state.folio);
+  const evidenceRunId = useLaboratoryStore((state) => state.evidenceRunId);
+  const evidenceTarget = folio === "record" && data.workspaceId !== null
+    ? evidenceRunId ?? (data.ref.source === "run" ? data.ref.id : null)
+    : null;
+  const showReplayContext = folio !== "study" && evidenceTarget === null;
   const setTimebase = useLaboratoryStore((state) => state.setTimebase);
   const { recording, frames } = data;
 
@@ -217,7 +222,12 @@ function LaboratoryWorkbench({ pending }: { pending: LoadState }) {
   return (
     <div className="lab" data-folio={folio} data-source={data.ref.source}>
       <LabBar pending={pending} />
-      <Ribbon />
+      {showReplayContext ? <Ribbon /> : (
+        <div className="lab-workspace-source">
+          {data.workspaceId === null ? "No workspace open" : <>Workspace <code>{data.workspaceId}</code></>}
+          {evidenceTarget !== null && <span>Evidence for <code>{evidenceTarget}</code></span>}
+        </div>
+      )}
       <div className="lab-notices">
         <Withdrawn />
       </div>
@@ -228,7 +238,11 @@ function LaboratoryWorkbench({ pending }: { pending: LoadState }) {
         {folio === "analysis" && <AnalysisFolio />}
         {folio === "record" && <RecordFolio />}
       </div>
-      <StatusBar />
+      {showReplayContext ? <StatusBar /> : evidenceTarget !== null && (
+        <footer className="lab-status" aria-label="Evidence context">
+          Evidence for {evidenceTarget} · Stage playback has a separate selection
+        </footer>
+      )}
     </div>
   );
 }
@@ -236,8 +250,17 @@ function LaboratoryWorkbench({ pending }: { pending: LoadState }) {
 function LaboratoryFolio() {
   return (
     <div className="lab-folio-laboratory">
+      <nav className="lab-jump" aria-label="Replay panels">
+        {([["replay-view", "Stage and plots"], ["replay-model", "Recordings and model"], ["replay-details", "Inspector"]] as const).map(([id, label]) => (
+          <button key={id} type="button" onClick={() => {
+            const panel = document.getElementById(id);
+            panel?.focus({ preventScroll: true });
+            panel?.scrollIntoView({ block: "start" });
+          }}>{label}</button>
+        ))}
+      </nav>
       <Rail />
-      <div className="lab-centre">
+      <div id="replay-view" className="lab-centre" tabIndex={-1}>
         <Stage />
         <Timeline />
         <Dock />
@@ -277,7 +300,7 @@ function LabBar({ pending }: { pending: LoadState }) {
         ))}
       </nav>
       <label className="lab-recording-select">
-        <span>Recording</span>
+        <span>Stage recording</span>
         <select
           aria-label="Recording"
           value={refKey(requested ?? ref)}

@@ -459,6 +459,7 @@ function ExecutionCard({ workspaceId, study, draft }: { workspaceId: string; stu
           title={canExecute ? undefined : "Execution is offered for a configuration that has just preflighted as ready."}
           onClick={() => {
             // The previous run's progress is not this one's.
+            cancel.reset();
             setActiveRun(null);
             start.mutate(request, {
               onSuccess: (started) => {
@@ -473,12 +474,16 @@ function ExecutionCard({ workspaceId, study, draft }: { workspaceId: string; stu
         <button
           type="button"
           className="lab-action"
-          disabled={!(progress.data?.active === true) || cancel.isPending}
+          disabled={!progress.data?.active || progress.data.state === "canceling" || cancel.isPending}
           onClick={() => activeRunId !== null && cancel.mutate(activeRunId)}
         >
-          Cancel
+          {progress.data?.state === "canceling" || cancel.isPending ? "Canceling…" : "Cancel"}
         </button>
       </div>
+      {cancel.isError && <p className="lab-refusal" role="alert">Cancellation failed. {describeError(cancel.error)}</p>}
+      {progress.data?.state === "canceling" && (
+        <p role="status" className="lab-note">Cancellation requested. Waiting for the protected worker to stop or finish preparing.</p>
+      )}
       {problems.length > 0 ? (
         <p className="lab-factor-problem" role="status">
           {problems.length} value{problems.length === 1 ? "" : "s"} outside the qualified domain — correct before preflight.
@@ -708,10 +713,10 @@ function RunsRegister({ workspaceId, study }: { workspaceId: string; study: Cata
         Runs of this workspace
       </h2>
       <p className="lab-marginal">
-        every sealed run, re-verified from its execution and derived bundles on every read · workspace {shortDigest(workspaceId, 8)}…
+        Execution status and read-back of sealed bundles · workspace {shortDigest(workspaceId, 8)}…
       </p>
       {runs.length === 0 ? (
-        <p className="lab-note">No run has been sealed in this workspace yet.</p>
+        <p className="lab-note">No runs in this workspace yet.</p>
       ) : (
         <table className="lab-table lab-runs-table" aria-label="Runs">
           <thead>

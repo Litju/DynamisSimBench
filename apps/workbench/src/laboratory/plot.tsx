@@ -310,7 +310,7 @@ function Legend({ series, digits, linked }: { series: readonly PlotSeries[]; dig
     <ul className="lab-plot-legend">
       {series.map((entry) => (
         <li key={entry.key}>
-          <svg width="18" height="6" aria-hidden="true">
+          <svg width="12" height="6" viewBox="0 0 18 6" aria-hidden="true">
             <line x1="0" x2="18" y1="3" y2="3" stroke={entry.color} strokeWidth="2" strokeDasharray={entry.dashed === true ? "4 3" : undefined} />
           </svg>
           <span title={entry.label}>{entry.label}</span>

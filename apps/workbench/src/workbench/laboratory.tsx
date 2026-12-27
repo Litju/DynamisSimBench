@@ -1,5 +1,5 @@
 import { Splitter } from "./splitter";
-import { Box, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -224,11 +224,10 @@ export function WorkbenchLayout({
                     <span className="wb-tag">IN THE LABORATORY</span>
                   </div>
                   <div className="wb-unavailable">
-                    <Box size={36} strokeWidth={1} />
+
                     <strong>Inspect a recording or run a study</strong>
                     <p>
-                      Inspect workspace definitions in Source content. For synchronized 3D
-                      playback and plots, open the{" "}
+                      Open synchronized 3D playback and plots in the{" "}
                       <Link
                         to="/laboratory"
                         search={{ workspace: workspaceId, folio: "laboratory" }}
@@ -243,10 +242,7 @@ export function WorkbenchLayout({
                       <Link className="wb-link-button" to="/laboratory" search={{ workspace: workspaceId, folio: "record" }}>Run evidence</Link>
                     </div>
                   </div>
-                  <div className="wb-toolbar">
-                    <span>{runs.execution}</span>
-                    <span className="ml-auto">{runs.evidence}</span>
-                  </div>
+
                 </div>
 
                 <Splitter name="Scene size" initial={52} value={split} horizontal={layout === "bottom"} onResize={setSplit} />

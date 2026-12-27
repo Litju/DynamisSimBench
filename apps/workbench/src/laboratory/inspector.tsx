@@ -20,7 +20,7 @@ export function Inspector() {
   const body = model.bodies.find((entry) => entry.name === (joint?.body ?? selectedBody)) ?? null;
 
   return (
-    <aside className="lab-inspector" aria-label="Inspector">
+    <aside id="replay-details" tabIndex={-1} className="lab-inspector" aria-label="Inspector">
       <h2 className="lab-rubric">Inspector — {joint === null ? "selected segment" : "selected joint"}</h2>
       {joint !== null ? <JointPanel joint={joint} /> : <FreeBody name={body?.name ?? null} />}
       {body !== null && (

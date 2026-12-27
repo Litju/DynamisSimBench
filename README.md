@@ -246,24 +246,28 @@ platform. A receipt is a numerical solution-verification artifact, **not** `nati
 independently checks identity consistency, numerical tolerance compliance and unexpected
 platform divergence; it does not require bitwise cross-platform equality.
 
-### VM Laboratory — packaged diagnostic mode (M1)
+### Simulation and evidence in DynamisSimBench
 
-The `/laboratory` route is the Turn 4 + Turn 5 scientific workbench UI, connected to the
-authenticated, read-only `/api/v1/laboratory` dataset routes. It includes the Study & Runs,
-Laboratory, Model Atlas, Analysis, and Evidence folios; the articulated anatomical presentation
-asset and scientific segment geometry; a synchronized timeline, inspector and signal plots;
-and comparison and provenance views for the pinned packaged recordings. Workspace-run
-comparison and sealed-evidence readback remain unavailable in M1. Packaged records are labeled
-**diagnostic recordings, not sealed DynamisSimBench evidence**. Their files are checked against the
-dataset manifest; this view does not rerun the historical MuJoCo worker. The underlying model is
-synthetic and has not been validated against measured human motion.
+The launcher synchronizes the locked API and the separate, locked MuJoCo worker.
+To create a new squat workspace, run the following from the repository root with
+a fresh directory.
 
-In this M1 integration, workspace study catalogues, preflight, execute, cancel, and workspace-run
-evidence routes are deliberately unavailable. The VM's live-workflow source is preserved for
-later authority-gated work; the UI reports the M1 read-only state and never substitutes a fake
-run or seal.
+```powershell
+uv run --project python --frozen python/tools/mujoco_squat_authority.py --workspace C:\Projects\SquatStudy
+```
 
-Still not qualified: arbitrary model/asset materialization for a generic MuJoCo realization,
-accepted native→canonical normalization and `assessment.json`, benchmark acceptance or model
-validation, the VM live RunSpec execution API, OpenSim, packaging, native Windows Tauri/WebView2
-usability, and empirical biomechanical validation.
+Open its source and evidence directories. Choose **Study & Runs**, select the
+admitted configuration and run **Preflight**. Check the identities and limits,
+then choose **Execute run**. Changing a factor requires a fresh preflight.
+**Cancel** requests a stop. Preparing a protected runtime can take several
+minutes, including after a cancellation request. Wait for the terminal state.
+
+Open **Evidence** to inspect the seals, provenance, independent checks, reported
+metric and canonical left knee flexion samples. **Play** reopens a verified
+trajectory in the interactive laboratory. Sealed failures and rejected results
+are not playable. The packaged recordings are separately pinned diagnostics
+and can also be opened without a workspace.
+
+This release of the source workbench does not establish empirical validation,
+generic model execution, OpenSim support or a public installer. See the
+[interface and qualification notes](evidence/RES-547/README.md).

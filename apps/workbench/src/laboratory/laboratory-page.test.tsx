@@ -164,6 +164,17 @@ describe("the laboratory route", () => {
     expect(screen.getByTestId("stage-hud")).toHaveTextContent(/descent/i);
   });
 
+  it("opens the exact signal behind an analysis preview without losing the clock", async () => {
+    const user = userEvent.setup();
+    await renderLaboratory();
+    await user.click(screen.getByRole("button", { name: "Next frame" }));
+    await user.click(screen.getByRole("button", { name: /Analysis/ }));
+    await user.click(screen.getByRole("button", { name: "CoP margin (mm)" }));
+    expect(screen.getByRole("button", { name: "Balance" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("playback-frame")).toHaveTextContent("2");
+    expect(screen.getByRole("img", { name: /Balance — margins/ })).toBeInTheDocument();
+  });
+
   it("plays and pauses", async () => {
     const user = userEvent.setup();
     await renderLaboratory();
@@ -271,7 +282,7 @@ describe("the laboratory route", () => {
     const shell = container.querySelector(".wb-shell");
 
     expect(shell).toHaveAttribute("data-theme", "dark");
-    await user.click(screen.getByRole("button", { name: "Toggle color theme" }));
+    await user.click(screen.getByRole("button", { name: /Lights up · Toggle color theme/ }));
     expect(shell).toHaveAttribute("data-theme", "light");
   });
 

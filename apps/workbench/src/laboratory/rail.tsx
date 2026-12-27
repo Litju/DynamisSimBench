@@ -72,7 +72,7 @@ export function Rail() {
   const collapsed = useLaboratoryStore((state) => state.railCollapsed);
   const toggleRail = useLaboratoryStore((state) => state.toggleRail);
   return (
-    <aside className="lab-rail" aria-label="Recordings, model and layers" data-collapsed={collapsed}>
+    <aside id="replay-model" tabIndex={-1} className="lab-rail" aria-label="Recordings, model and layers" data-collapsed={collapsed}>
       <button
         type="button"
         className="lab-rail-toggle"
