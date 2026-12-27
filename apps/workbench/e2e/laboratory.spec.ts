@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { test } from "./support/fixtures";
@@ -83,6 +83,15 @@ test("the laboratory reads, plays, seeks, selects and turns its folios over the 
     const stage = page.getByRole("region", { name: "Stage" });
     await expect(stage).toHaveAttribute("data-figure", "anatomical", { timeout: 30_000 });
     expect(laboratoryRequests.map((request) => request.url)).toContain("/api/v1/laboratory/figure");
+    const projection = stage.getByRole("button", { name: "Orthographic" });
+    await projection.click();
+    await expect(projection).toHaveAttribute("aria-pressed", "true");
+    const imageEvent = page.waitForEvent("download");
+    await stage.getByRole("button", { name: "Save PNG" }).click();
+    const image = await imageEvent;
+    expect(await image.failure()).toBeNull();
+    await image.delete();
+    await projection.click();
     const figure = page.getByRole("group", { name: "Figure" });
     await figure.getByRole("button", { name: "Scientific" }).click();
     await expect(stage).toHaveAttribute("data-figure", "scientific");
@@ -166,6 +175,8 @@ test("the laboratory reads, plays, seeks, selects and turns its folios over the 
   await expect(inspector.getByText("Hip · left")).toBeVisible();
   await expect(page.getByLabel("Status")).toContainText("selection: hip_flexion_l");
 
+  const endFrame = Number(await page.getByTestId("playback-frame").textContent()) - 1;
+  expect(endFrame).toBeGreaterThan(0);
   // The folios.
   const folios = page.getByRole("navigation", { name: "Folios" });
   await folios.getByRole("button", { name: /Model Atlas/ }).click();
@@ -173,6 +184,55 @@ test("the laboratory reads, plays, seeks, selects and turns its folios over the 
   await expect(page.getByText(/Total 95\.0000 kg/)).toBeVisible();
   await folios.getByRole("button", { name: /Analysis/ }).click();
   await expect(page.getByRole("heading", { name: "Ledger of work and energy" })).toBeVisible();
+  const review = page.getByRole("region", { name: "Signal review" });
+  await expect(review.getByText(/Integral/).first()).toBeVisible();
+  await review.getByLabel("Comparison recording").selectOption({ index: 1 });
+  await expect(review.getByText(/RMS difference/)).toBeVisible();
+  await review.getByRole("button", { name: "Set end at cursor" }).click();
+  const reportDownload = page.waitForEvent("download");
+  await review.getByRole("button", { name: /Diagnostic report/ }).click();
+  const report = await reportDownload;
+  expect(report.suggestedFilename()).toBe("diagnostic-report.json");
+  expect(await report.failure()).toBeNull();
+  const data = JSON.parse(await readFile(await report.path(), "utf8"));
+  expect(data).toMatchObject({
+    schema: "diagnostic-review-v1",
+    trajectory_sha256: expect.stringMatching(new RegExp("^" + NOMINAL_TRAJECTORY)),
+    manifest_sha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+    signal: "knee_flexion_l.angle_deg",
+    unit: "deg",
+    comparison: {
+      id: await review.getByLabel("Comparison recording").inputValue(),
+      trajectory_sha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+    },
+  });
+  const csvDownload = page.waitForEvent("download");
+  await review.getByRole("button", { name: "Export CSV" }).click();
+  const csv = await csvDownload;
+  const lines = (await readFile(await csv.path(), "utf8")).trim().split(/\r?\n/);
+  expect(lines.shift()).toBe("time_s,knee_flexion_l.angle_deg,comparison,primary_minus_comparison");
+  expect(lines).toHaveLength(endFrame + 1);
+  let sum = 0;
+  let residualSum = 0;
+  for (const [i, line] of lines.entries()) {
+    const fields = line.split(",");
+    expect(fields).toHaveLength(4);
+    expect(fields).not.toContain("");
+    const [time, a, b, delta] = fields.map(Number) as [number, number, number, number];
+    expect(time).toBeCloseTo(i / 100, 7);
+    expect(delta).toBeCloseTo(a - b, 10);
+    sum += a;
+    residualSum += delta;
+  }
+  const interval = { start: 0, end: endFrame, count: lines.length, start_s: 0 };
+  expect(data.statistics.end_s).toBeCloseTo(endFrame / 100, 7);
+  expect(data.comparison.statistics.end_s).toBeCloseTo(endFrame / 100, 7);
+  expect(data.statistics).toMatchObject(interval);
+  expect(data.comparison.statistics).toMatchObject(interval);
+  expect(data.statistics.mean).toBeCloseTo(sum / lines.length, 9);
+  expect(data.comparison.statistics.mean).toBeCloseTo(residualSum / lines.length, 9);
+  await csv.delete();
+  await report.delete();
   await expect(page.getByText(/— balances/)).toBeVisible();
   await folios.getByRole("button", { name: /Evidence/ }).click();
   await expect(page.getByTestId("check-tally")).toContainText("22 pass · 0 fail");
@@ -237,10 +297,12 @@ test("the laboratory reads, plays, seeks, selects and turns its folios over the 
 
 // Opt-in screenshots of every folio in both grounds, captured from the running application.
 // Pixels only: no trace or DOM dump, and the page is checked to hold no credential or root.
-test("laboratory screenshots", async ({ page, harness }) => {
+// Decide before Playwright acquires the desktop session and workspace fixtures.
+const screenshotTest = process.env.DYNAMISBENCH_UX_SCREENSHOTS === undefined ? test.skip : test;
+screenshotTest("laboratory screenshots", async ({ page, harness }) => {
   test.setTimeout(300_000);
   const directory = process.env.DYNAMISBENCH_UX_SCREENSHOTS;
-  test.skip(directory === undefined, "set DYNAMISBENCH_UX_SCREENSHOTS to a directory to capture");
+
   if (directory === undefined) return;
   await mkdir(directory, { recursive: true });
   await page.setViewportSize({ width: 1920, height: 1200 });

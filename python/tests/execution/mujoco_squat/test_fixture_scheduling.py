@@ -46,6 +46,7 @@ def test_squat_prewarming_requires_opt_in_and_is_bounded(
     cpu_count: int,
     expected: int | None,
 ) -> None:
+    monkeypatch.delenv("PYTEST_XDIST_WORKER_COUNT", raising=False)
     if configured is None:
         monkeypatch.delenv("DYNAMISBENCH_QA_SQUAT_PARALLEL", raising=False)
     else:
@@ -53,3 +54,47 @@ def test_squat_prewarming_requires_opt_in_and_is_bounded(
     monkeypatch.setattr(squat_fixtures.os, "cpu_count", lambda: cpu_count)
 
     assert squat_fixtures._parallelism() == expected
+
+
+@pytest.mark.parametrize(
+    ("configured", "worker_count", "cpu_count", "expected"),
+    [
+        ("1", "4", 8, 1),
+        ("4", "2", 8, 2),
+        ("4", "4", 8, 1),
+        ("99", "4", 4, 1),
+        ("4", "not-a-number", 8, 1),
+        ("4", "0", 8, 1),
+        ("4", "-2", 8, 1),
+    ],
+    ids=[
+        "explicit-one-stays-one",
+        "two-workers-share-four-slot-budget",
+        "four-workers-share-four-slot-budget",
+        "four-cpu-worker-count-is-capped",
+        "malformed-worker-count-is-conservative",
+        "zero-worker-count-is-conservative",
+        "negative-worker-count-is-conservative",
+    ],
+)
+def test_squat_prewarming_budget_is_shared_across_xdist_workers(
+    monkeypatch: pytest.MonkeyPatch,
+    configured: str,
+    worker_count: str,
+    cpu_count: int,
+    expected: int,
+) -> None:
+    monkeypatch.setenv("DYNAMISBENCH_QA_SQUAT_PARALLEL", configured)
+    monkeypatch.setenv("PYTEST_XDIST_WORKER_COUNT", worker_count)
+    monkeypatch.setattr(squat_fixtures.os, "cpu_count", lambda: cpu_count)
+
+    assert squat_fixtures._parallelism() == expected
+
+
+def test_xdist_workers_do_not_enable_prewarming_by_default(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("DYNAMISBENCH_QA_SQUAT_PARALLEL", raising=False)
+    monkeypatch.setenv("PYTEST_XDIST_WORKER_COUNT", "4")
+
+    assert squat_fixtures._parallelism() is None

@@ -1,0 +1,46 @@
+{
+  "schema": "dynamisbench.qa.res625-prewarm-benchmark/1",
+  "label": "xdist-prewarm-bounded",
+  "started_at": "2026-12-27T02:11:47.517363+00:00",
+  "finished_at": "2026-12-27T02:13:58.300221+00:00",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python": "3.12.13",
+  "cpu_count": 8,
+  "command": [
+    "<python>",
+    "-m",
+    "pytest",
+    "-n",
+    "4",
+    "--dist",
+    "loadfile",
+    "tests/execution/mujoco_squat",
+    "-q"
+  ],
+  "cwd": "python",
+  "environment": {
+    "DYNAMISBENCH_REQUIRE_MUJOCO": "1",
+    "DYNAMISBENCH_QA_SQUAT_PARALLEL": "4"
+  },
+  "pytest_args": [
+    "-n",
+    "4",
+    "--dist",
+    "loadfile",
+    "tests/execution/mujoco_squat",
+    "-q"
+  ],
+  "sample_interval_s": 0.2,
+  "samples": 600,
+  "peak_tree_rss_bytes": 648933376,
+  "peak_tree_rss_mib": 618.87,
+  "peak_tree_process_count": 18,
+  "rss_cap_bytes": 2147483648,
+  "rss_cap_mib": 2048.0,
+  "rss_cap_exceeded": false,
+  "elapsed_s": 130.77,
+  "exit_code": 0,
+  "raw_log": "evidence/qa/RES-625/raw/prewarm-bounded/raw.txt",
+  "raw_log_sha256": "37521765e1a2c0688f378a484cbfc98b4091ec771e8886b73e1a9f17e667ba80",
+  "summary_tail": "........................................................................ [ 54%]\n............................................................             [100%]\n132 passed in 128.73s (0:02:08)"
+}

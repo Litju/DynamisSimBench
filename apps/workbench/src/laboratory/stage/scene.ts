@@ -306,7 +306,9 @@ class Arrow {
 
 export class LaboratoryScene {
   readonly renderer: THREE.WebGLRenderer;
-  readonly camera: THREE.PerspectiveCamera;
+  private readonly perspective = new THREE.PerspectiveCamera(FIELD_OF_VIEW_DEG, 1, 0.05, 60);
+  private readonly parallel = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.05, 60);
+  private camera: THREE.PerspectiveCamera | THREE.OrthographicCamera = this.perspective;
   private readonly scene = new THREE.Scene();
   private readonly bodies = new Map<string, THREE.Group>();
   private readonly bodyMeshes = new Map<string, THREE.Mesh[]>();
@@ -366,7 +368,7 @@ export class LaboratoryScene {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.camera = new THREE.PerspectiveCamera(FIELD_OF_VIEW_DEG, 1, 0.05, 60);
+    this.parallel.up.set(0, 0, 1);
     this.camera.up.set(0, 0, 1);
     this.loadedThreshold = model.contact.loaded_threshold_n;
     this.contactNames = SIDES.flatMap((side) =>
@@ -959,8 +961,22 @@ export class LaboratoryScene {
     return this.com.position.clone();
   }
 
+  setOrthographic(enabled: boolean): void {
+    this.camera = enabled ? this.parallel : this.perspective;
+    if (this.orbit) this.setOrbit(this.orbit);
+  }
+
   setOrbit(orbit: Orbit): void {
     this.orbit = orbit;
+    if (this.camera === this.parallel) {
+      // Match the perspective scale at the orbit target, including after zoom.
+      const half = orbit.distance * Math.tan(FIELD_OF_VIEW_DEG * Math.PI / 360);
+      this.parallel.top = half;
+      this.parallel.bottom = -half;
+      this.parallel.right = half * this.perspective.aspect;
+      this.parallel.left = -this.parallel.right;
+      this.parallel.updateProjectionMatrix();
+    }
     this.camera.position.set(...orbitPosition(orbit));
     this.camera.lookAt(...orbit.target);
     this.camera.updateMatrixWorld(true);
@@ -968,8 +984,9 @@ export class LaboratoryScene {
 
   resize(width: number, height: number): void {
     this.renderer.setSize(width, height, false);
-    this.camera.aspect = width / Math.max(1, height);
-    this.camera.updateProjectionMatrix();
+    this.perspective.aspect = Math.max(1, width) / Math.max(1, height);
+    this.perspective.updateProjectionMatrix();
+    if (this.orbit) this.setOrbit(this.orbit);
   }
 
   /** A world point in CSS pixels of a `width` × `height` canvas. */
