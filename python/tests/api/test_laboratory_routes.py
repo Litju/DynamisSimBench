@@ -88,8 +88,9 @@ def test_unknown_packaged_data_is_a_bounded_not_found(
     assert client.get(path, headers=authorization).status_code == 404
 
 
-def test_workspace_run_routes_are_not_exposed_in_the_read_only_m1_api(
+def test_unknown_workspace_evidence_reads_are_a_bounded_not_found(
     client: TestClient, authorization: dict[str, str]
 ) -> None:
     assert client.get("/api/v1/workspaces/opaque/studies", headers=authorization).status_code == 404
-    assert client.post("/api/v1/workspaces/opaque/runs", headers=authorization).status_code == 404
+    assert client.get("/api/v1/workspaces/opaque/runs", headers=authorization).status_code == 404
+    assert client.post("/api/v1/workspaces/opaque/runs", headers=authorization).status_code == 405

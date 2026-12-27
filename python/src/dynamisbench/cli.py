@@ -122,8 +122,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         # Imported here so that `dbench --version` and `dbench --help` do not load the
         # application stack to answer a question about the program's own name.
         from dynamisbench.api.server import serve
+        from dynamisbench.pipeline.service import LocalRunService
 
-        return serve()
+        service = LocalRunService()
+        try:
+            return serve(run_service=service)
+        finally:
+            service.close()
 
     if getattr(arguments, "workspace_command", None) == "init":
         from dynamisbench.workspace import WorkspaceError, initialize_workspace

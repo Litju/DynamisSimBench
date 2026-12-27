@@ -3,17 +3,26 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 from dynamisbench.adapters.mujoco.squat import pins
-from dynamisbench.api import API_V1_PREFIX
+from dynamisbench.api import API_V1_PREFIX, create_app
 from dynamisbench.pipeline import squat
 from dynamisbench.pipeline.derivation import derive_run, derived_run_id
+from dynamisbench.pipeline.service import LocalRunService
 from dynamisbench.workspace import PersistenceClass
 from tests.api.workspace_routes import HEADERS, client, open_route
 from tests.pipeline.support import build_execution
+
+
+@contextmanager
+def _client() -> Iterator[TestClient]:
+    with TestClient(create_app(run_service=LocalRunService())) as api:
+        yield api
 
 
 def _prepared_workspace(tmp_path: Path, api: TestClient) -> tuple[str, Path, str]:
@@ -28,7 +37,7 @@ def _prepared_workspace(tmp_path: Path, api: TestClient) -> tuple[str, Path, str
 def test_the_evidence_route_returns_the_verified_canonical_slice_and_provenance(
     tmp_path: Path,
 ) -> None:
-    with client() as api:
+    with _client() as api:
         workspace_id, root, run_id = _prepared_workspace(tmp_path, api)
         base = f"{API_V1_PREFIX}/workspaces/{workspace_id}/runs"
 
@@ -110,7 +119,7 @@ def test_the_evidence_route_returns_the_verified_canonical_slice_and_provenance(
 
 
 def test_unknown_runs_are_rejected_and_unknown_workspaces_are_404(tmp_path: Path) -> None:
-    with client() as api:
+    with _client() as api:
         workspace_id, _root, _run_id = _prepared_workspace(tmp_path, api)
         base = f"{API_V1_PREFIX}/workspaces/{workspace_id}/runs"
         missing = api.get(f"{base}/run-0000000000-999/evidence", headers=HEADERS)
@@ -126,7 +135,7 @@ def test_unknown_runs_are_rejected_and_unknown_workspaces_are_404(tmp_path: Path
 
 
 def test_tampered_derived_evidence_is_reported_rejected_by_api(tmp_path: Path) -> None:
-    with client() as api:
+    with _client() as api:
         workspace_id, root, run_id = _prepared_workspace(tmp_path, api)
         from dynamisbench.workspace import open_workspace
 
@@ -191,3 +200,13 @@ def test_the_canonical_payload_is_identical_across_identical_native_fixtures(
             (second_bundle.path / "canonical" / "series.parquet").read_bytes()
         ).hexdigest()
     )
+
+
+def test_the_read_routes_answer_503_without_an_injected_run_service(tmp_path: Path) -> None:
+    root = tmp_path / "workspace"
+    build_execution(root)
+    with client() as api:
+        opened = open_route(api, root / "source", root / "evidence")
+        base = f"{API_V1_PREFIX}/workspaces/{opened['workspace_id']}/runs"
+        assert api.get(base, headers=HEADERS).status_code == 503
+        assert api.get(f"{base}/run-0000000000-569/evidence", headers=HEADERS).status_code == 503

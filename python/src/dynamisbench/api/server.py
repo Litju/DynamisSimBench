@@ -55,6 +55,7 @@ from starlette.types import ASGIApp
 
 from dynamisbench.api.control import ControlChannel
 from dynamisbench.api.routing import API_VERSION
+from dynamisbench.api.runs import RunService
 from dynamisbench.api.session import (
     RuntimeConfiguration,
     SessionConfigurationError,
@@ -170,14 +171,19 @@ def bind_loopback() -> socket.socket:
     return listener
 
 
-def build_sidecar(configuration: RuntimeConfiguration) -> Sidecar:
+def build_sidecar(
+    configuration: RuntimeConfiguration,
+    run_service: RunService | None = None,
+) -> Sidecar:
     """Build the application and bind the socket it will be served on, in that order.
 
     The order is the point: by the time a socket exists, the credential has already been
     validated and the origin list accepted, so a configuration mistake cannot leave a
     listening port behind for a process that is about to exit.
     """
-    application = secured_application(configuration.credential, configuration.origins)
+    application = secured_application(
+        configuration.credential, configuration.origins, run_service=run_service
+    )
     listener = bind_loopback()
     return Sidecar(
         configuration=configuration,
@@ -389,7 +395,11 @@ async def run_sidecar(
         sidecar.socket.close()
 
 
-def serve(environment: Mapping[str, str] | None = None) -> Exit:
+def serve(
+    environment: Mapping[str, str] | None = None,
+    *,
+    run_service: RunService | None = None,
+) -> Exit:
     """``dbench api serve``: read the session's configuration, then be the sidecar.
 
     Configuration is read from the process environment, so the credential is inherited by
@@ -416,7 +426,7 @@ def serve(environment: Mapping[str, str] | None = None) -> Exit:
         return Exit.STARTUP_FAILED
 
     try:
-        sidecar = build_sidecar(configuration)
+        sidecar = build_sidecar(configuration, run_service=run_service)
     except OSError:
         logger.error("The API sidecar could not bind %s.", LOOPBACK_HOST)
         return Exit.STARTUP_FAILED
