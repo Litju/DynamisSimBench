@@ -1,0 +1,154 @@
+{
+  "schema": "dynamisbench.qa.res625-pytest-stress/1",
+  "label": "materialization-store",
+  "started_at": "2026-12-27T02:06:59.851937+00:00",
+  "finished_at": "2026-12-27T02:07:38.044867+00:00",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python": "3.12.13",
+  "cwd": "python",
+  "environment": {
+    "DYNAMISBENCH_REQUIRE_MUJOCO": "1"
+  },
+  "pytest_args": [
+    "tests/materialization/test_store.py",
+    "-q"
+  ],
+  "runs_requested": 5,
+  "runs_completed": 5,
+  "runs_passed": 5,
+  "runs_failed": 0,
+  "totals": {
+    "tests": 85,
+    "passed": 75,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 10
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "command": [
+        "<python>",
+        "-m",
+        "pytest",
+        "tests/materialization/test_store.py",
+        "-q",
+        "--junitxml=<repo>\\evidence\\qa\\RES-625\\raw\\materialization-store\\xml\\materialization-store-r1.xml"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_s": 6.402,
+      "counts": {
+        "tests": 17,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 2,
+        "passed": 15
+      },
+      "raw_log": "evidence/qa/RES-625/raw/materialization-store/raw/materialization-store-r1.txt",
+      "raw_log_sha256": "ab573b8d9c74055fe9bda9477152d1b15830d89fa56e4b66368af65d02952a1d",
+      "xml": "evidence/qa/RES-625/raw/materialization-store/xml/materialization-store-r1.xml",
+      "summary_tail": "SKIPPED [1] tests\\materialization\\test_store.py:211: this host has no FIFO primitive\nSKIPPED [1] tests\\materialization\\test_store.py:398: this host does not permit a file symlink for the read-path probe\n15 passed, 2 skipped in 4.31s"
+    },
+    {
+      "attempt": 2,
+      "command": [
+        "<python>",
+        "-m",
+        "pytest",
+        "tests/materialization/test_store.py",
+        "-q",
+        "--junitxml=<repo>\\evidence\\qa\\RES-625\\raw\\materialization-store\\xml\\materialization-store-r2.xml"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_s": 6.827,
+      "counts": {
+        "tests": 17,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 2,
+        "passed": 15
+      },
+      "raw_log": "evidence/qa/RES-625/raw/materialization-store/raw/materialization-store-r2.txt",
+      "raw_log_sha256": "123055319e4404249b081c70d998469cb4f85a35196a515183e394562592252d",
+      "xml": "evidence/qa/RES-625/raw/materialization-store/xml/materialization-store-r2.xml",
+      "summary_tail": "SKIPPED [1] tests\\materialization\\test_store.py:211: this host has no FIFO primitive\nSKIPPED [1] tests\\materialization\\test_store.py:398: this host does not permit a file symlink for the read-path probe\n15 passed, 2 skipped in 4.77s"
+    },
+    {
+      "attempt": 3,
+      "command": [
+        "<python>",
+        "-m",
+        "pytest",
+        "tests/materialization/test_store.py",
+        "-q",
+        "--junitxml=<repo>\\evidence\\qa\\RES-625\\raw\\materialization-store\\xml\\materialization-store-r3.xml"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_s": 9.468,
+      "counts": {
+        "tests": 17,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 2,
+        "passed": 15
+      },
+      "raw_log": "evidence/qa/RES-625/raw/materialization-store/raw/materialization-store-r3.txt",
+      "raw_log_sha256": "c547b401db0c6e512298854886cf73178f7667e4026eeb95c677337039a68423",
+      "xml": "evidence/qa/RES-625/raw/materialization-store/xml/materialization-store-r3.xml",
+      "summary_tail": "SKIPPED [1] tests\\materialization\\test_store.py:211: this host has no FIFO primitive\nSKIPPED [1] tests\\materialization\\test_store.py:398: this host does not permit a file symlink for the read-path probe\n15 passed, 2 skipped in 6.93s"
+    },
+    {
+      "attempt": 4,
+      "command": [
+        "<python>",
+        "-m",
+        "pytest",
+        "tests/materialization/test_store.py",
+        "-q",
+        "--junitxml=<repo>\\evidence\\qa\\RES-625\\raw\\materialization-store\\xml\\materialization-store-r4.xml"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_s": 8.585,
+      "counts": {
+        "tests": 17,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 2,
+        "passed": 15
+      },
+      "raw_log": "evidence/qa/RES-625/raw/materialization-store/raw/materialization-store-r4.txt",
+      "raw_log_sha256": "424c251961baac3d7344ad3ca9ce11e1169569e6b17bd97968e38d4c91a30bfb",
+      "xml": "evidence/qa/RES-625/raw/materialization-store/xml/materialization-store-r4.xml",
+      "summary_tail": "SKIPPED [1] tests\\materialization\\test_store.py:211: this host has no FIFO primitive\nSKIPPED [1] tests\\materialization\\test_store.py:398: this host does not permit a file symlink for the read-path probe\n15 passed, 2 skipped in 5.00s"
+    },
+    {
+      "attempt": 5,
+      "command": [
+        "<python>",
+        "-m",
+        "pytest",
+        "tests/materialization/test_store.py",
+        "-q",
+        "--junitxml=<repo>\\evidence\\qa\\RES-625\\raw\\materialization-store\\xml\\materialization-store-r5.xml"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_s": 6.737,
+      "counts": {
+        "tests": 17,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 2,
+        "passed": 15
+      },
+      "raw_log": "evidence/qa/RES-625/raw/materialization-store/raw/materialization-store-r5.txt",
+      "raw_log_sha256": "e1c1ed971787c89eaf11296400194a8a6887750a85bc44d3bfee4ab5498e6101",
+      "xml": "evidence/qa/RES-625/raw/materialization-store/xml/materialization-store-r5.xml",
+      "summary_tail": "SKIPPED [1] tests\\materialization\\test_store.py:211: this host has no FIFO primitive\nSKIPPED [1] tests\\materialization\\test_store.py:398: this host does not permit a file symlink for the read-path probe\n15 passed, 2 skipped in 4.36s"
+    }
+  ]
+}

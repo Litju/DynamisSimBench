@@ -1,0 +1,9 @@
+bringing up nodes...
+bringing up nodes...
+
+..s.......s.......s...................                                   [100%]
+=========================== short test summary info ===========================
+SKIPPED [1] tests\execution\test_platform_identity.py:43: POSIX platform discovery probe
+SKIPPED [1] tests\materialization\test_store.py:211: this host has no FIFO primitive
+SKIPPED [1] tests\materialization\test_store.py:398: this host does not permit a file symlink for the read-path probe
+35 passed, 3 skipped in 25.88s

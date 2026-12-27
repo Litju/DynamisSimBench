@@ -1,0 +1,4 @@
+..s.......                                                               [100%]
+=========================== short test summary info ===========================
+SKIPPED [1] tests\execution\test_platform_identity.py:43: POSIX platform discovery probe
+9 passed, 1 skipped in 4.23s

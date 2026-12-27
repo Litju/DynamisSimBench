@@ -1,0 +1,21 @@
+{
+  "schema": "dynamisbench.qa.res625-materialization-stress/1",
+  "started_at": "2026-12-27T02:07:44.426085+00:00",
+  "finished_at": "2026-12-27T02:09:57.410806+00:00",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python": "3.12.13",
+  "cpu_count": 8,
+  "iterations_requested": 300,
+  "rounds_completed": 300,
+  "threads": 8,
+  "total_materializations_requested": 2400,
+  "materializations_attempted": 2400,
+  "materializations_completed": 2400,
+  "failures": [],
+  "failure_count": 0,
+  "distinct_manifest_digests": [
+    "2656441c006aa207695873db1335cbe95ca2e58227c3c73adb7d52f24a335d81"
+  ],
+  "elapsed_s": 132.983,
+  "result": "PASS"
+}

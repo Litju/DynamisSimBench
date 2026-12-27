@@ -1,0 +1,166 @@
+{
+  "schema": "dynamisbench.qa.res625-pytest-stress/1",
+  "label": "adversarial-direct",
+  "started_at": "2026-12-27T02:05:46.738892+00:00",
+  "finished_at": "2026-12-27T02:06:54.918641+00:00",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python": "3.12.13",
+  "cwd": "python",
+  "environment": {
+    "DYNAMISBENCH_REQUIRE_MUJOCO": "1"
+  },
+  "pytest_args": [
+    "tests/execution/mujoco/test_adversarial_authority.py",
+    "-k",
+    "direct_protocol",
+    "-q"
+  ],
+  "runs_requested": 5,
+  "runs_completed": 5,
+  "runs_passed": 5,
+  "runs_failed": 0,
+  "totals": {
+    "tests": 30,
+    "passed": 30,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "command": [
+        "<python>",
+        "-m",
+        "pytest",
+        "tests/execution/mujoco/test_adversarial_authority.py",
+        "-k",
+        "direct_protocol",
+        "-q",
+        "--junitxml=<repo>\\evidence\\qa\\RES-625\\raw\\adversarial-direct\\xml\\adversarial-direct-r1.xml"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_s": 24.259,
+      "counts": {
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "passed": 6
+      },
+      "raw_log": "evidence/qa/RES-625/raw/adversarial-direct/raw/adversarial-direct-r1.txt",
+      "raw_log_sha256": "197324ed95f59474e7b0b2a03465384267ecc434b30532bec3b2e7a1a6f67bfb",
+      "xml": "evidence/qa/RES-625/raw/adversarial-direct/xml/adversarial-direct-r1.xml",
+      "summary_tail": "......                                                                   [100%]\n6 passed, 11 deselected in 19.24s"
+    },
+    {
+      "attempt": 2,
+      "command": [
+        "<python>",
+        "-m",
+        "pytest",
+        "tests/execution/mujoco/test_adversarial_authority.py",
+        "-k",
+        "direct_protocol",
+        "-q",
+        "--junitxml=<repo>\\evidence\\qa\\RES-625\\raw\\adversarial-direct\\xml\\adversarial-direct-r2.xml"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_s": 9.998,
+      "counts": {
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "passed": 6
+      },
+      "raw_log": "evidence/qa/RES-625/raw/adversarial-direct/raw/adversarial-direct-r2.txt",
+      "raw_log_sha256": "2c47e82288f7b2bf288f8691037fb672f3988a667aecd1b1645efdee1abd74f9",
+      "xml": "evidence/qa/RES-625/raw/adversarial-direct/xml/adversarial-direct-r2.xml",
+      "summary_tail": "......                                                                   [100%]\n6 passed, 11 deselected in 7.67s"
+    },
+    {
+      "attempt": 3,
+      "command": [
+        "<python>",
+        "-m",
+        "pytest",
+        "tests/execution/mujoco/test_adversarial_authority.py",
+        "-k",
+        "direct_protocol",
+        "-q",
+        "--junitxml=<repo>\\evidence\\qa\\RES-625\\raw\\adversarial-direct\\xml\\adversarial-direct-r3.xml"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_s": 11.06,
+      "counts": {
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "passed": 6
+      },
+      "raw_log": "evidence/qa/RES-625/raw/adversarial-direct/raw/adversarial-direct-r3.txt",
+      "raw_log_sha256": "435ce5a3ae2fb67efed27e1495a3b85a14925bb0f7aab0f288a8c09fc9f79a79",
+      "xml": "evidence/qa/RES-625/raw/adversarial-direct/xml/adversarial-direct-r3.xml",
+      "summary_tail": "......                                                                   [100%]\n6 passed, 11 deselected in 8.57s"
+    },
+    {
+      "attempt": 4,
+      "command": [
+        "<python>",
+        "-m",
+        "pytest",
+        "tests/execution/mujoco/test_adversarial_authority.py",
+        "-k",
+        "direct_protocol",
+        "-q",
+        "--junitxml=<repo>\\evidence\\qa\\RES-625\\raw\\adversarial-direct\\xml\\adversarial-direct-r4.xml"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_s": 10.568,
+      "counts": {
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "passed": 6
+      },
+      "raw_log": "evidence/qa/RES-625/raw/adversarial-direct/raw/adversarial-direct-r4.txt",
+      "raw_log_sha256": "7a117ad0fadd92cc126b063a9b764a5b6d94db4cddca8bc4ae0fc0b15ac357b2",
+      "xml": "evidence/qa/RES-625/raw/adversarial-direct/xml/adversarial-direct-r4.xml",
+      "summary_tail": "......                                                                   [100%]\n6 passed, 11 deselected in 8.66s"
+    },
+    {
+      "attempt": 5,
+      "command": [
+        "<python>",
+        "-m",
+        "pytest",
+        "tests/execution/mujoco/test_adversarial_authority.py",
+        "-k",
+        "direct_protocol",
+        "-q",
+        "--junitxml=<repo>\\evidence\\qa\\RES-625\\raw\\adversarial-direct\\xml\\adversarial-direct-r5.xml"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_s": 12.153,
+      "counts": {
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0,
+        "passed": 6
+      },
+      "raw_log": "evidence/qa/RES-625/raw/adversarial-direct/raw/adversarial-direct-r5.txt",
+      "raw_log_sha256": "88e1651d4204245fcf18b253231f630e6760d2501cd2adc55d32dd739f3b6715",
+      "xml": "evidence/qa/RES-625/raw/adversarial-direct/xml/adversarial-direct-r5.xml",
+      "summary_tail": "......                                                                   [100%]\n6 passed, 11 deselected in 10.32s"
+    }
+  ]
+}
