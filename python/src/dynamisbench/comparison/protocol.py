@@ -55,6 +55,7 @@ __all__ = [
     "PROTOCOL_SCHEMA",
     "PROTOCOL_VERSION",
     "AcceptanceCriteria",
+    "AdapterAdmission",
     "CanonicalQuantityRow",
     "CapabilityMatrixRow",
     "CapabilityStatus",
@@ -65,6 +66,7 @@ __all__ = [
     "EventMappingRow",
     "FrameTransform",
     "NumericalControls",
+    "OperationPairRule",
     "comparison_protocol",
 ]
 
@@ -417,14 +419,17 @@ class ComparisonProtocol(DomainModel):
                 raise ValueError(
                     f"operation pair {pair.pair_id!r} names unknown quantities {unknown}"
                 )
-            if (
-                pair.classification is not ComparisonClassification.NOT_COMPARABLE
-                and not pair.matching_requirements
-            ):
-                raise ValueError(
-                    f"comparable operation pair {pair.pair_id!r} must state its matching "
-                    "requirements"
-                )
+            if pair.classification is not ComparisonClassification.NOT_COMPARABLE:
+                if not pair.matching_requirements:
+                    raise ValueError(
+                        f"comparable operation pair {pair.pair_id!r} must state its matching "
+                        "requirements"
+                    )
+                if not pair.applicable_quantities:
+                    raise ValueError(
+                        f"comparable operation pair {pair.pair_id!r} must declare applicable "
+                        "quantities"
+                    )
         for quantity in self.canonical_quantities:
             if quantity.comparable and not quantity.matching_requirements:
                 raise ValueError(
@@ -635,7 +640,7 @@ def _operation_pairs() -> tuple[OperationPairRule, ...]:
                 "q.comparison.segment-origin-position",
                 "q.comparison.segment-orientation",
             ),
-            same_definition_identity=False,
+            same_definition_identity=True,
             claim_note=(
                 "Bounded canonical joint-trajectory difference between one declared MuJoCo "
                 "forward-dynamics realization and one declared OpenSim inverse-kinematics "
@@ -1592,17 +1597,17 @@ def _acceptance() -> AcceptanceCriteria:
             "requirements are met.",
             "The parameter case matches on canonical parameters and units. Benchmark and "
             "scenario definitions must match when the rule requires shared definition "
-            "identity; a shared identifier or version with a different semantic digest is "
-            "always a mismatch.",
+            "identity; a shared benchmark or scenario identifier with a different version or "
+            "semantic digest is always a mismatch.",
             "Both sides have sealed and verified successful native evidence, preserved "
             "unchanged, with a recorded native evidence digest.",
             "Each mandatory convergence control has a record whose observed value is <= its "
             "predeclared threshold and whose passed flag agrees with that comparison.",
             "A per-quantity tolerance with written justification and "
             "declared_before_observation=true is recorded before comparing the series.",
-            "The common time grid matches within the grid tolerance, each series declares "
-            "consistent canonical provenance and uniform sample period, and all compared "
-            "values are finite.",
+            "The common time grid matches within the grid tolerance at the quantity's "
+            "declared uniform sampling rate, each series declares consistent canonical "
+            "provenance, and all compared values are finite.",
         ),
         agreement=(
             "A comparison is admissible-first; agreement is a statement about the declared "

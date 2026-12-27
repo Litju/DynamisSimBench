@@ -30,6 +30,40 @@
       "description": "Two MuJoCo sides are not a cross-engine comparison.",
       "expected_code": "same_engine_sides",
       "set": {
+        "convergence_records": [
+          {
+            "control": "timestep-refinement",
+            "detail": "Halving the declared integration step changed the angle by 1.2e-5 rad.",
+            "observed": 1.2e-05,
+            "passed": true,
+            "side": "left",
+            "threshold": 0.0001
+          },
+          {
+            "control": "solver-convergence",
+            "detail": "Solver residual below the predeclared 1e-6 threshold.",
+            "observed": 8e-07,
+            "passed": true,
+            "side": "left",
+            "threshold": 1e-06
+          },
+          {
+            "control": "timestep-refinement",
+            "detail": "Halving the declared integration step changed the angle by 1.2e-5 rad.",
+            "observed": 1.2e-05,
+            "passed": true,
+            "side": "right",
+            "threshold": 0.0001
+          },
+          {
+            "control": "solver-convergence",
+            "detail": "Solver residual below the predeclared 1e-6 threshold.",
+            "observed": 8e-07,
+            "passed": true,
+            "side": "right",
+            "threshold": 1e-06
+          }
+        ],
         "right.adapter_id": "dynamisbench.mujoco.squat",
         "right.adapter_version": "0.1.0",
         "right.engine": "mujoco",
@@ -40,7 +74,8 @@
         "right.mapping.sign_convention": "anatomical flexion/dorsiflexion: a larger value is more of the named anatomical motion on the declared joint and side",
         "right.mapping.sign_transform": "identity",
         "right.mapping.transform": "joint-angle-sign-map@1.0.0",
-        "right.mapping.unit": "1"
+        "right.mapping.unit": "1",
+        "right.operation": "forward_dynamics"
       }
     },
     {
@@ -77,8 +112,8 @@
         "left": {
           "adapter_id": "dynamisbench.opensim.scaling-ik",
           "adapter_version": "0.1.0",
-          "benchmark_id": "db.comparison.fixture-opensim",
-          "benchmark_semantic_digest": "d66c4dc36005e61fd2a7fb84e2bf36a429ced381d5775177254ae6a48dad824e",
+          "benchmark_id": "db.comparison.fixture-joint-trajectory",
+          "benchmark_semantic_digest": "6800cd6eb6454787261317e8861443cdc60c2cc345894ea425665f68523b32ee",
           "benchmark_version": "1.0.0",
           "engine": "opensim_moco",
           "engine_version": "4.6",
@@ -114,15 +149,15 @@
           "realization_id": "rl.comparison.fixture-opensim",
           "realization_semantic_digest": "f620ba9f54f1214cf3f2dc23b05ad43c1fee00c5d0062e7ac84d5f839c59faa6",
           "realization_version": "1.0.0",
-          "scenario_id": "sc.comparison.fixture-opensim-joint-trajectory",
-          "scenario_semantic_digest": "e0498c96e0c665309b395ac1ab6a0f9dcd1e522580a3d47d2ccb1322847be1b0",
+          "scenario_id": "sc.comparison.fixture-joint-trajectory",
+          "scenario_semantic_digest": "d3d8787a707cefc2445d85dadd01789c13afe8cbad6af97abacc6bb68776a9bd",
           "scenario_version": "1.0.0"
         },
         "right": {
           "adapter_id": "dynamisbench.mujoco.squat",
           "adapter_version": "0.1.0",
-          "benchmark_id": "db.comparison.fixture-mujoco",
-          "benchmark_semantic_digest": "3d1ecb3996a3f55e87f8f705d2a67b6a1ca9a8bff870f629354a0ba974307885",
+          "benchmark_id": "db.comparison.fixture-joint-trajectory",
+          "benchmark_semantic_digest": "6800cd6eb6454787261317e8861443cdc60c2cc345894ea425665f68523b32ee",
           "benchmark_version": "1.0.0",
           "engine": "mujoco",
           "engine_version": "3.17.0",
@@ -158,8 +193,8 @@
           "realization_id": "rl.comparison.fixture-mujoco",
           "realization_semantic_digest": "142ec9b7fa039cbae1b11cdea3c9f1ad1d0584a8f99ff7b3e08a71d006d3a58e",
           "realization_version": "1.0.0",
-          "scenario_id": "sc.comparison.fixture-mujoco-joint-trajectory",
-          "scenario_semantic_digest": "4ced9ad34a01ca52da491e2fdaed7961678826457f1e7a0ecff2ac3270a4685b",
+          "scenario_id": "sc.comparison.fixture-joint-trajectory",
+          "scenario_semantic_digest": "d3d8787a707cefc2445d85dadd01789c13afe8cbad6af97abacc6bb68776a9bd",
           "scenario_version": "1.0.0"
         }
       }
@@ -169,6 +204,40 @@
       "description": "An operation not in the pinned adapter's admitted set is refused.",
       "expected_code": "operation_not_admitted",
       "set": {
+        "convergence_records": [
+          {
+            "control": "timestep-refinement",
+            "detail": "Halving the declared integration step changed the angle by 1.2e-5 rad.",
+            "observed": 1.2e-05,
+            "passed": true,
+            "side": "left",
+            "threshold": 0.0001
+          },
+          {
+            "control": "solver-convergence",
+            "detail": "Solver residual below the predeclared 1e-6 threshold.",
+            "observed": 8e-07,
+            "passed": true,
+            "side": "left",
+            "threshold": 1e-06
+          },
+          {
+            "control": "timestep-refinement",
+            "detail": "Halving the declared integration step changed the angle by 1.2e-5 rad.",
+            "observed": 1.2e-05,
+            "passed": true,
+            "side": "right",
+            "threshold": 0.0001
+          },
+          {
+            "control": "solver-convergence",
+            "detail": "Solver residual below the predeclared 1e-6 threshold.",
+            "observed": 8e-07,
+            "passed": true,
+            "side": "right",
+            "threshold": 1e-06
+          }
+        ],
         "right.operation": "forward_dynamics"
       }
     },
@@ -329,8 +398,7 @@
       "description": "A shared benchmark identifier with a different semantic digest is refused.",
       "expected_code": "benchmark_mismatch",
       "set": {
-        "right.benchmark_id": "db.comparison.fixture-mujoco",
-        "right.benchmark_version": "1.0.0"
+        "right.benchmark_semantic_digest": "b97a60ecad00de759c6dc36bc3d9d42db435b63243eb17a9f53f6f85cf7c176d"
       }
     },
     {
@@ -338,8 +406,7 @@
       "description": "A shared scenario identifier with a different semantic digest is refused.",
       "expected_code": "scenario_mismatch",
       "set": {
-        "right.scenario_id": "sc.comparison.fixture-mujoco-joint-trajectory",
-        "right.scenario_version": "1.0.0"
+        "right.scenario_semantic_digest": "a881c35fedf2f66c1000f677b08e38773e62db008f3aac2571f7cce9f0aba70e"
       }
     },
     {
@@ -414,8 +481,40 @@
       "description": "A failed convergence control refuses the comparison.",
       "expected_code": "convergence_failed",
       "set": {
-        "convergence_records.0.observed": 0.05,
-        "convergence_records.0.passed": false
+        "convergence_records": [
+          {
+            "control": "timestep-refinement",
+            "detail": "Halving the declared integration step changed the angle by 1.2e-5 rad.",
+            "observed": 0.05,
+            "passed": false,
+            "side": "left",
+            "threshold": 0.0001
+          },
+          {
+            "control": "timestep-refinement",
+            "detail": "Halving the declared integration step changed the angle by 1.2e-5 rad.",
+            "observed": 1.2e-05,
+            "passed": true,
+            "side": "left",
+            "threshold": 0.0001
+          },
+          {
+            "control": "solver-convergence",
+            "detail": "Solver residual below the predeclared 1e-6 threshold.",
+            "observed": 8e-07,
+            "passed": true,
+            "side": "left",
+            "threshold": 1e-06
+          },
+          {
+            "control": "solver-accuracy",
+            "detail": "IK solver reached the declared 1e-5 accuracy on the synthetic trial.",
+            "observed": 7e-07,
+            "passed": true,
+            "side": "right",
+            "threshold": 1e-05
+          }
+        ]
       }
     },
     {

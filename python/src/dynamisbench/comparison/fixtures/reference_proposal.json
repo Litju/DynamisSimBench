@@ -33,8 +33,8 @@
   "left": {
     "adapter_id": "dynamisbench.mujoco.squat",
     "adapter_version": "0.1.0",
-    "benchmark_id": "db.comparison.fixture-mujoco",
-    "benchmark_semantic_digest": "3d1ecb3996a3f55e87f8f705d2a67b6a1ca9a8bff870f629354a0ba974307885",
+    "benchmark_id": "db.comparison.fixture-joint-trajectory",
+    "benchmark_semantic_digest": "6800cd6eb6454787261317e8861443cdc60c2cc345894ea425665f68523b32ee",
     "benchmark_version": "1.0.0",
     "engine": "mujoco",
     "engine_version": "3.17.0",
@@ -70,8 +70,8 @@
     "realization_id": "rl.comparison.fixture-mujoco",
     "realization_semantic_digest": "142ec9b7fa039cbae1b11cdea3c9f1ad1d0584a8f99ff7b3e08a71d006d3a58e",
     "realization_version": "1.0.0",
-    "scenario_id": "sc.comparison.fixture-mujoco-joint-trajectory",
-    "scenario_semantic_digest": "4ced9ad34a01ca52da491e2fdaed7961678826457f1e7a0ecff2ac3270a4685b",
+    "scenario_id": "sc.comparison.fixture-joint-trajectory",
+    "scenario_semantic_digest": "d3d8787a707cefc2445d85dadd01789c13afe8cbad6af97abacc6bb68776a9bd",
     "scenario_version": "1.0.0"
   },
   "notes": [
@@ -83,8 +83,8 @@
   "right": {
     "adapter_id": "dynamisbench.opensim.scaling-ik",
     "adapter_version": "0.1.0",
-    "benchmark_id": "db.comparison.fixture-opensim",
-    "benchmark_semantic_digest": "d66c4dc36005e61fd2a7fb84e2bf36a429ced381d5775177254ae6a48dad824e",
+    "benchmark_id": "db.comparison.fixture-joint-trajectory",
+    "benchmark_semantic_digest": "6800cd6eb6454787261317e8861443cdc60c2cc345894ea425665f68523b32ee",
     "benchmark_version": "1.0.0",
     "engine": "opensim_moco",
     "engine_version": "4.6",
@@ -120,8 +120,8 @@
     "realization_id": "rl.comparison.fixture-opensim",
     "realization_semantic_digest": "f620ba9f54f1214cf3f2dc23b05ad43c1fee00c5d0062e7ac84d5f839c59faa6",
     "realization_version": "1.0.0",
-    "scenario_id": "sc.comparison.fixture-opensim-joint-trajectory",
-    "scenario_semantic_digest": "e0498c96e0c665309b395ac1ab6a0f9dcd1e522580a3d47d2ccb1322847be1b0",
+    "scenario_id": "sc.comparison.fixture-joint-trajectory",
+    "scenario_semantic_digest": "d3d8787a707cefc2445d85dadd01789c13afe8cbad6af97abacc6bb68776a9bd",
     "scenario_version": "1.0.0"
   },
   "schema_id": "dynamisbench.comparison-proposal/1",

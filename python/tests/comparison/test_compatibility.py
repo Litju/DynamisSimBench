@@ -79,6 +79,8 @@ def test_reference_series_reports_signed_residuals_and_provenance_without_tuning
     assert within.report.canonical_source == "joint.knee-flexion-left"
     assert within.report.left_sign_transform == "identity"
     assert within.report.right_sign_transform == "negate"
+    assert within.report.left_execution_fingerprint == proposal.left.execution_fingerprint
+    assert within.report.right_execution_fingerprint == proposal.right.execution_fingerprint
     assert within.report.convergence_records == proposal.convergence_records
     assert within.report.claim_ceiling == comparison_protocol().acceptance_criteria.claim_ceiling
 
@@ -117,9 +119,10 @@ def test_signed_residual_is_right_minus_left_and_relative_tolerance_uses_maximum
         justification="Relative fixture tolerance for the signed residual check.",
         declared_before_observation=True,
     )
-    left = _series(proposal, "left", (0.0, 0.01), (100.0, 200.0))
-    right = _series(proposal, "right", (0.0, 0.01), (99.95, 200.1))
-    report = analyze_discrepancy(left=left, right=right, tolerance=tolerance, proposal=proposal)
+    changed = proposal.model_copy(update={"tolerance": tolerance})
+    left = _series(changed, "left", (0.0, 0.01), (100.0, 200.0))
+    right = _series(changed, "right", (0.0, 0.01), (99.95, 200.1))
+    report = analyze_discrepancy(left=left, right=right, tolerance=tolerance, proposal=changed)
     assert report.status == "agreement_within_declared_tolerance"
     assert report.mean_signed_residual == pytest.approx(0.025)
     assert report.max_abs_residual == pytest.approx(0.1)
@@ -127,8 +130,8 @@ def test_signed_residual_is_right_minus_left_and_relative_tolerance_uses_maximum
     # The worst excess is at t = 0: 0.05 - 1e-3 * 100 = -0.05; t = 0.01 leaves -0.1001.
     assert report.max_tolerance_excess == pytest.approx(0.05 - 0.001 * 100.0)
 
-    scaled = _series(proposal, "right", (0.0, 0.01), (99.85, 200.1))
-    exceeded = analyze_discrepancy(left=left, right=scaled, tolerance=tolerance, proposal=proposal)
+    scaled = _series(changed, "right", (0.0, 0.01), (99.85, 200.1))
+    exceeded = analyze_discrepancy(left=left, right=scaled, tolerance=tolerance, proposal=changed)
     assert exceeded.status == "discrepancy_observed"
     assert exceeded.max_tolerance_excess == pytest.approx(0.15 - 0.001 * 100.0)
 
@@ -278,14 +281,35 @@ def test_discrepancy_analysis_refuses_mismatched_grids_lengths_and_provenance() 
     assert unit_error.value.code is DiscrepancyRefusalCode.TOLERANCE_UNIT_MISMATCH
 
     late_tolerance = proposal.tolerance.model_copy(update={"declared_before_observation": False})
+    late_proposal = proposal.model_copy(update={"tolerance": late_tolerance})
     with pytest.raises(DiscrepancyError) as late_error:
         analyze_discrepancy(
             left=good.left,
             right=good.right,
             tolerance=late_tolerance,
-            proposal=proposal,
+            proposal=late_proposal,
         )
     assert late_error.value.code is DiscrepancyRefusalCode.TOLERANCE_NOT_PREDECLARED
+
+    different_tolerance = proposal.tolerance.model_copy(update={"absolute": 0.002})
+    with pytest.raises(DiscrepancyError) as mismatch_error:
+        analyze_discrepancy(
+            left=good.left,
+            right=good.right,
+            tolerance=different_tolerance,
+            proposal=proposal,
+        )
+    assert mismatch_error.value.code is DiscrepancyRefusalCode.TOLERANCE_MISMATCH
+
+    slow = _series(proposal, "right", (0.0, 0.02), (0.4, 0.4))
+    with pytest.raises(DiscrepancyError) as rate_error:
+        analyze_discrepancy(
+            left=good.left,
+            right=slow,
+            tolerance=proposal.tolerance,
+            proposal=proposal,
+        )
+    assert rate_error.value.code is DiscrepancyRefusalCode.GRID_MISMATCH
 
     swapped_mapping = good.right.model_copy(update={"mapping": proposal.left.mapping})
     with pytest.raises(DiscrepancyError) as provenance_error:
@@ -296,6 +320,32 @@ def test_discrepancy_analysis_refuses_mismatched_grids_lengths_and_provenance() 
             proposal=proposal,
         )
     assert provenance_error.value.code is DiscrepancyRefusalCode.PROVENANCE_MISMATCH
+
+
+def test_direct_analyzer_refuses_an_inadmissible_proposal() -> None:
+    base = json.loads(fixture_bytes(REFERENCE_PROPOSAL_FIXTURE))
+    case = next(item for item in load_mismatch_cases() if item.case_id == "side_order_invalid")
+    reversed_proposal = ComparisonProposal.model_validate(apply_mismatch(base, case))
+    cases = load_reference_series_cases()
+    with pytest.raises(DiscrepancyError) as reversed_error:
+        analyze_discrepancy(
+            left=cases[0].left,
+            right=cases[0].right,
+            tolerance=reversed_proposal.tolerance,
+            proposal=reversed_proposal,
+        )
+    assert reversed_error.value.code is DiscrepancyRefusalCode.PROPOSAL_NOT_ADMISSIBLE
+
+    base["quantity_id"] = "q.comparison.muscle-activation"
+    non_comparable = ComparisonProposal.model_validate(base)
+    with pytest.raises(DiscrepancyError) as quantity_error:
+        analyze_discrepancy(
+            left=cases[0].left,
+            right=cases[0].right,
+            tolerance=non_comparable.tolerance,
+            proposal=non_comparable,
+        )
+    assert quantity_error.value.code is DiscrepancyRefusalCode.QUANTITY_NOT_COMPARABLE
 
 
 def test_protocol_refuses_a_series_naming_another_quantity() -> None:

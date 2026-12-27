@@ -105,9 +105,11 @@ class DiscrepancyRefusalCode(StrEnum):
     NONFINITE_VALUE = "nonfinite_value"
     TOLERANCE_UNIT_MISMATCH = "tolerance_unit_mismatch"
     TOLERANCE_NOT_PREDECLARED = "tolerance_not_predeclared"
+    TOLERANCE_MISMATCH = "tolerance_mismatch"
     QUANTITY_NOT_COMPARABLE = "quantity_not_comparable"
     QUANTITY_MISMATCH = "quantity_mismatch"
     PROVENANCE_MISMATCH = "provenance_mismatch"
+    PROPOSAL_NOT_ADMISSIBLE = "proposal_not_admissible"
 
 
 class CompatibilityRefusal(DomainModel):
@@ -308,6 +310,8 @@ class DiscrepancyReport(DomainModel):
     right_scenario_semantic_digest: Annotated[str, Field(pattern=_HEX64)]
     left_realization_semantic_digest: Annotated[str, Field(pattern=_HEX64)]
     right_realization_semantic_digest: Annotated[str, Field(pattern=_HEX64)]
+    left_execution_fingerprint: Annotated[str, Field(pattern=_HEX64)]
+    right_execution_fingerprint: Annotated[str, Field(pattern=_HEX64)]
     canonical_source: Token
     left_native_source: Token
     right_native_source: Token
@@ -771,6 +775,7 @@ def _check_grid(
     *,
     label: str,
     grid_tolerance: float,
+    expected_period_s: float | None,
 ) -> None:
     if not series.t:
         raise DiscrepancyError(DiscrepancyRefusalCode.EMPTY_SERIES, f"{label} has no samples")
@@ -784,6 +789,14 @@ def _check_grid(
             raise DiscrepancyError(
                 DiscrepancyRefusalCode.NONFINITE_VALUE, f"a {label} value is not finite"
             )
+    if expected_period_s is not None and (
+        abs(series.sample_period_s - expected_period_s) > grid_tolerance
+    ):
+        raise DiscrepancyError(
+            DiscrepancyRefusalCode.GRID_MISMATCH,
+            f"{label} sample period {series.sample_period_s!r} s is not the quantity's "
+            f"declared canonical sampling period {expected_period_s!r} s",
+        )
     if abs(series.t[0]) > grid_tolerance:
         raise DiscrepancyError(
             DiscrepancyRefusalCode.GRID_MISMATCH,
@@ -821,10 +834,28 @@ def analyze_discrepancy(
     grid_tolerance = (
         active.numerical_controls.grid_tolerance_s if grid_tolerance_s is None else grid_tolerance_s
     )
-    if not tolerance.declared_before_observation:
+    decision = check_proposal(proposal, active)
+    if not decision.admissible:
+        codes_seen = {refusal.code for refusal in decision.refusals}
+        if CompatibilityRefusalCode.TOLERANCE_NOT_PREDECLARED in codes_seen:
+            raise DiscrepancyError(
+                DiscrepancyRefusalCode.TOLERANCE_NOT_PREDECLARED,
+                "a tolerance must be declared before observing the two series",
+            )
+        if CompatibilityRefusalCode.QUANTITY_NOT_COMPARABLE in codes_seen:
+            raise DiscrepancyError(
+                DiscrepancyRefusalCode.QUANTITY_NOT_COMPARABLE,
+                f"quantity {proposal.quantity_id!r} is refused as non-comparable",
+            )
+        if CompatibilityRefusalCode.UNIT_MISMATCH in codes_seen:
+            raise DiscrepancyError(
+                DiscrepancyRefusalCode.TOLERANCE_UNIT_MISMATCH,
+                "the proposal tolerance unit is not the canonical quantity unit",
+            )
+        first = decision.refusals[0]
         raise DiscrepancyError(
-            DiscrepancyRefusalCode.TOLERANCE_NOT_PREDECLARED,
-            "a tolerance must be declared before observing the two series",
+            DiscrepancyRefusalCode.PROPOSAL_NOT_ADMISSIBLE,
+            f"the proposal is not admissible: {first.code.value}: {first.message}",
         )
     quantities = _rows_by_id(active.canonical_quantities, "quantity_id")
     quantity = quantities.get(proposal.quantity_id)
@@ -833,15 +864,15 @@ def analyze_discrepancy(
             DiscrepancyRefusalCode.QUANTITY_NOT_COMPARABLE,
             "the proposal quantity is not declared by the protocol",
         )
-    if not quantity.comparable:
-        raise DiscrepancyError(
-            DiscrepancyRefusalCode.QUANTITY_NOT_COMPARABLE,
-            f"quantity {proposal.quantity_id!r} is non-comparable",
-        )
     if tolerance.unit != quantity.unit.expression:
         raise DiscrepancyError(
             DiscrepancyRefusalCode.TOLERANCE_UNIT_MISMATCH,
             f"tolerance unit {tolerance.unit!r} is not {quantity.unit.expression!r}",
+        )
+    if tolerance != proposal.tolerance:
+        raise DiscrepancyError(
+            DiscrepancyRefusalCode.TOLERANCE_MISMATCH,
+            "the analyzed tolerance is not the proposal's predeclared tolerance",
         )
     if left.quantity_id != proposal.quantity_id or right.quantity_id != proposal.quantity_id:
         raise DiscrepancyError(
@@ -858,8 +889,21 @@ def analyze_discrepancy(
             DiscrepancyRefusalCode.PROVENANCE_MISMATCH,
             "a series canonical mapping or native evidence digest is not its proposal side",
         )
-    _check_grid(left, label="left", grid_tolerance=grid_tolerance)
-    _check_grid(right, label="right", grid_tolerance=grid_tolerance)
+    expected_period_s: float | None = None
+    if quantity.sampling.kind.value == "uniform" and quantity.sampling.rate_hz is not None:
+        expected_period_s = 1.0 / quantity.sampling.rate_hz
+    _check_grid(
+        left,
+        label="left",
+        grid_tolerance=grid_tolerance,
+        expected_period_s=expected_period_s,
+    )
+    _check_grid(
+        right,
+        label="right",
+        grid_tolerance=grid_tolerance,
+        expected_period_s=expected_period_s,
+    )
     if left.sample_period_s != right.sample_period_s:
         raise DiscrepancyError(
             DiscrepancyRefusalCode.GRID_MISMATCH,
@@ -910,6 +954,8 @@ def analyze_discrepancy(
         right_scenario_semantic_digest=proposal.right.scenario_semantic_digest,
         left_realization_semantic_digest=proposal.left.realization_semantic_digest,
         right_realization_semantic_digest=proposal.right.realization_semantic_digest,
+        left_execution_fingerprint=proposal.left.execution_fingerprint,
+        right_execution_fingerprint=proposal.right.execution_fingerprint,
         canonical_source=proposal.left.mapping.canonical_source,
         left_native_source=proposal.left.mapping.native_source,
         right_native_source=proposal.right.mapping.native_source,

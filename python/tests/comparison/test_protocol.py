@@ -115,10 +115,10 @@ def test_adapter_admissions_and_operation_pairs_are_version_pinned() -> None:
     assert pair.mujoco_operation == "forward_dynamics"
     assert pair.opensim_moco_operation == "inverse_kinematics"
     assert pair.classification is ComparisonClassification.CONDITIONAL
-    assert pair.same_definition_identity is False
+    assert pair.same_definition_identity is True
     assert pair.applicable_quantities
     assert pair.matching_requirements
-    assert "claim_note" not in pair.model_dump(mode="json") or pair.claim_note
+    assert pair.claim_note
 
 
 def test_protocol_refuses_unknown_adapter_or_pair_operation() -> None:
@@ -264,6 +264,24 @@ def test_fixtures_cover_every_mismatch_refusal_code_and_reference_statuses() -> 
     assert proposal.quantity_id == series_cases[0].left.quantity_id
     assert proposal.tolerance.absolute == 0.001
     assert proposal.tolerance.declared_before_observation is True
+    assert (
+        proposal.left.benchmark_id,
+        proposal.left.benchmark_version,
+        proposal.left.benchmark_semantic_digest,
+    ) == (
+        proposal.right.benchmark_id,
+        proposal.right.benchmark_version,
+        proposal.right.benchmark_semantic_digest,
+    )
+    assert (
+        proposal.left.scenario_id,
+        proposal.left.scenario_version,
+        proposal.left.scenario_semantic_digest,
+    ) == (
+        proposal.right.scenario_id,
+        proposal.right.scenario_version,
+        proposal.right.scenario_semantic_digest,
+    )
 
 
 def test_protocol_summary_record_matches_the_pinned_authority() -> None:
