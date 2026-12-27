@@ -1,0 +1,346 @@
+{
+  "schema": "dynamissimbench.experiment/1",
+  "revisions": [
+    {
+      "slot": "A",
+      "study_id": "study.m1.qualification",
+      "axes": [
+        "f.m1.stiffness=0.9,1,1.1"
+      ],
+      "plan": {
+        "digest": "f678dee6f8e6804172bd7fd5e02722a77d1b0afb451588328e2944b4fb56eabe",
+        "cases": 3,
+        "replicates": 2,
+        "documents": [
+          {
+            "kind": "study",
+            "identifier": "study.m1.qualification",
+            "version": "1.0.0",
+            "semantic_digest": "203d016bbdde1f205c14630cd744705e8df6c34c8e0036e3a5046448807c7b19",
+            "canonical_json": "{\"analysis_plan\":\"Compile the plan once and verify run count and fingerprint summary.\",\"benchmarks\":[{\"identifier\":\"db.m1-qual\",\"version\":\"1.0.0\"}],\"description\":\"Compact study for M1 infrastructure qualification.\",\"environments\":[{\"identifier\":\"env.m1.x86-64\",\"version\":\"1.0.0\"}],\"factors\":[{\"description\":\"Varied factor covering the M1 qualification factor case.\",\"distribution\":{\"kind\":\"uniform\",\"lower\":0.8,\"upper\":1.2},\"factor_id\":\"f.m1.stiffness\",\"label\":\"Contact stiffness scale\",\"notes\":[],\"quantity\":\"q.m1.height\",\"role\":\"factor\",\"target\":{\"identifier\":\"rl.m1.minimal\",\"kind\":\"realization\",\"parameter\":\"contact-stiffness\"}}],\"label\":\"M1 qualification study\",\"notes\":[],\"outcomes\":[\"q.m1.height\"],\"realizations\":[{\"identifier\":\"rl.m1.minimal\",\"version\":\"1.0.0\"}],\"replicates\":2,\"required_capabilities\":[{\"capability\":\"forward_dynamics\",\"essential\":true,\"rationale\":\"forward_dynamics is required by this definition\"}],\"research_question\":\"Does the M1 kernel compile a plan deterministically?\",\"seeds\":[11],\"study_id\":\"study.m1.qualification\",\"systems_under_test\":[{\"identifier\":\"sut.m1.controller\",\"version\":\"1.0.0\"}],\"version\":\"1.0.0\"}"
+          },
+          {
+            "kind": "realization",
+            "identifier": "rl.m1.minimal",
+            "version": "1.0.0",
+            "semantic_digest": "3106ae3eda8114cdb8874ddf1d3a67f2d7e395237c0e444f6c9a04e8d1547ea4",
+            "canonical_json": "{\"assets\":[],\"benchmark\":{\"identifier\":\"db.m1-qual\",\"version\":\"1.0.0\"},\"capabilities\":[{\"capability\":\"forward_dynamics\",\"limitations\":[],\"summary\":\"realization provides forward_dynamics\"}],\"description\":\"Compact realization for M1 infrastructure qualification.\",\"engine\":{\"engine\":\"mujoco\",\"notes\":null,\"specifier\":{\"clauses\":[{\"comparator\":\"exact\",\"version\":\"3.3.0\"}]}},\"engine_configuration\":[{\"name\":\"integrator\",\"value\":\"Euler\"}],\"known_discrepancies\":[],\"label\":\"M1 minimal realization\",\"notes\":[],\"quantity_mappings\":[{\"notes\":[],\"quantity\":\"q.m1.height\",\"source\":\"sensor_com\",\"transform\":{\"name\":\"identity\",\"version\":\"1.0.0\"}}],\"realization_id\":\"rl.m1.minimal\",\"version\":\"1.0.0\"}"
+          },
+          {
+            "kind": "benchmark",
+            "identifier": "db.m1-qual",
+            "version": "1.0.0",
+            "semantic_digest": "3ce669cd3b2560723fb7e6bcef7098d9b069a3fba335b412f640ade844a2bc39",
+            "canonical_json": "{\"applicability_domain\":[],\"assumptions\":[],\"benchmark_id\":\"db.m1-qual\",\"claim_ceiling\":\"Software infrastructure qualification only.\",\"conceptual_model\":\"Minimal one-quantity jump model used for infrastructure qualification.\",\"credibility_hierarchy\":[\"benchmark_reference_case\"],\"description\":\"Compact benchmark that exists only to qualify the M1 scientific kernel.\",\"intended_non_use\":\"Not a scientific claim and not a model validation.\",\"intended_use\":\"Infrastructure qualification of planning, identity, and evidence tooling.\",\"known_discrepancies\":[],\"label\":\"M1 qualification benchmark\",\"metrics\":[{\"aggregation\":{\"method\":\"mean\",\"window_end_s\":1,\"window_start_s\":0},\"criterion\":{\"operator\":\"less\",\"threshold\":0.01},\"description\":\"Root mean square error of canonical jump height.\",\"label\":\"M1 height RMSE\",\"metric_id\":\"m.m1.height_rmse\",\"notes\":[],\"quantity\":\"q.m1.height\",\"version\":\"1.0.0\"}],\"notes\":[],\"quantities\":[{\"axis_convention\":null,\"body_inclusion\":{\"aggregation\":\"single\",\"excluded\":[],\"included\":[\"com\"],\"notes\":[]},\"description\":\"Minimal canonical quantity for the M1 qualification plan.\",\"dimension\":{\"amount_of_substance\":0,\"electric_current\":0,\"length\":1,\"luminous_intensity\":0,\"mass\":0,\"temperature\":0,\"time\":0},\"frame\":{\"axis_labels\":[\"x\",\"y\",\"z\"],\"description\":\"Right-handed world frame with the vertical along +z.\",\"frame_id\":\"world\",\"handedness\":\"right\",\"parent\":\"global\"},\"label\":\"M1 jump height\",\"notes\":[],\"quantity_id\":\"q.m1.height\",\"sampling\":{\"kind\":\"uniform\",\"notes\":[],\"period_s\":null,\"rate_hz\":100},\"sign_convention\":{\"notes\":[],\"positive_direction\":\"upward from the standing value\"},\"time_basis\":{\"kind\":\"relative_to_start\",\"origin\":null},\"uncertainty\":{\"characterization\":\"none; infrastructure fixture only\",\"notes\":[]},\"unit\":{\"expression\":\"m\"},\"version\":\"1.0.0\"}],\"references\":[],\"requirements\":[],\"scenarios\":[{\"description\":\"Minimal scenario for M1 qualification.\",\"duration_s\":1,\"events\":[],\"initial_conditions\":[{\"quantity\":\"q.m1.height\",\"unit\":{\"expression\":\"m\"},\"value\":0}],\"label\":\"M1 minimal jump\",\"notes\":[],\"required_capabilities\":[{\"capability\":\"forward_dynamics\",\"essential\":true,\"rationale\":\"forward_dynamics is required by this definition\"}],\"scenario_id\":\"sc.m1.jump\",\"version\":\"1.0.0\"}],\"uncertainty_expectations\":[],\"version\":\"1.0.0\"}"
+          },
+          {
+            "kind": "sut",
+            "identifier": "sut.m1.controller",
+            "version": "1.0.0",
+            "semantic_digest": "f9883af5e703000b1004200a70b51f5a051b0fd218cb2f99b1d54089f28a2368",
+            "canonical_json": "{\"description\":\"Compact system under test for M1 infrastructure qualification.\",\"interface\":{\"command\":[\"python\",\"-m\",\"m1_controller\"],\"kind\":\"subprocess\"},\"kind\":\"controller\",\"label\":\"M1 qualification SUT\",\"notes\":[],\"provenance\":{\"build_digest\":null,\"ref\":\"refs/tags/v1.0.0\",\"repository\":\"org/m1-controller\",\"resolved_commit\":\"a1b2c3d4e5f6\"},\"required_capabilities\":[],\"sut_id\":\"sut.m1.controller\",\"version\":\"1.0.0\"}"
+          },
+          {
+            "kind": "environment",
+            "identifier": "env.m1.x86-64",
+            "version": "1.0.0",
+            "semantic_digest": "24d57a43e7f1e1c2a2587f8abeb5a65d6ed9848360389ba2515e73f1638df6f2",
+            "canonical_json": "{\"description\":\"Compact environment for M1 infrastructure qualification.\",\"environment_id\":\"env.m1.x86-64\",\"label\":\"M1 minimal environment\",\"notes\":[],\"requirements\":[{\"component\":\"python\",\"kind\":\"runtime\",\"purpose\":null,\"specifier\":{\"clauses\":[{\"comparator\":\"greater_than_or_equal\",\"version\":\"3.12\"}]}}],\"version\":\"1.0.0\"}"
+          }
+        ],
+        "instances": [
+          {
+            "ordinal": 0,
+            "case_id": "grid-0001",
+            "replicate": 0,
+            "seed": "11",
+            "environment": "env.m1.x86-64",
+            "fingerprint": "dc4ca519e1ee9c3e30e1f22e4fbf3a9f95409dff79212042c675279880936241",
+            "values": {
+              "f.m1.stiffness": 0.9
+            },
+            "units": {
+              "f.m1.stiffness": "m"
+            },
+            "quantities": {
+              "f.m1.stiffness": "q.m1.height"
+            },
+            "exclusion": "Planning only. No reviewed adapter executes this realization.",
+            "attempts": []
+          },
+          {
+            "ordinal": 1,
+            "case_id": "grid-0001",
+            "replicate": 1,
+            "seed": "11",
+            "environment": "env.m1.x86-64",
+            "fingerprint": "dc4ca519e1ee9c3e30e1f22e4fbf3a9f95409dff79212042c675279880936241",
+            "values": {
+              "f.m1.stiffness": 0.9
+            },
+            "units": {
+              "f.m1.stiffness": "m"
+            },
+            "quantities": {
+              "f.m1.stiffness": "q.m1.height"
+            },
+            "exclusion": "Planning only. No reviewed adapter executes this realization.",
+            "attempts": []
+          },
+          {
+            "ordinal": 2,
+            "case_id": "grid-0002",
+            "replicate": 0,
+            "seed": "11",
+            "environment": "env.m1.x86-64",
+            "fingerprint": "6c15f051ff28936320f77cb928477b5970eefa2130f9a3a944f3aa42c1cf3620",
+            "values": {
+              "f.m1.stiffness": 1
+            },
+            "units": {
+              "f.m1.stiffness": "m"
+            },
+            "quantities": {
+              "f.m1.stiffness": "q.m1.height"
+            },
+            "exclusion": "Planning only. No reviewed adapter executes this realization.",
+            "attempts": []
+          },
+          {
+            "ordinal": 3,
+            "case_id": "grid-0002",
+            "replicate": 1,
+            "seed": "11",
+            "environment": "env.m1.x86-64",
+            "fingerprint": "6c15f051ff28936320f77cb928477b5970eefa2130f9a3a944f3aa42c1cf3620",
+            "values": {
+              "f.m1.stiffness": 1
+            },
+            "units": {
+              "f.m1.stiffness": "m"
+            },
+            "quantities": {
+              "f.m1.stiffness": "q.m1.height"
+            },
+            "exclusion": "Planning only. No reviewed adapter executes this realization.",
+            "attempts": []
+          },
+          {
+            "ordinal": 4,
+            "case_id": "grid-0003",
+            "replicate": 0,
+            "seed": "11",
+            "environment": "env.m1.x86-64",
+            "fingerprint": "0c93751b3ae8c98018b4a11ff4ad51bf1f6bcbe0abcc7a9e294bd6701eef802d",
+            "values": {
+              "f.m1.stiffness": 1.1
+            },
+            "units": {
+              "f.m1.stiffness": "m"
+            },
+            "quantities": {
+              "f.m1.stiffness": "q.m1.height"
+            },
+            "exclusion": "Planning only. No reviewed adapter executes this realization.",
+            "attempts": []
+          },
+          {
+            "ordinal": 5,
+            "case_id": "grid-0003",
+            "replicate": 1,
+            "seed": "11",
+            "environment": "env.m1.x86-64",
+            "fingerprint": "0c93751b3ae8c98018b4a11ff4ad51bf1f6bcbe0abcc7a9e294bd6701eef802d",
+            "values": {
+              "f.m1.stiffness": 1.1
+            },
+            "units": {
+              "f.m1.stiffness": "m"
+            },
+            "quantities": {
+              "f.m1.stiffness": "q.m1.height"
+            },
+            "exclusion": "Planning only. No reviewed adapter executes this realization.",
+            "attempts": []
+          }
+        ]
+      }
+    },
+    {
+      "slot": "B",
+      "study_id": "study.m1.qualification",
+      "axes": [
+        "f.m1.stiffness=0.9,1,1.1"
+      ],
+      "plan": {
+        "digest": "79ce60a513682cbebb2e0d4c2acb4d4a5c9061e2880ca6aaa45e4755599bd213",
+        "cases": 3,
+        "replicates": 2,
+        "documents": [
+          {
+            "kind": "study",
+            "identifier": "study.m1.qualification",
+            "version": "1.0.0",
+            "semantic_digest": "891c0a59d850ec4c94c2347fbd8ae9013f6de5ba33f3a32a0e0ec285c2e8ad56",
+            "canonical_json": "{\"analysis_plan\":\"Compile the plan once and verify run count and fingerprint summary.\",\"benchmarks\":[{\"identifier\":\"db.m1-qual\",\"version\":\"1.0.0\"}],\"description\":\"Compact study for M1 infrastructure qualification.\",\"environments\":[{\"identifier\":\"env.m1.x86-64\",\"version\":\"1.0.0\"}],\"factors\":[{\"description\":\"Varied factor covering the M1 qualification factor case.\",\"distribution\":{\"kind\":\"uniform\",\"lower\":0.8,\"upper\":1.2},\"factor_id\":\"f.m1.stiffness\",\"label\":\"Contact stiffness scale\",\"notes\":[],\"quantity\":\"q.m1.height\",\"role\":\"factor\",\"target\":{\"identifier\":\"rl.m1.minimal\",\"kind\":\"realization\",\"parameter\":\"contact-stiffness\"}}],\"label\":\"M1 qualification study\",\"notes\":[],\"outcomes\":[\"q.m1.height\"],\"realizations\":[{\"identifier\":\"rl.m1.minimal\",\"version\":\"1.1.0+rev2\"}],\"replicates\":2,\"required_capabilities\":[{\"capability\":\"forward_dynamics\",\"essential\":true,\"rationale\":\"forward_dynamics is required by this definition\"}],\"research_question\":\"Does the M1 kernel compile a plan deterministically?\",\"seeds\":[11],\"study_id\":\"study.m1.qualification\",\"systems_under_test\":[{\"identifier\":\"sut.m1.controller\",\"version\":\"1.0.0\"}],\"version\":\"1.0.0\"}"
+          },
+          {
+            "kind": "realization",
+            "identifier": "rl.m1.minimal",
+            "version": "1.1.0+rev2",
+            "semantic_digest": "3da0506c08c4729ca08e3710a73a58bd54d9480345dcbe3ee8091b5c7b5890ff",
+            "canonical_json": "{\"assets\":[],\"benchmark\":{\"identifier\":\"db.m1-qual\",\"version\":\"1.0.0\"},\"capabilities\":[{\"capability\":\"forward_dynamics\",\"limitations\":[],\"summary\":\"realization provides forward_dynamics\"}],\"description\":\"Compact realization for M1 infrastructure qualification.\",\"engine\":{\"engine\":\"mujoco\",\"notes\":null,\"specifier\":{\"clauses\":[{\"comparator\":\"exact\",\"version\":\"3.3.0\"}]}},\"engine_configuration\":[{\"name\":\"integrator\",\"value\":\"implicitfast\"}],\"known_discrepancies\":[],\"label\":\"M1 minimal realization\",\"notes\":[],\"quantity_mappings\":[{\"notes\":[],\"quantity\":\"q.m1.height\",\"source\":\"sensor_com\",\"transform\":{\"name\":\"identity\",\"version\":\"1.0.0\"}}],\"realization_id\":\"rl.m1.minimal\",\"version\":\"1.1.0+rev2\"}"
+          },
+          {
+            "kind": "benchmark",
+            "identifier": "db.m1-qual",
+            "version": "1.0.0",
+            "semantic_digest": "3ce669cd3b2560723fb7e6bcef7098d9b069a3fba335b412f640ade844a2bc39",
+            "canonical_json": "{\"applicability_domain\":[],\"assumptions\":[],\"benchmark_id\":\"db.m1-qual\",\"claim_ceiling\":\"Software infrastructure qualification only.\",\"conceptual_model\":\"Minimal one-quantity jump model used for infrastructure qualification.\",\"credibility_hierarchy\":[\"benchmark_reference_case\"],\"description\":\"Compact benchmark that exists only to qualify the M1 scientific kernel.\",\"intended_non_use\":\"Not a scientific claim and not a model validation.\",\"intended_use\":\"Infrastructure qualification of planning, identity, and evidence tooling.\",\"known_discrepancies\":[],\"label\":\"M1 qualification benchmark\",\"metrics\":[{\"aggregation\":{\"method\":\"mean\",\"window_end_s\":1,\"window_start_s\":0},\"criterion\":{\"operator\":\"less\",\"threshold\":0.01},\"description\":\"Root mean square error of canonical jump height.\",\"label\":\"M1 height RMSE\",\"metric_id\":\"m.m1.height_rmse\",\"notes\":[],\"quantity\":\"q.m1.height\",\"version\":\"1.0.0\"}],\"notes\":[],\"quantities\":[{\"axis_convention\":null,\"body_inclusion\":{\"aggregation\":\"single\",\"excluded\":[],\"included\":[\"com\"],\"notes\":[]},\"description\":\"Minimal canonical quantity for the M1 qualification plan.\",\"dimension\":{\"amount_of_substance\":0,\"electric_current\":0,\"length\":1,\"luminous_intensity\":0,\"mass\":0,\"temperature\":0,\"time\":0},\"frame\":{\"axis_labels\":[\"x\",\"y\",\"z\"],\"description\":\"Right-handed world frame with the vertical along +z.\",\"frame_id\":\"world\",\"handedness\":\"right\",\"parent\":\"global\"},\"label\":\"M1 jump height\",\"notes\":[],\"quantity_id\":\"q.m1.height\",\"sampling\":{\"kind\":\"uniform\",\"notes\":[],\"period_s\":null,\"rate_hz\":100},\"sign_convention\":{\"notes\":[],\"positive_direction\":\"upward from the standing value\"},\"time_basis\":{\"kind\":\"relative_to_start\",\"origin\":null},\"uncertainty\":{\"characterization\":\"none; infrastructure fixture only\",\"notes\":[]},\"unit\":{\"expression\":\"m\"},\"version\":\"1.0.0\"}],\"references\":[],\"requirements\":[],\"scenarios\":[{\"description\":\"Minimal scenario for M1 qualification.\",\"duration_s\":1,\"events\":[],\"initial_conditions\":[{\"quantity\":\"q.m1.height\",\"unit\":{\"expression\":\"m\"},\"value\":0}],\"label\":\"M1 minimal jump\",\"notes\":[],\"required_capabilities\":[{\"capability\":\"forward_dynamics\",\"essential\":true,\"rationale\":\"forward_dynamics is required by this definition\"}],\"scenario_id\":\"sc.m1.jump\",\"version\":\"1.0.0\"}],\"uncertainty_expectations\":[],\"version\":\"1.0.0\"}"
+          },
+          {
+            "kind": "sut",
+            "identifier": "sut.m1.controller",
+            "version": "1.0.0",
+            "semantic_digest": "f9883af5e703000b1004200a70b51f5a051b0fd218cb2f99b1d54089f28a2368",
+            "canonical_json": "{\"description\":\"Compact system under test for M1 infrastructure qualification.\",\"interface\":{\"command\":[\"python\",\"-m\",\"m1_controller\"],\"kind\":\"subprocess\"},\"kind\":\"controller\",\"label\":\"M1 qualification SUT\",\"notes\":[],\"provenance\":{\"build_digest\":null,\"ref\":\"refs/tags/v1.0.0\",\"repository\":\"org/m1-controller\",\"resolved_commit\":\"a1b2c3d4e5f6\"},\"required_capabilities\":[],\"sut_id\":\"sut.m1.controller\",\"version\":\"1.0.0\"}"
+          },
+          {
+            "kind": "environment",
+            "identifier": "env.m1.x86-64",
+            "version": "1.0.0",
+            "semantic_digest": "24d57a43e7f1e1c2a2587f8abeb5a65d6ed9848360389ba2515e73f1638df6f2",
+            "canonical_json": "{\"description\":\"Compact environment for M1 infrastructure qualification.\",\"environment_id\":\"env.m1.x86-64\",\"label\":\"M1 minimal environment\",\"notes\":[],\"requirements\":[{\"component\":\"python\",\"kind\":\"runtime\",\"purpose\":null,\"specifier\":{\"clauses\":[{\"comparator\":\"greater_than_or_equal\",\"version\":\"3.12\"}]}}],\"version\":\"1.0.0\"}"
+          }
+        ],
+        "instances": [
+          {
+            "ordinal": 0,
+            "case_id": "grid-0001",
+            "replicate": 0,
+            "seed": "11",
+            "environment": "env.m1.x86-64",
+            "fingerprint": "192482eac71e14bee5c345bebd4917bd6fbcdd4c25ed74d7731d0d7060a4e21a",
+            "values": {
+              "f.m1.stiffness": 0.9
+            },
+            "units": {
+              "f.m1.stiffness": "m"
+            },
+            "quantities": {
+              "f.m1.stiffness": "q.m1.height"
+            },
+            "exclusion": "Planning only. No reviewed adapter executes this realization.",
+            "attempts": []
+          },
+          {
+            "ordinal": 1,
+            "case_id": "grid-0001",
+            "replicate": 1,
+            "seed": "11",
+            "environment": "env.m1.x86-64",
+            "fingerprint": "192482eac71e14bee5c345bebd4917bd6fbcdd4c25ed74d7731d0d7060a4e21a",
+            "values": {
+              "f.m1.stiffness": 0.9
+            },
+            "units": {
+              "f.m1.stiffness": "m"
+            },
+            "quantities": {
+              "f.m1.stiffness": "q.m1.height"
+            },
+            "exclusion": "Planning only. No reviewed adapter executes this realization.",
+            "attempts": []
+          },
+          {
+            "ordinal": 2,
+            "case_id": "grid-0002",
+            "replicate": 0,
+            "seed": "11",
+            "environment": "env.m1.x86-64",
+            "fingerprint": "f4a72764b420d0153e1d96c3f8d544804a14f0ed7290576c08d3ff2b1ddf3d9e",
+            "values": {
+              "f.m1.stiffness": 1
+            },
+            "units": {
+              "f.m1.stiffness": "m"
+            },
+            "quantities": {
+              "f.m1.stiffness": "q.m1.height"
+            },
+            "exclusion": "Planning only. No reviewed adapter executes this realization.",
+            "attempts": []
+          },
+          {
+            "ordinal": 3,
+            "case_id": "grid-0002",
+            "replicate": 1,
+            "seed": "11",
+            "environment": "env.m1.x86-64",
+            "fingerprint": "f4a72764b420d0153e1d96c3f8d544804a14f0ed7290576c08d3ff2b1ddf3d9e",
+            "values": {
+              "f.m1.stiffness": 1
+            },
+            "units": {
+              "f.m1.stiffness": "m"
+            },
+            "quantities": {
+              "f.m1.stiffness": "q.m1.height"
+            },
+            "exclusion": "Planning only. No reviewed adapter executes this realization.",
+            "attempts": []
+          },
+          {
+            "ordinal": 4,
+            "case_id": "grid-0003",
+            "replicate": 0,
+            "seed": "11",
+            "environment": "env.m1.x86-64",
+            "fingerprint": "81a513b56d85a3e0994fadc9e0f9a982ce312599b1322ba9d613de9189956d86",
+            "values": {
+              "f.m1.stiffness": 1.1
+            },
+            "units": {
+              "f.m1.stiffness": "m"
+            },
+            "quantities": {
+              "f.m1.stiffness": "q.m1.height"
+            },
+            "exclusion": "Planning only. No reviewed adapter executes this realization.",
+            "attempts": []
+          },
+          {
+            "ordinal": 5,
+            "case_id": "grid-0003",
+            "replicate": 1,
+            "seed": "11",
+            "environment": "env.m1.x86-64",
+            "fingerprint": "81a513b56d85a3e0994fadc9e0f9a982ce312599b1322ba9d613de9189956d86",
+            "values": {
+              "f.m1.stiffness": 1.1
+            },
+            "units": {
+              "f.m1.stiffness": "m"
+            },
+            "quantities": {
+              "f.m1.stiffness": "q.m1.height"
+            },
+            "exclusion": "Planning only. No reviewed adapter executes this realization.",
+            "attempts": []
+          }
+        ]
+      }
+    }
+  ],
+  "comparison": {
+    "changes": [
+      "engine_configuration.0.value   \"Euler\" → \"implicitfast\"",
+      "version   \"1.0.0\" → \"1.1.0+rev2\""
+    ],
+    "reasons": []
+  },
+  "method": "StudyPlan · sorted Cartesian levels · canonical units · zero-based replicates · one protected worker",
+  "residual": "B minus A at identical canonical times only",
+  "scope": "Reproduction instructions and operator observations. Reverify sealed bundles independently.",
+  "interpretation": "No empirical validation. No uncertainty, sensitivity or convergence estimate without a qualified design."
+}

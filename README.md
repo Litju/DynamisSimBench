@@ -29,6 +29,31 @@ does not establish a session.
 This is a source-checkout launcher. Standalone distribution still requires a
 packaged API sidecar and release qualification.
 
+## Compare revisions and run a study
+
+Open each local workspace, then choose **Experiments**. Select a workspace
+and study in each card. Preview A before editing the source if both versions
+share a directory. Preview B to inspect the definition changes, versions,
+semantic identities and any comparison restrictions. External model assets
+require their declared SHA-256 digests and matching bytes.
+
+Enter one factor per line in canonical units, for example
+`f.squat.integration-timestep=0.001,0.0005`. Preview shows the ordered
+instances, replicas, seeds, fingerprints and exclusions. A single card
+suffices for a sweep. Only admitted local instances can be queued. Cancel
+or retry individual cases from the register. Export the register before
+closing the session to retain the operational history, including cancellations
+before launch. Completed sealed runs remain in the evidence workspace.
+
+Choose two verified runs in **Compare sealed runs**. The scenes and plots
+share the timeline. Residuals are B minus A on identical canonical samples.
+Use **Save comparison manifest** and **Save comparison report** for paired
+findings. The top-level **Manifest** and **Report** export the study plan
+and attempt register separately.
+
+See [reproduction instructions and scientific scope](evidence/RES-963/README.md)
+for clean-session verification.
+
 ## Trace a numerical finding to a CSV cell
 
 Open **Modules → External results** and select one recording. Expand a
