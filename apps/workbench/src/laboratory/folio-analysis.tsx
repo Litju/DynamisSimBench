@@ -1,3 +1,4 @@
+import { SignalReview } from "./signal-review";
 /**
  * Folio III · Analysis: the recording's published measurements, its work–energy ledger, its
  * phases, and comparisons against its companions.
@@ -131,6 +132,7 @@ export function AnalysisFolio() {
           criteria
         </p>
       </header>
+      {ref.source === "dataset" && <SignalReview key={ref.id} />}
       <div className="lab-summary-cards">
         {cards.map((card) => (
           <article key={card.key} className="lab-summary-card" data-pigment={card.pigment} aria-label={card.rubric}>

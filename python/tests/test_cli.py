@@ -138,6 +138,7 @@ def test_the_command_line_has_no_reserved_options() -> None:
         "--sut",
         "--environment",
         "--factor-case",
+        "--sweep",
     }
 
 

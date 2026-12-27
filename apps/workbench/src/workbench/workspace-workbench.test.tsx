@@ -91,6 +91,24 @@ function discoveryHandler(overrides: Record<string, () => Response | Promise<Res
 }
 
 describe("the workspace workbench", () => {
+  it("filters locally without losing the selection or keyboard access", async () => {
+    const user = userEvent.setup();
+    await renderWorkspace(discoveryHandler(), readySource());
+    await user.click(screen.getByRole("option", { name: /example/ }));
+    await screen.findByTestId("artifact-content");
+    const search = screen.getByRole("searchbox", { name: "Filter artifacts" });
+    await user.type(search, "EXAMPLE.JSON");
+    expect(search).toHaveValue("EXAMPLE.JSON");
+    const explorer = within(screen.getByRole("region", { name: "Explorer" }));
+    expect(explorer.getAllByRole("option")).toHaveLength(1);
+    await user.click(screen.getByLabelText("Invalid only"));
+    expect(screen.getByText("No matching artifacts.")).toBeInTheDocument();
+    await user.clear(search);
+    expect(explorer.getByRole("option")).toHaveAttribute("tabindex", "0");
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(explorer.getByRole("option", { selected: true })).toHaveTextContent("example");
+  });
+
   it("groups discovered authority and reports category, kind and truncation", async () => {
     const source = readySource();
     await renderWorkspace(discoveryHandler(), source);

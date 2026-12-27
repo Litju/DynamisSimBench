@@ -200,3 +200,36 @@ test("modules menu screenshots", async ({ page, harness }) => {
   }
   expect(await page.content()).not.toContain(harness.sidecar.credential);
 });
+test("header controls and command search stay accessible across desktop widths and themes", async ({ page, harness }) => {
+  expect(harness.sidecar.credential).not.toBe("");
+  test.setTimeout(90_000);
+  const { toggle, panel } = menu(page);
+  const theme = page.getByRole("button", { name: "Toggle color theme" });
+  const nav = page.getByRole("navigation", { name: "Workbench" });
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  for (const width of [600, 760, 820, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (let i = 0; i < 2; i++) {
+      await theme.click();
+      const anchor = (await toggle.boundingBox())!;
+      for (const item of [page.locator(".wb-brand"), page.locator(".wb-header [data-runtime-state]"), theme, page.getByRole("button", { name: "Find command" })]) {
+        await expect(item).toBeVisible();
+        const box = (await item.boundingBox())!;
+        expect(Math.abs(box.y + box.height / 2 - anchor.y - anchor.height / 2), String(width)).toBeLessThan(8);
+      }
+      if (width <= 820) expect((await nav.boundingBox())!.y).toBeGreaterThanOrEqual(anchor.y + anchor.height);
+      await toggle.click();
+      await expect(panel).toBeVisible();
+      const bounds = (await panel.boundingBox())!;
+      expect(bounds.x).toBeGreaterThanOrEqual(0);
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await page.keyboard.press("Escape");
+      await expect(toggle).toBeFocused();
+      await page.keyboard.press("Control+k");
+      await expect(page.getByRole("dialog", { name: "Command palette" })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+    }
+  }
+});

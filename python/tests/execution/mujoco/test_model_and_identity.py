@@ -193,6 +193,7 @@ def test_the_worker_identity_is_recomputable_from_its_reported_manifest(
     package_root = Path(reference.__file__).resolve().parent
     reported_paths = {entry["path"] for entry in identity["source_manifest"]}
     assert reported_paths == set(reference.ADAPTER_SOURCE_FILES)
+    assert "platform_identity.py" in reported_paths
     assert "qualification.py" not in reported_paths
     for entry in identity["source_manifest"]:
         content = (package_root / entry["path"]).read_bytes()

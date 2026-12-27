@@ -172,3 +172,24 @@ def test_plan_compile_refuses_duplicate_authority(tmp_path: Path) -> None:
     assert result.stdout == ""
     assert "invalid planning authority" in result.stderr
     assert "Traceback" not in result.stderr
+
+
+def test_initialize_project_is_idempotent(tmp_path: Path) -> None:
+    directory = tmp_path / "new project"
+    args = ("workspace", "init", str(directory))
+    result = run_cli(*args)
+    assert result.returncode == 0, result.stderr
+    assert (directory / "evidence" / ".staging").is_dir()
+    assert not (directory / "evidence" / "runs").exists()
+    note = directory / "source" / "existing.txt"
+    note.write_text("keep", encoding="utf-8")
+    assert run_cli(*args).returncode == 0
+    assert note.read_text(encoding="utf-8") == "keep"
+
+
+def test_initialize_project_refuses_file(tmp_path: Path) -> None:
+    path = tmp_path / "existing"
+    path.touch()
+    result = run_cli("workspace", "init", str(path))
+    assert result.returncode == 2
+    assert str(path) not in result.stderr

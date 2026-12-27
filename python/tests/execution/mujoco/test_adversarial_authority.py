@@ -449,7 +449,9 @@ def test_a_direct_protocol_request_with_a_substituted_semantic_digest_is_refused
     assert completed.returncode == 0
     response = parse_worker_response(completed.stdout)
     assert response.status is WorkerStatus.FAILED
-    assert expected_message in (response.message or "")
+    assert response.message == (
+        f"the request's {expected_message} is not the compiled reference definition"
+    )
     assert b"DYNAMISBENCH_MUJOCO_DIAGNOSTIC" not in completed.stderr
 
 
@@ -469,5 +471,7 @@ def test_a_direct_protocol_request_with_a_changed_seed_is_refused(
     assert completed.returncode == 0
     response = parse_worker_response(completed.stdout)
     assert response.status is WorkerStatus.FAILED
-    assert "seed" in (response.message or "")
+    assert response.message == (
+        f"the request's seed 1 is not the compiled reference seed {reference.SEED}"
+    )
     assert b"DYNAMISBENCH_MUJOCO_DIAGNOSTIC" not in completed.stderr
