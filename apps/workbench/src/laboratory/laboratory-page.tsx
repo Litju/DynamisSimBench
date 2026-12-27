@@ -30,7 +30,7 @@ import { AtlasFolio } from "./folio-atlas";
 import { RecordFolio } from "./folio-record";
 import { StudyFolio } from "./folio-study";
 import { Inspector } from "./inspector";
-import { Rail } from "./rail";
+import { Disclosure } from "./disclosure";
 import { at, formatNumber, nearestBoundary, shortDigest } from "./series";
 import { Stage } from "./stage/stage";
 import { entryOptionLabel } from "./entry-label";
@@ -250,22 +250,10 @@ function LaboratoryWorkbench({ pending }: { pending: LoadState }) {
 function LaboratoryFolio() {
   return (
     <div className="lab-folio-laboratory">
-      <nav className="lab-jump" aria-label="Replay panels">
-        {([["replay-view", "Stage and plots"], ["replay-model", "Recordings and model"], ["replay-details", "Inspector"]] as const).map(([id, label]) => (
-          <button key={id} type="button" onClick={() => {
-            const panel = document.getElementById(id);
-            panel?.focus({ preventScroll: true });
-            panel?.scrollIntoView({ block: "start" });
-          }}>{label}</button>
-        ))}
-      </nav>
-      <Rail />
-      <div id="replay-view" className="lab-centre" tabIndex={-1}>
-        <Stage />
-        <Timeline />
-        <Dock />
-      </div>
+      <Stage />
       <Inspector />
+      <Timeline />
+      <Dock />
     </div>
   );
 }
@@ -302,7 +290,7 @@ function LabBar({ pending }: { pending: LoadState }) {
       <label className="lab-recording-select">
         <span>Stage recording</span>
         <select
-          aria-label="Recording"
+          aria-label="Stage recording"
           value={refKey(requested ?? ref)}
           onChange={(event) => {
             const next = parseRefKey(event.target.value);
@@ -368,46 +356,55 @@ function Ribbon() {
   const { index, recording, model, ref } = useLabData();
   const run = ref.source === "run";
   return (
-    <dl className="lab-ribbon" aria-label="Provenance" data-source={ref.source}>
-      <div>
-        <dt>{run ? "Run" : "Recording"}</dt>
-        <dd>
-          {recording.recording_id} · dt {formatNumber(recording.timestep_s * 1000, 2)} ms · {recording.frame_count} frames @{" "}
-          {formatNumber(1 / recording.sample_period_s, 0)} Hz
-        </dd>
-      </div>
-      <div>
-        <dt>Trajectory</dt>
-        <dd title={recording.trajectory_sha256}>{shortDigest(recording.trajectory_sha256)}</dd>
-      </div>
-      <div>
-        <dt>Model</dt>
-        <dd title={model.model_sha256}>{shortDigest(model.model_sha256)}</dd>
-      </div>
-      <div>
-        <dt>Engine</dt>
-        <dd>
-          MuJoCo {index.generated_with.engine_version ?? "—"} · {model.integrator}
-        </dd>
-      </div>
-      {run ? (
-        <>
+    <div className="lab-origin" aria-label="Provenance" data-source={ref.source}>
+      <span className={run ? "lab-sealed" : "lab-not-sealed"}>
+        {run ? "Verified workspace run" : "Packaged diagnostic"}
+      </span>
+      <span>{run ? ref.id : recording.label}</span>
+      <span>{recording.frame_count} frames · {formatNumber(1 / recording.sample_period_s, 0)} Hz</span>
+      <Disclosure className="lab-source-control" label="Provenance details">
+        <dl className="lab-ribbon">
           <div>
-            <dt>Source</dt>
-            <dd>workspace run · RunSpec → preflight → isolated worker</dd>
+            <dt>{run ? "Run" : "Recording"}</dt>
+            <dd>
+              {recording.recording_id} · dt {formatNumber(recording.timestep_s * 1000, 2)} ms · {recording.frame_count} frames @{" "}
+              {formatNumber(1 / recording.sample_period_s, 0)} Hz
+            </dd>
           </div>
-          <p className="lab-sealed">Sealed run — execution and derived bundles re-verified on read</p>
-        </>
-      ) : (
-        <>
           <div>
-            <dt>Dataset</dt>
-            <dd title={index.manifest_sha256}>{index.dataset_id} · packaged, SHA-pinned</dd>
+            <dt>Trajectory</dt>
+            <dd title={recording.trajectory_sha256}>{shortDigest(recording.trajectory_sha256)}</dd>
           </div>
-          <p className="lab-not-sealed">Diagnostic record — not sealed DynamisSimBench evidence</p>
-        </>
-      )}
-    </dl>
+          <div>
+            <dt>Model</dt>
+            <dd title={model.model_sha256}>{shortDigest(model.model_sha256)}</dd>
+          </div>
+          <div>
+            <dt>Engine</dt>
+            <dd>
+              MuJoCo {index.generated_with.engine_version ?? "—"} · {model.integrator}
+            </dd>
+          </div>
+          {run ? (
+            <>
+              <div>
+                <dt>Source</dt>
+                <dd>workspace run · RunSpec → preflight → isolated worker</dd>
+              </div>
+              <p className="lab-sealed">Sealed run — execution and derived bundles re-verified on read</p>
+            </>
+          ) : (
+            <>
+              <div>
+                <dt>Dataset</dt>
+                <dd title={index.manifest_sha256}>{index.dataset_id} · packaged, SHA-pinned</dd>
+              </div>
+              <p className="lab-not-sealed">Diagnostic record — not sealed DynamisSimBench evidence</p>
+            </>
+          )}
+        </dl>
+      </Disclosure>
+    </div>
   );
 }
 
@@ -486,7 +483,7 @@ function useLaboratoryKeyboard() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const store = useLaboratoryStore.getState();
-      if (store.folio !== "laboratory" || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented || isEditable(event.target) || (event.target instanceof Element && event.target.closest("dialog, .wb-modules, .wb-places"))) {
+      if (store.folio !== "laboratory" || event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented || isEditable(event.target) || (event.target instanceof Element && event.target.closest("dialog, .wb-modules, .wb-places, .lab-disclosure"))) {
         return;
       }
       const target = event.target instanceof HTMLElement ? event.target : null;

@@ -735,7 +735,7 @@ function RunsRegister({ workspaceId, study }: { workspaceId: string; study: Cata
               </th>
               <th scope="col">Trajectory</th>
               <th scope="col">
-                <span className="sr-only">Actions</span>
+                Actions
               </th>
             </tr>
           </thead>

@@ -9,11 +9,10 @@
 import { useMemo } from "react";
 
 import type { LaboratoryJoint, LaboratoryModelResponse } from "../api/laboratory-types";
-import { bodyLabel, jointName } from "./anatomy";
+import { bodyLabel, jointName, primaryJointOf } from "./anatomy";
 import { useLabData } from "./data";
 import { bodyPose, engrave, projectPoint, type EngravedItem, type OrthoView } from "./engraving";
 import { at, column, formatNumber, shortDigest } from "./series";
-import { primaryJointOf } from "./stage/stage";
 import { useLaboratoryStore } from "./store";
 
 /** Plate letters, in the Renaissance manner (no J). */

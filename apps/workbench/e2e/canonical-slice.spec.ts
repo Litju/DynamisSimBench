@@ -236,6 +236,14 @@ test("the Study & Runs folio reopens a verified run and verifies evidence before
   });
   await expect(page.getByLabel("Study", { exact: true })).toHaveValue("st.squat.configuration");
   const runs = page.getByRole("table", { name: "Runs" });
+  await page.setViewportSize({ width: 600, height: 900 });
+  await expect(runs).toBeVisible();
+  const register = page.locator(".lab-runs-card");
+  await register.scrollIntoViewIfNeeded();
+  await expect(runs.getByRole("button", { name: "Play " + runId })).toBeInViewport();
+  expect(await register.evaluate(el => el.clientHeight)).toBeGreaterThan(150);
+  expect(await page.locator(".lab-study").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 1600, height: 1000 });
   await expect(runs.locator('tr[data-status="verified"]')).toContainText(runId);
 
   const play = page.getByRole("button", { name: `Play ${runId}` });

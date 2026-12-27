@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { ChevronDown } from "lucide-react";
 /**
  * The inspector: the selected joint within its range, its segment, and the plantar load map.
  *
@@ -14,40 +16,52 @@ import { useLaboratoryStore } from "./store";
 
 export function Inspector() {
   const { model } = useLabData();
+  const [expanded, setExpanded] = useState(false);
   const selectedJoint = useLaboratoryStore((state) => state.selectedJoint);
   const selectedBody = useLaboratoryStore((state) => state.selectedBody);
   const joint = model.joints.find((entry) => entry.name === selectedJoint) ?? null;
   const body = model.bodies.find((entry) => entry.name === (joint?.body ?? selectedBody)) ?? null;
 
   return (
-    <aside id="replay-details" tabIndex={-1} className="lab-inspector" aria-label="Inspector">
-      <h2 className="lab-rubric">Inspector — {joint === null ? "selected segment" : "selected joint"}</h2>
-      {joint !== null ? <JointPanel joint={joint} /> : <FreeBody name={body?.name ?? null} />}
-      {body !== null && (
-        <section className="lab-inspector-section" aria-label="Segment">
-          <h3 className="lab-rubric">Segment — {bodyLabel(body.name)}</h3>
-          <dl className="lab-facts">
-            <div>
-              <dt>Mass</dt>
-              <dd>{formatNumber(body.mass_kg, 4)} kg</dd>
-            </div>
-            <div>
-              <dt>CoM in body frame</dt>
-              <dd>{body.com_m.map((value) => formatNumber(value, 3)).join(" · ")} m</dd>
-            </div>
-            <div>
-              <dt>Principal inertia</dt>
-              <dd>{body.principal_inertia_kg_m2.map((value) => formatNumber(value, 4)).join(" · ")} kg·m²</dd>
-            </div>
-          </dl>
-          <p className="lab-source">
-            {body.name === "barbell"
-              ? "IWF men's bar: 20 kg, coaxial cylinders"
-              : "de Leva (1996), male; scaled to 75 kg · 1.75 m"}
-          </p>
-        </section>
-      )}
-      <PlantarMap />
+    <aside className="lab-inspector" aria-label="Inspector" data-expanded={expanded}
+      onKeyDown={event => {
+        if (event.key === "Escape" && expanded) {
+          setExpanded(false);
+          event.currentTarget.querySelector("button")?.focus();
+        }
+      }}>
+      <button className="lab-trigger" type="button" aria-expanded={expanded}
+        aria-controls="joint-readout" onClick={() => setExpanded(!expanded)}>
+        {expanded ? "Less detail" : "Inspector details"} <ChevronDown size={14} aria-hidden />
+      </button>
+      <div id="joint-readout">
+        {joint !== null ? <JointPanel joint={joint} /> : <FreeBody name={body?.name ?? null} />}
+        {body !== null && (
+          <section className="lab-inspector-section" aria-label="Segment">
+            <h3 className="lab-rubric">Segment — {bodyLabel(body.name)}</h3>
+            <dl className="lab-facts">
+              <div>
+                <dt>Mass</dt>
+                <dd>{formatNumber(body.mass_kg, 4)} kg</dd>
+              </div>
+              <div>
+                <dt>CoM in body frame</dt>
+                <dd>{body.com_m.map((value) => formatNumber(value, 3)).join(" · ")} m</dd>
+              </div>
+              <div>
+                <dt>Principal inertia</dt>
+                <dd>{body.principal_inertia_kg_m2.map((value) => formatNumber(value, 4)).join(" · ")} kg·m²</dd>
+              </div>
+            </dl>
+            <p className="lab-source">
+              {body.name === "barbell"
+                ? "IWF men's bar: 20 kg, coaxial cylinders"
+                : "de Leva (1996), male; scaled to 75 kg · 1.75 m"}
+            </p>
+          </section>
+        )}
+        <PlantarMap />
+      </div>
     </aside>
   );
 }

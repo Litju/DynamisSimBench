@@ -7,8 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { decodeLaboratoryModelResponse } from "../api/laboratory-decode";
 import type { LaboratoryModelResponse } from "../api/laboratory-types";
 import { LABORATORY_MODEL } from "../test/laboratory-fixtures";
-import { bodyLabel, bodyTree, jointName, marginaliaFor } from "./anatomy";
-import { primaryJointOf } from "./stage/stage";
+import { bodyLabel, bodyTree, jointName, marginaliaFor, primaryJointOf } from "./anatomy";
 import { MAX_PINNED, resetLaboratoryStore, useLaboratoryStore } from "./store";
 
 afterEach(() => resetLaboratoryStore());

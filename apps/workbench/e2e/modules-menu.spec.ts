@@ -254,14 +254,16 @@ test("the shared dock, compact replay panels and analysis previews preserve the 
         theme === "light" ? "rgb(227, 227, 224)" : "rgb(18, 18, 20)");
       const dock = page.getByRole("navigation", { name: "Workbench" });
       await expect(dock.getByRole("link", { name: "Laboratory" })).toBeInViewport();
-      if (width <= 820) {
-        const panels = page.getByRole("navigation", { name: "Replay panels" });
-        for (const [name, id] of [["Inspector", "replay-details"], ["Recordings and model", "replay-model"], ["Stage and plots", "replay-view"]] as const) {
-          await panels.getByRole("button", { name }).press("Enter");
-          await expect(page.locator("#" + id)).toBeFocused();
-          await expect(page.locator("#" + id)).toBeInViewport();
-        }
-      }
+      const model = page.getByRole("button", { name: "Recordings & model" });
+      await model.press("Enter");
+      await expect(page.getByRole("switch", { name: "Floor instrument" })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(model).toBeFocused();
+      const details = page.getByRole("button", { name: "Inspector details" });
+      await details.press("Enter");
+      await expect(page.getByRole("region", { name: "Segment" })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(details).toHaveAttribute("aria-expanded", "false");
       await expect(frame).toHaveText("11");
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       expect(await page.locator(".lab-dock-plots .lab-plot-frame").first().evaluate(el => el.clientHeight)).toBeGreaterThanOrEqual(70);

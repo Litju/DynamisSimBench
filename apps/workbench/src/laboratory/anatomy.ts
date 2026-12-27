@@ -149,3 +149,16 @@ export function marginaliaFor(selected: string | null): string[] {
   }
   return chain;
 }
+
+/** Default joint selected when a body is picked: its primary (sagittal) hinge, if it has one. */
+export function primaryJointOf(
+  joints: readonly { name: string; body: string }[],
+  body: string,
+): string | null {
+  const own = joints.filter((joint) => joint.body === body);
+  return (
+    own.find((joint) => /(?:^|_)(?:flexion|dorsiflexion)(?:_|$)/.test(joint.name))?.name ??
+    own[0]?.name ??
+    null
+  );
+}
