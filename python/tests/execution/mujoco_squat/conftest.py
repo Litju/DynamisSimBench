@@ -30,13 +30,25 @@ _MODES: Final = {
 _MAX_PREWARM_WORKERS: Final = 4
 
 
+def _xdist_worker_count() -> int:
+    configured = os.environ.get("PYTEST_XDIST_WORKER_COUNT")
+    if configured is None:
+        return 1
+    try:
+        count = int(configured)
+    except ValueError:
+        return _MAX_PREWARM_WORKERS
+    return count if count >= 1 else _MAX_PREWARM_WORKERS
+
+
 def _parallelism() -> int | None:
     configured = os.environ.get("DYNAMISBENCH_QA_SQUAT_PARALLEL")
     if configured is None:
         return None
 
     requested = max(1, int(configured))
-    available = max(1, min(_MAX_PREWARM_WORKERS, os.cpu_count() or 1))
+    global_budget = min(_MAX_PREWARM_WORKERS, os.cpu_count() or 1)
+    available = max(1, global_budget // _xdist_worker_count())
     return min(requested, available)
 
 

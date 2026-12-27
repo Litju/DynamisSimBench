@@ -1,0 +1,5 @@
+......s.......s..                                                        [100%]
+=========================== short test summary info ===========================
+SKIPPED [1] tests\materialization\test_store.py:211: this host has no FIFO primitive
+SKIPPED [1] tests\materialization\test_store.py:398: this host does not permit a file symlink for the read-path probe
+15 passed, 2 skipped in 4.77s

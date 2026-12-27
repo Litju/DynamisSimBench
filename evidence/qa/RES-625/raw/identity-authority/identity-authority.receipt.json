@@ -1,0 +1,160 @@
+{
+  "schema": "dynamisbench.qa.res625-pytest-stress/1",
+  "label": "identity-authority",
+  "started_at": "2026-12-27T02:04:16.619010+00:00",
+  "finished_at": "2026-12-27T02:05:40.006975+00:00",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python": "3.12.13",
+  "cwd": "python",
+  "environment": {
+    "DYNAMISBENCH_REQUIRE_MUJOCO": "1"
+  },
+  "pytest_args": [
+    "tests/execution/test_platform_identity.py",
+    "tests/execution/mujoco/test_reference_authority.py",
+    "-q"
+  ],
+  "runs_requested": 5,
+  "runs_completed": 5,
+  "runs_passed": 5,
+  "runs_failed": 0,
+  "totals": {
+    "tests": 50,
+    "passed": 45,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 5
+  },
+  "attempts": [
+    {
+      "attempt": 1,
+      "command": [
+        "<python>",
+        "-m",
+        "pytest",
+        "tests/execution/test_platform_identity.py",
+        "tests/execution/mujoco/test_reference_authority.py",
+        "-q",
+        "--junitxml=<repo>\\evidence\\qa\\RES-625\\raw\\identity-authority\\xml\\identity-authority-r1.xml"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_s": 13.869,
+      "counts": {
+        "tests": 10,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 1,
+        "passed": 9
+      },
+      "raw_log": "evidence/qa/RES-625/raw/identity-authority/raw/identity-authority-r1.txt",
+      "raw_log_sha256": "d40fa58cd98f7b54272a1c2d67e52c1998cf786f0c3b6c5f6dca876ab12f98f9",
+      "xml": "evidence/qa/RES-625/raw/identity-authority/xml/identity-authority-r1.xml",
+      "summary_tail": "=========================== short test summary info ===========================\nSKIPPED [1] tests\\execution\\test_platform_identity.py:43: POSIX platform discovery probe\n9 passed, 1 skipped in 7.17s"
+    },
+    {
+      "attempt": 2,
+      "command": [
+        "<python>",
+        "-m",
+        "pytest",
+        "tests/execution/test_platform_identity.py",
+        "tests/execution/mujoco/test_reference_authority.py",
+        "-q",
+        "--junitxml=<repo>\\evidence\\qa\\RES-625\\raw\\identity-authority\\xml\\identity-authority-r2.xml"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_s": 12.829,
+      "counts": {
+        "tests": 10,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 1,
+        "passed": 9
+      },
+      "raw_log": "evidence/qa/RES-625/raw/identity-authority/raw/identity-authority-r2.txt",
+      "raw_log_sha256": "61c0f86d3096de490a03e0566e483febf09d14a4baeebccf88befcc0635e1227",
+      "xml": "evidence/qa/RES-625/raw/identity-authority/xml/identity-authority-r2.xml",
+      "summary_tail": "=========================== short test summary info ===========================\nSKIPPED [1] tests\\execution\\test_platform_identity.py:43: POSIX platform discovery probe\n9 passed, 1 skipped in 6.20s"
+    },
+    {
+      "attempt": 3,
+      "command": [
+        "<python>",
+        "-m",
+        "pytest",
+        "tests/execution/test_platform_identity.py",
+        "tests/execution/mujoco/test_reference_authority.py",
+        "-q",
+        "--junitxml=<repo>\\evidence\\qa\\RES-625\\raw\\identity-authority\\xml\\identity-authority-r3.xml"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_s": 31.922,
+      "counts": {
+        "tests": 10,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 1,
+        "passed": 9
+      },
+      "raw_log": "evidence/qa/RES-625/raw/identity-authority/raw/identity-authority-r3.txt",
+      "raw_log_sha256": "78e94ebc6b3f178c97b9ae6f2259a72624b4d75a0f0ed1105ce935af82f92269",
+      "xml": "evidence/qa/RES-625/raw/identity-authority/xml/identity-authority-r3.xml",
+      "summary_tail": "=========================== short test summary info ===========================\nSKIPPED [1] tests\\execution\\test_platform_identity.py:43: POSIX platform discovery probe\n9 passed, 1 skipped in 24.18s"
+    },
+    {
+      "attempt": 4,
+      "command": [
+        "<python>",
+        "-m",
+        "pytest",
+        "tests/execution/test_platform_identity.py",
+        "tests/execution/mujoco/test_reference_authority.py",
+        "-q",
+        "--junitxml=<repo>\\evidence\\qa\\RES-625\\raw\\identity-authority\\xml\\identity-authority-r4.xml"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_s": 15.265,
+      "counts": {
+        "tests": 10,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 1,
+        "passed": 9
+      },
+      "raw_log": "evidence/qa/RES-625/raw/identity-authority/raw/identity-authority-r4.txt",
+      "raw_log_sha256": "a7cb7326045d84204abbabbfdf5c96f3bfb61dec103d2df19a28467c3e5ba8d2",
+      "xml": "evidence/qa/RES-625/raw/identity-authority/xml/identity-authority-r4.xml",
+      "summary_tail": "=========================== short test summary info ===========================\nSKIPPED [1] tests\\execution\\test_platform_identity.py:43: POSIX platform discovery probe\n9 passed, 1 skipped in 8.76s"
+    },
+    {
+      "attempt": 5,
+      "command": [
+        "<python>",
+        "-m",
+        "pytest",
+        "tests/execution/test_platform_identity.py",
+        "tests/execution/mujoco/test_reference_authority.py",
+        "-q",
+        "--junitxml=<repo>\\evidence\\qa\\RES-625\\raw\\identity-authority\\xml\\identity-authority-r5.xml"
+      ],
+      "exit_code": 0,
+      "timed_out": false,
+      "elapsed_s": 9.022,
+      "counts": {
+        "tests": 10,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 1,
+        "passed": 9
+      },
+      "raw_log": "evidence/qa/RES-625/raw/identity-authority/raw/identity-authority-r5.txt",
+      "raw_log_sha256": "df7ddea3c308e1af1d6f2e6e05aa7f67400aa9b6cf010638a0a17ee03813dbf3",
+      "xml": "evidence/qa/RES-625/raw/identity-authority/xml/identity-authority-r5.xml",
+      "summary_tail": "=========================== short test summary info ===========================\nSKIPPED [1] tests\\execution\\test_platform_identity.py:43: POSIX platform discovery probe\n9 passed, 1 skipped in 4.23s"
+    }
+  ]
+}
