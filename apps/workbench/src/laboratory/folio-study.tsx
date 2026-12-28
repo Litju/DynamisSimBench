@@ -49,6 +49,7 @@ import {
   toDisplay,
 } from "./configuration";
 import { useLabData } from "./data";
+import { OPEN_SIM_REALIZATION_ID } from "./kinematics";
 import { formatNumber, shortDigest } from "./series";
 import { sameRef } from "./sources";
 import { useLaboratoryStore, type RunDraft } from "./store";
@@ -62,7 +63,7 @@ const PIPELINE = [
   { state: "planning", label: "Plan" },
   { state: "preflight", label: "Materialize & preflight" },
   { state: "starting", label: "Start worker" },
-  { state: "running", label: "Forward dynamics" },
+  { state: "running", label: "Run worker" },
   { state: "sealing", label: "Seal execution" },
   { state: "deriving", label: "Normalize · verify · assess" },
   { state: "completed", label: "Sealed & verified" },
@@ -501,7 +502,9 @@ function ExecutionCard({ workspaceId, study, draft }: { workspaceId: string; stu
           The run was not started: {describeError(start.error)}
         </p>
       ) : null}
-      {activeRunId !== null ? <RunProgressView runId={activeRunId} progress={progress.data} error={progress.error} /> : null}
+      {activeRunId !== null ? (
+        <RunProgressView runId={activeRunId} study={study} progress={progress.data} error={progress.error} />
+      ) : null}
     </section>
   );
 }
@@ -609,16 +612,20 @@ function PreflightReport({ report, stale }: { report: PreflightResponse; stale: 
 
 function RunProgressView({
   runId,
+  study,
   progress,
   error,
 }: {
   runId: string;
+  study: CatalogueStudy;
   progress: RunProgressResponse | undefined;
   error: unknown;
 }) {
   const setRecording = useLaboratoryStore((state) => state.setRecording);
   const setFolio = useLaboratoryStore((state) => state.setFolio);
   const inspectEvidence = useLaboratoryStore((state) => state.inspectEvidence);
+  const openOpenSim = useLaboratoryStore((state) => state.openOpenSim);
+  const openSim = study.realization.identifier === OPEN_SIM_REALIZATION_ID;
   const { entries } = useLabData();
   const entry = entries.find((candidate) => sameRef(candidate.ref, { source: "run", id: runId }));
   if (progress === undefined) {
@@ -663,8 +670,13 @@ function RunProgressView({
             className="lab-action lab-action-primary"
             disabled={entry?.playable !== true}
             onClick={() => {
-              setRecording({ source: "run", id: runId });
-              setFolio("laboratory");
+              if (openSim) {
+                openOpenSim(runId);
+                setFolio("opensim");
+              } else {
+                setRecording({ source: "run", id: runId });
+                setFolio("laboratory");
+              }
             }}
           >
             Open in Laboratory
@@ -706,6 +718,7 @@ function RunsRegister({ workspaceId, study }: { workspaceId: string; study: Cata
   const setCompare = useLaboratoryStore((state) => state.setCompare);
   const setFolio = useLaboratoryStore((state) => state.setFolio);
   const inspectEvidence = useLaboratoryStore((state) => state.inspectEvidence);
+  const openOpenSim = useLaboratoryStore((state) => state.openOpenSim);
   const runs = useMemo(() => entries.filter((entry) => entry.run !== null), [entries]);
   return (
     <section className="lab-card lab-runs-card" aria-labelledby="runs-title">
@@ -742,6 +755,7 @@ function RunsRegister({ workspaceId, study }: { workspaceId: string; study: Cata
           <tbody>
             {runs.map((entry) => {
               const run = entry.run as RunEntry;
+              const openSim = run.realization_id === OPEN_SIM_REALIZATION_ID;
               return (
                 <tr key={run.run_id} data-status={run.status} data-selected={sameRef(entry.ref, ref)}>
                   <th scope="row">
@@ -766,16 +780,21 @@ function RunsRegister({ workspaceId, study }: { workspaceId: string; study: Cata
                       type="button"
                       disabled={!entry.playable}
                       onClick={() => {
-                        setRecording(entry.ref);
-                        setFolio("laboratory");
+                        if (openSim) {
+                          openOpenSim(run.run_id);
+                          setFolio("opensim");
+                        } else {
+                          setRecording(entry.ref);
+                          setFolio("laboratory");
+                        }
                       }}
                       aria-label={`Play ${run.run_id}`}
                     >
-                      Play
+                      {openSim ? "Open" : "Play"}
                     </button>
                     <button
                       type="button"
-                      disabled={!entry.playable || sameRef(entry.ref, ref)}
+                      disabled={!entry.playable || openSim || sameRef(entry.ref, ref)}
                       onClick={() => {
                         setCompare(entry.ref);
                         setFolio("analysis");

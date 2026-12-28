@@ -49,6 +49,7 @@ ADDITIONAL_NON_GATE_JOBS = (
     "res555-gate-b2-comparison",
     "res555-protected-supervisor",
     "res555-protected-squat-native",
+    "res1006-opensim-native",
 )
 
 # Pinned images, deliberately never ``-latest``: a qualification result has to be
@@ -266,6 +267,26 @@ def test_the_protected_squat_native_run_is_an_additional_non_gate_job() -> None:
     assert not execution.get("continue-on-error")
 
 
+def test_the_protected_opensim_native_run_is_an_additional_non_gate_job() -> None:
+    """The real protected OpenSim scaling/IK execution is Linux evidence, not a ninth gate."""
+    job = _gates()["res1006-opensim-native"]
+    assert job["name"] == "res1006-opensim-native"
+    assert set(_resolved_images(job)) == {"ubuntu-24.04"}
+    assert "res1006-opensim-native" in ADDITIONAL_NON_GATE_JOBS
+    assert "res1006-opensim-native" not in REQUIRED_ADR025_GATES
+
+    steps = {str(step.get("name", "")): step for step in job["steps"]}
+    execution = steps.get("Run the protected RES-1006 OpenSim scaling/IK qualification")
+    assert execution is not None, "the job must execute the protected OpenSim-native test"
+    run = str(execution.get("run", ""))
+    assert "tests/execution/opensim/test_protected_opensim_native.py" in run
+    env = execution.get("env") or {}
+    assert env.get("DYNAMISBENCH_PROTECTED_ROUTE") == "1"
+    assert env.get("DYNAMISBENCH_REQUIRE_PROTECTED_ROUTE") == "1"
+    assert env.get("DYNAMISBENCH_REQUIRE_OPENSIM") == "1"
+    assert not execution.get("continue-on-error")
+
+
 PYTHON_VERSION_FILE = REPO_ROOT / "python" / ".python-version"
 SETUP_UV = "astral-sh/setup-uv"
 # The inputs a setup action would have to be given to name a Python, none of which belongs here:
@@ -448,6 +469,14 @@ EXPECTED_ARTIFACTS: dict[str, tuple[dict[str, object], ...]] = {
         {
             "name": "res555-protected-squat-native-linux-x64",
             "path": "python/evidence/res555-protected-squat-native/",
+            "if-no-files-found": "error",
+            "retention-days": 90,
+        },
+    ),
+    "res1006-opensim-native": (
+        {
+            "name": "res1006-opensim-native-linux-x64",
+            "path": "python/evidence/res1006-opensim-native/",
             "if-no-files-found": "error",
             "retention-days": 90,
         },

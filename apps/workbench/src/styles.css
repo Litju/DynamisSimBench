@@ -3153,3 +3153,22 @@ a.wb-modules-item[aria-current="page"] .wb-modules-label {
 }
 .wb-review button:enabled:hover { background: var(--color-accent-soft); }
 .wb-review button:disabled { opacity: .5; }
+.lab-opensim { display: grid; gap: 18px; min-width: 0; }
+.lab-opensim-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; min-width: 0; }
+.lab-opensim-select { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 10px 0; }
+.lab-opensim-stage-controls { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.lab-opensim-stage { width: 100%; max-width: 560px; aspect-ratio: 500 / 480; border: 1px solid var(--color-line-2); border-radius: 6px; background: var(--color-panel-2); touch-action: none; cursor: grab; display: block; margin: 0 auto; }
+.lab-opensim-floor-line { stroke: var(--color-line-2); stroke-width: 1; opacity: .7; }
+.lab-opensim-bone { stroke: var(--color-ink); stroke-width: 5; stroke-linecap: round; opacity: .82; }
+.lab-opensim-model-marker { fill: var(--color-accent); stroke: var(--color-panel); stroke-width: 1; }
+.lab-opensim-measured-marker { fill: none; stroke: var(--dy-sanguine, #a43d33); stroke-width: 1.6; }
+.lab-opensim-residual { stroke: var(--dy-sanguine, #a43d33); stroke-width: 1; stroke-dasharray: 2 2; opacity: .8; }
+.lab-opensim-legend { font-size: 10px; fill: var(--color-ink-2, #6d6a63); }
+.lab-opensim-playback { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0 12px; }
+.lab-opensim-scrubber { position: relative; flex: 1 1 160px; height: 12px; border-radius: 6px; border: 1px solid var(--color-line-2); background: var(--color-panel-2); cursor: pointer; overflow: hidden; touch-action: none; }
+.lab-opensim-scrubber span { display: block; height: 100%; background: var(--color-accent); }
+.lab-opensim-plot-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.lab-opensim-report { margin-top: 12px; font-size: 12px; }
+.lab-opensim-report pre { white-space: pre-wrap; max-height: 320px; overflow: auto; border: 1px solid var(--color-line-2); border-radius: 4px; padding: 8px; background: var(--color-panel-2); }
+.lab-compact-table { font-size: 12px; margin-top: 8px; }
+.lab-compact-table small { display: block; opacity: .7; }

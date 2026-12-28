@@ -82,6 +82,7 @@ function stubClient() {
     cancelRun: vi.fn(),
     listRuns: vi.fn(),
     runEvidence: vi.fn(),
+    runOpenSim: vi.fn(),
     runRecording: vi.fn(),
     runModel: vi.fn(),
     runFrames: vi.fn(),

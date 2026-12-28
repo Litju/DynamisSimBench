@@ -175,8 +175,9 @@ export const MODULE_GROUPS: readonly ModuleGroup[] = [
       {
         id: "opensim",
         label: "OpenSim",
-        availability: "planned",
-        note: "Model scaling and inverse kinematics are unavailable",
+        availability: "available",
+        note: "OpenSim 4.6 model scaling, inverse kinematics and verified run review",
+        target: { kind: "folio", folio: "opensim" },
       },
       {
         id: "extensions",

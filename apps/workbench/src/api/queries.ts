@@ -23,6 +23,7 @@ import type {
   LaboratoryRecordingResponse,
 } from "./laboratory-types";
 import type {
+  OpenSimRunResponse,
   PreflightResponse,
   RunConfigurationRequest,
   RunEvidenceResponse,
@@ -65,6 +66,8 @@ export const apiQueryKeys = {
     ["api", "workspace", workspaceId, "runs", runId, "progress"] as const,
   runEvidence: (workspaceId: string, runId: string) =>
     ["api", "workspace", workspaceId, "runs", runId, "evidence"] as const,
+  runOpenSim: (workspaceId: string, runId: string) =>
+    ["api", "workspace", workspaceId, "runs", runId, "opensim"] as const,
   runRecording: (workspaceId: string, runId: string) =>
     ["api", "workspace", workspaceId, "runs", runId, "recording"] as const,
   runModel: (workspaceId: string, runId: string) =>
@@ -218,6 +221,16 @@ export function runEvidenceOptions(client: ApiClient, workspaceId: string, runId
   return queryOptions<RunEvidenceResponse>({
     queryKey: apiQueryKeys.runEvidence(workspaceId, runId),
     queryFn: () => client.runEvidence(workspaceId, runId),
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
+}
+
+/** The verified OpenSim scaling/IK model, canonical channels and synchronized geometry. */
+export function runOpenSimOptions(client: ApiClient, workspaceId: string, runId: string) {
+  return queryOptions<OpenSimRunResponse>({
+    queryKey: apiQueryKeys.runOpenSim(workspaceId, runId),
+    queryFn: () => client.runOpenSim(workspaceId, runId),
     staleTime: 0,
     refetchOnMount: "always",
   });
