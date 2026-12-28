@@ -26,12 +26,14 @@ import subprocess
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 import dynamisbench
 from dynamisbench.adapters.mujoco import reference
 from dynamisbench.adapters.mujoco.protected_contracts import (
     RuntimeIdentity,
+    combined_runtime_digest,
+    measure_root_closure,
     measure_runtime_identity,
     sha256_file,
 )
@@ -59,6 +61,93 @@ _MAX_CONFIG_BYTES: Final = 256 * 1024
 
 class ProtectedRuntimeError(RuntimeError):
     """The probe runtime snapshot could not be established or verified."""
+
+
+def _base_site_packages_prefixes(base_prefix: Path) -> tuple[str, ...]:
+    prefixes = ["Lib/site-packages"]
+    lib = base_prefix / "lib"
+    if lib.is_dir():
+        for child in sorted(lib.iterdir(), key=lambda item: item.name):
+            if child.is_dir() and child.name.startswith("python"):
+                prefixes.append(f"lib/{child.name}/site-packages")
+    return tuple(prefixes)
+
+
+def _measure_runtime_identity_excluding(
+    *,
+    executable: Path,
+    base_prefix: Path,
+    site_packages: Path,
+    source_root: Path,
+    exclude_relative_prefixes: tuple[str, ...],
+    allow_hardlinks: bool = False,
+    allow_symlinks: bool = False,
+) -> RuntimeIdentity:
+    """Same measurement as the accepted helper, with profile-declared source exclusions."""
+    resolved_executable = executable.resolve()
+    _size, executable_digest = sha256_file(resolved_executable, allow_hardlinks=True)
+    base_exclusions = (*_base_site_packages_prefixes(base_prefix), "bin", "Scripts")
+    base = measure_root_closure(
+        "base",
+        base_prefix,
+        exclude_relative_prefixes=base_exclusions,
+        allow_hardlinks=True,
+        allow_symlinks=True,
+    )
+    site = measure_root_closure(
+        "site-packages",
+        site_packages,
+        allow_hardlinks=allow_hardlinks,
+        allow_symlinks=allow_symlinks,
+    )
+    source = measure_root_closure(
+        "source",
+        source_root,
+        exclude_relative_prefixes=exclude_relative_prefixes,
+        allow_hardlinks=allow_hardlinks,
+        allow_symlinks=allow_symlinks,
+    )
+    provisional = RuntimeIdentity(
+        executable=str(resolved_executable),
+        executable_sha256=executable_digest,
+        base_prefix=str(base_prefix),
+        site_packages_path=str(site_packages),
+        source_root=str(source_root),
+        base=base,
+        site_packages_closure=site,
+        source=source,
+        digest="0" * 64,
+    )
+    return provisional.model_copy(update={"digest": combined_runtime_digest(provisional)})
+
+
+def _runtime_measure(profile: Any, **kwargs: Any) -> RuntimeIdentity:
+    packaged = (
+        tuple(profile.packaged_source_relatives)
+        if profile is not None and hasattr(profile, "packaged_source_relatives")
+        else ()
+    )
+    if packaged:
+        cleaned = dict(kwargs)
+        cleaned.pop("model_asset_relative", None)
+        return _measure_runtime_identity_excluding(exclude_relative_prefixes=packaged, **cleaned)
+    return measure_runtime_identity(**kwargs)
+
+
+def _remove_profile_package_assets(source_copy: Path, profile: Any) -> None:
+    packaged = (
+        tuple(profile.packaged_source_relatives)
+        if profile is not None and hasattr(profile, "packaged_source_relatives")
+        else ()
+    )
+    if packaged:
+        for relative in packaged:
+            (source_copy / relative).unlink(missing_ok=True)
+        return
+    model_asset_relative = profile.model_asset_relative if profile is not None else _MODEL_ASSET
+    (source_copy / "dynamisbench" / "adapters" / "mujoco" / model_asset_relative).unlink(
+        missing_ok=True
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -214,21 +303,25 @@ def _venv_config(environment: RuntimeEnvironment) -> tuple[Path | None, str | No
     return candidate, digest
 
 
-def _run_environment_probe(worker_python: Path) -> RuntimeEnvironment:
+def _run_environment_probe(
+    worker_python: Path,
+    dependency_module: str = "dynamisbench.adapters.mujoco.dependencies",
+) -> RuntimeEnvironment:
     """Read the installed base/site-packages/source facts from the worker interpreter.
 
     This is a provisioning observation made once, before any attempt. It is not a
-    scientific execution and it reads no admitted input.
+    scientific execution and it reads no admitted input. ``dependency_module`` selects the
+    profile's reviewed dependency-closure module (MuJoCo or OpenSim).
     """
     script = (
         "import json,sys;"
-        "from dynamisbench.adapters.mujoco import dependencies;"
+        f"from {dependency_module} import installed_closure;"
         "print(json.dumps({"
         "'executable':sys.executable,"
         "'base_prefix':sys.base_prefix,"
         "'prefix':sys.prefix,"
         "'site_packages':[p for p in sys.path if p.endswith('site-packages')],"
-        "'dependency_closure':dependencies.installed_closure().digest"
+        "'dependency_closure':installed_closure().digest"
         "}))"
     )
     environment = {
@@ -435,7 +528,12 @@ def prepare_protected_runtime(
     ``profile`` is the trusted pinned-reference profile; when supplied, the measured
     bootstrap and platform must match it before any process is launched.
     """
-    environment = _run_environment_probe(worker_python)
+    dependency_module = (
+        profile.dependency_probe_module
+        if profile is not None
+        else "dynamisbench.adapters.mujoco.dependencies"
+    )
+    environment = _run_environment_probe(worker_python, dependency_module)
     if registry_root is None:
         registry_root = Path(tempfile.mkdtemp(prefix="dynamisbench-protected-registry-"))
     registry_root.mkdir(parents=True, exist_ok=True)
@@ -454,13 +552,13 @@ def prepare_protected_runtime(
         _prune_pycache(base_copy)
         _prune_pycache(source_copy)
         model_asset_relative = profile.model_asset_relative if profile is not None else _MODEL_ASSET
-        model_path = source_copy / "dynamisbench" / "adapters" / "mujoco" / model_asset_relative
-        model_path.unlink(missing_ok=True)
+        _remove_profile_package_assets(source_copy, profile)
         launch_interpreter = base_copy / "python.exe"
         base_for_worker = base_copy
         site_for_worker = base_copy / "Lib" / "site-packages"
         source_for_worker = source_copy
-        source_identity = measure_runtime_identity(
+        source_identity = _runtime_measure(
+            profile,
             executable=environment.base_prefix / "python.exe",
             base_prefix=environment.base_prefix,
             site_packages=environment.site_packages,
@@ -469,7 +567,8 @@ def prepare_protected_runtime(
             allow_hardlinks=True,
             allow_symlinks=True,
         )
-        snapshot_identity = measure_runtime_identity(
+        snapshot_identity = _runtime_measure(
+            profile,
             executable=launch_interpreter,
             base_prefix=base_for_worker,
             site_packages=site_for_worker,
@@ -494,8 +593,7 @@ def prepare_protected_runtime(
         _prune_pycache(site_copy)
         _prune_pycache(source_copy)
         model_asset_relative = profile.model_asset_relative if profile is not None else _MODEL_ASSET
-        model_path = source_copy / "dynamisbench" / "adapters" / "mujoco" / model_asset_relative
-        model_path.unlink(missing_ok=True)
+        _remove_profile_package_assets(source_copy, profile)
         # Launch the resolved base interpreter, not the venv launcher. -I -S then makes
         # pyvenv.cfg incapable of selecting system site-packages or another prefix; the
         # selected venv's config is still measured and pinned below.
@@ -504,7 +602,8 @@ def prepare_protected_runtime(
         base_for_worker = environment.base_prefix
         site_for_worker = site_copy
         source_for_worker = source_copy
-        source_identity = measure_runtime_identity(
+        source_identity = _runtime_measure(
+            profile,
             executable=resolved_interpreter,
             base_prefix=environment.base_prefix,
             site_packages=environment.site_packages,
@@ -513,7 +612,8 @@ def prepare_protected_runtime(
             allow_hardlinks=True,
             allow_symlinks=True,
         )
-        snapshot_identity = measure_runtime_identity(
+        snapshot_identity = _runtime_measure(
+            profile,
             executable=resolved_interpreter,
             base_prefix=base_for_worker,
             site_packages=site_for_worker,

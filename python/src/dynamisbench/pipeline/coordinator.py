@@ -54,7 +54,7 @@ from dynamisbench.execution.protected_squat_profile import (
 )
 from dynamisbench.identity import semantic_sha256
 from dynamisbench.materialization import MaterializationError
-from dynamisbench.pipeline import squat
+from dynamisbench.pipeline import opensim, squat
 from dynamisbench.pipeline.authority import WorkspaceAuthority, load_workspace_authority
 from dynamisbench.pipeline.derivation import DerivationError, derive_run
 from dynamisbench.pipeline.environments import EnvironmentSelection, WorkerEnvironments
@@ -163,6 +163,48 @@ def _scratch_root() -> Path | None:
     return None
 
 
+def _adapter_for(identifier: str, version: str) -> Any | None:
+    """The reviewed executable adapter for one realization identity, if any."""
+    if squat.supports_realization(identifier, version):
+        return squat
+    if opensim.supports_realization(identifier, version):
+        return opensim
+    return None
+
+
+def _adapter_platform_tag(adapter: Any) -> str:
+    return str(opensim.platform_tag() if adapter is opensim else pins.platform_tag())
+
+
+def _adapter_environment_id(adapter: Any, platform: str) -> str:
+    if adapter is opensim:
+        return opensim.environment_id_for(platform)
+    return pins.environment_id_for(platform)
+
+
+def _adapter_environment_version(adapter: Any) -> str:
+    return opensim.ENVIRONMENT_VERSION if adapter is opensim else pins.ENVIRONMENT_VERSION
+
+
+def _adapter_factor_domains(adapter: Any) -> tuple[Any, ...]:
+    return opensim.FACTOR_DOMAINS if adapter is opensim else pins.FACTOR_DOMAINS
+
+
+def _adapter_configuration(adapter: Any, values: Mapping[str, float]) -> Any:
+    try:
+        if adapter is opensim:
+            return opensim.configuration_from_values(dict(values))
+        return case.configuration_from_values(dict(values))
+    except Exception as error:  # noqa: BLE001 - bounded operator refusal
+        raise PipelineError(str(error)[:300]) from error
+
+
+def _adapter_factor_case(adapter: Any, case_id: str, values: Mapping[str, float]) -> FactorCase:
+    if adapter is opensim:
+        return opensim.factor_case(case_id, dict(values))
+    return case.factor_case(case_id, dict(values))
+
+
 class RunCoordinator:
     """The session's run workflow. Thread-safe; at most one run executes at a time."""
 
@@ -187,7 +229,8 @@ class RunCoordinator:
         studies: list[dict[str, Any]] = []
         for study in authority.studies:
             for reference in study.realizations:
-                supported = squat.supports_realization(str(reference.identifier), reference.version)
+                adapter = _adapter_for(str(reference.identifier), reference.version)
+                supported = adapter is not None
                 realization = _find(
                     authority.realizations,
                     "realization_id",
@@ -203,22 +246,27 @@ class RunCoordinator:
                     reason = "the realization is not a valid document of this workspace"
                 else:
                     try:
-                        platform = pins.platform_tag()
-                        environment = pins.environment_id_for(platform)
+                        platform = _adapter_platform_tag(adapter)
+                        environment = _adapter_environment_id(adapter, platform)
                     except Exception:  # noqa: BLE001 - an unsupported host is a refusal reason
                         reason = "this host is not a qualified execution platform"
                 if (
                     not reason
+                    and adapter is not None
                     and _find(
                         authority.environments,
                         "environment_id",
                         environment,
-                        pins.ENVIRONMENT_VERSION,
+                        _adapter_environment_version(adapter),
                     )
                     is None
                 ):
                     reason = "the host environment is not a valid document of this workspace"
-                if not reason and not self._environments.available():
+                if (
+                    not reason
+                    and adapter is not None
+                    and not self._environments.available(adapter.ADAPTER_ID)
+                ):
                     reason = "the isolated worker environment is not provisioned on this host"
                 studies.append(
                     {
@@ -237,13 +285,13 @@ class RunCoordinator:
                         "environment": environment,
                         "executable": reason == "",
                         "reason": reason,
-                        "factors": squat.catalogue_factors() if supported else [],
+                        "factors": adapter.catalogue_factors() if supported else [],
                         "presets": {
-                            name: dict(values) for name, values in squat.STUDY_PRESETS.items()
+                            name: dict(values) for name, values in adapter.STUDY_PRESETS.items()
                         }
                         if supported
                         else {},
-                        "limitations": list(squat.LIMITATIONS) if supported else [],
+                        "limitations": list(adapter.LIMITATIONS) if supported else [],
                     }
                 )
         return {"studies": studies, "invalid_documents": authority.invalid}
@@ -275,9 +323,12 @@ class RunCoordinator:
         if len(study.realizations) != 1:
             raise PipelineError("the study must name exactly one realization to be run here")
         reference = study.realizations[0]
-        if not squat.supports_realization(str(reference.identifier), reference.version):
+        adapter = _adapter_for(str(reference.identifier), reference.version)
+        if adapter is None:
             raise PipelineError("no reviewed adapter executes this study's realization")
-        nominal = {domain.factor_id: domain.nominal for domain in pins.FACTOR_DOMAINS}
+        if snapshot is not None and adapter is not squat:
+            raise PipelineError("study snapshots are admitted only for the squat realization")
+        nominal = {domain.factor_id: domain.nominal for domain in _adapter_factor_domains(adapter)}
         unknown = sorted(set(values) - set(nominal))
         if unknown:
             raise PipelineError(f"unknown configuration factors: {unknown}")
@@ -289,11 +340,8 @@ class RunCoordinator:
             if not math.isfinite(number):
                 raise PipelineError(f"configuration factor {key!r} is not a finite number")
             configuration[key] = number
-        try:
-            case.configuration_from_values(configuration)
-        except pins.SquatAuthorityError as error:
-            raise PipelineError(str(error)[:300]) from error
-        factor_case = case.factor_case(case_id, configuration)
+        _adapter_configuration(adapter, configuration)
+        factor_case = _adapter_factor_case(adapter, case_id, configuration)
         try:
             context = PlanningContext(
                 benchmarks=authority.benchmarks,
@@ -325,8 +373,8 @@ class RunCoordinator:
         except (PlanningError, ValueError) as error:
             raise PipelineError(f"the study could not be planned: {str(error)[:300]}") from error
         try:
-            platform = pins.platform_tag()
-            environment_id = pins.environment_id_for(platform)
+            platform = _adapter_platform_tag(adapter)
+            environment_id = _adapter_environment_id(adapter, platform)
         except Exception as error:  # noqa: BLE001 - host refusal, bounded message
             raise PipelineError("this host is not a qualified execution platform") from error
         planned = [
@@ -385,10 +433,10 @@ class RunCoordinator:
         )
         if scenario is None:
             raise PipelineError("the planned scenario is not embedded in the benchmark release")
-        if not self._environments.available():
+        if not self._environments.available(adapter.ADAPTER_ID):
             raise PipelineError("the isolated worker environment is not provisioned on this host")
         try:
-            selection = self._environments.select(spec.environment, platform)
+            selection = self._environments.select(spec.environment, platform, adapter.ADAPTER_ID)
         except Exception as error:  # noqa: BLE001 - never echo a host path
             raise PipelineError(
                 "the isolated worker environment could not be identified"
@@ -535,20 +583,28 @@ class RunCoordinator:
 
     def _route_for(self, prepared: PreparedRun) -> ProtectedExecutionRoute:
         identity = prepared.selection.identity
-        profile = build_protected_squat_profile(
-            pins.platform_tag(),
-            adapter_implementation_digest=str(identity["implementation_digest"]),
-            engine_version=str(identity["engine_version"]),
-            python_version=str(identity["python_version"]),
+        adapter = _adapter_for(
+            str(prepared.realization.realization_id), prepared.realization.version
         )
-        if prepared.experiment:
-            profile = pin_experiment_configuration(profile, prepared.configuration)
+        if adapter is None:
+            raise PipelineError("no reviewed adapter executes this study's realization")
+        if adapter is opensim:
+            profile = adapter.build_profile(_adapter_platform_tag(adapter), identity=identity)
+        else:
+            profile = build_protected_squat_profile(
+                pins.platform_tag(),
+                adapter_implementation_digest=str(identity["implementation_digest"]),
+                engine_version=str(identity["engine_version"]),
+                python_version=str(identity["python_version"]),
+            )
+            if prepared.experiment:
+                profile = pin_experiment_configuration(profile, prepared.configuration)
         key = profile.digest()
         with self._lock:
             if self._route is not None and self._route_key == key:
                 return self._route
         route = prepare_protected_route(
-            worker_python=self._environments.program,
+            worker_python=self._environments.program_for(adapter.ADAPTER_ID),
             profile=profile,
             scratch_root=_scratch_root(),
         )
@@ -628,14 +684,21 @@ class RunCoordinator:
 
             progress.state = "starting"
             request = admission.request
+            adapter = _adapter_for(
+                str(prepared.realization.realization_id), prepared.realization.version
+            )
+            if adapter is None:
+                raise PipelineError("no reviewed adapter executes this study's realization")
+            policy = adapter.native_policy() if adapter is opensim else SQUAT_POLICY
+            descriptor = adapter.native_descriptor() if adapter is opensim else SQUAT_DESCRIPTOR
             supervised = execute_preflighted(
                 admission,
                 cancel_event=progress.cancel,
                 observer=observe,
                 protected=ProtectedRun(route=route, prepared=materialized),
                 native_output=NativeHarvestRequest(
-                    policy=SQUAT_POLICY,
-                    descriptor=SQUAT_DESCRIPTOR,
+                    policy=policy,
+                    descriptor=descriptor,
                     run_id=request.run_id,
                     execution_fingerprint=request.execution_fingerprint,
                     adapter=request.adapter,

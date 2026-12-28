@@ -29,11 +29,13 @@ from hypothesis import strategies as st
 PACKAGE_ROOT = Path(__file__).resolve().parents[1] / "src" / "dynamisbench"
 PYPROJECT = Path(__file__).resolve().parents[1] / "pyproject.toml"
 ADAPTER_PACKAGE = PACKAGE_ROOT / "adapters" / "mujoco"
-"""The one authorized engine-adapter ownership boundary (ADR-001).
+OPEN_SIM_ADAPTER_PACKAGE = PACKAGE_ROOT / "adapters" / "opensim"
+"""The authorized engine-adapter ownership boundaries (ADR-001).
 
-It is importable without MuJoCo because its ``__init__`` and pure reference/identity modules
-do not import the engine. Only ``physics.py`` inside this package may import MuJoCo, and it
-is imported only by the isolated worker entry point.
+Each is importable without its engine because its ``__init__`` and pure modules do not import
+the engine. Only ``mujoco/physics.py``, ``mujoco/squat/engine.py`` and
+``opensim/engine.py`` may import their engine, and they are imported only by the isolated
+worker entry points.
 """
 
 BOUNDARIES = (
@@ -132,6 +134,8 @@ def test_import_probe_covers_every_required_boundary() -> None:
     # is loaded only when the isolated worker imports physics explicitly.
     assert "dynamisbench.adapters.mujoco" not in loaded
     assert "dynamisbench.adapters.mujoco.physics" not in loaded
+    assert "dynamisbench.adapters.opensim" not in loaded
+    assert "dynamisbench.adapters.opensim.engine" not in loaded
 
 
 def test_import_probe_covers_every_domain_module() -> None:
@@ -167,7 +171,7 @@ def test_source_files_outside_the_adapter_contain_no_simulator_import_statements
     """
     offenders: dict[str, set[str]] = {}
     for path in sorted(PACKAGE_ROOT.rglob("*.py")):
-        if path.is_relative_to(ADAPTER_PACKAGE):
+        if path.is_relative_to(ADAPTER_PACKAGE) or path.is_relative_to(OPEN_SIM_ADAPTER_PACKAGE):
             continue
         forbidden = _simulator_imports(path)
         if forbidden:
@@ -186,6 +190,16 @@ def test_only_the_mujoco_adapter_physics_modules_import_the_engine() -> None:
         "physics.py": {"mujoco"},
         "squat/engine.py": {"mujoco"},
     }
+
+
+def test_only_the_opensim_adapter_engine_module_imports_the_engine() -> None:
+    """Only the reviewed OpenSim engine module may import OpenSim."""
+    importers = {
+        path.relative_to(OPEN_SIM_ADAPTER_PACKAGE).as_posix(): _simulator_imports(path)
+        for path in sorted(OPEN_SIM_ADAPTER_PACKAGE.rglob("*.py"))
+        if _simulator_imports(path)
+    }
+    assert importers == {"engine.py": {"opensim"}}
 
 
 def test_declared_dependencies_exclude_simulators_and_control_plane_services() -> None:

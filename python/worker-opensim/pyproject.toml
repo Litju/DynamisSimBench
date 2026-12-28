@@ -1,0 +1,20 @@
+[project]
+name = "dynamisbench-opensim-environment"
+version = "0.1.0"
+description = "Isolated OpenSim 4.6 execution environment for the DynamisBench scaling/IK adapter."
+requires-python = ">=3.12,<3.13"
+# OpenSim is deliberately exact-pinned: the worker admits exactly this distribution
+# version and the dependency closure verifies the installed distributions at runtime.
+dependencies = [
+    "dynamisbench",
+    "opensim==4.6",
+]
+
+[tool.uv.sources]
+dynamisbench = { path = "..", editable = true }
+
+[tool.uv]
+# This project is an environment, not a second Python package. `uv sync` creates the
+# isolated interpreter and installs the locked closure; the fixed worker command imports the
+# adapter module from the editable main distribution.
+package = false

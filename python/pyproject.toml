@@ -78,11 +78,11 @@ known-first-party = ["dynamisbench"]
 
 [tool.pyright]
 include = ["src", "tests", "tools"]
-# The MuJoCo adapter's engine-facing module imports the engine and therefore resolves its
-# types from the isolated worker environment, configured separately in
-# `pyrightconfig.worker.json`. The engine-independent application runtime must not need
-# MuJoCo installed to type-check its own core.
-exclude = ["src/dynamisbench/adapters/mujoco"]
+# The MuJoCo and OpenSim adapters' engine-facing modules import their engines and therefore
+# resolve types from their isolated worker environments, configured separately in
+# `pyrightconfig.worker.json` and `pyrightconfig.opensim-worker.json`. The engine-independent
+# application runtime must not need either engine installed to type-check its own core.
+exclude = ["src/dynamisbench/adapters/mujoco", "src/dynamisbench/adapters/opensim"]
 venvPath = "."
 venv = ".venv"
 pythonVersion = "3.12"
