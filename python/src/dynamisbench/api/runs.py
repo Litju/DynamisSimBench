@@ -50,6 +50,8 @@ class RunService(Protocol):
 
     def evidence(self, workspace: object, run_id: str) -> dict[str, Any]: ...
 
+    def opensim_view(self, workspace: object, run_id: str) -> dict[str, Any]: ...
+
     def recording(self, workspace: object, run_id: str) -> dict[str, Any]: ...
 
     def model(self, workspace: object, run_id: str) -> dict[str, Any]: ...
@@ -282,6 +284,7 @@ class RunEntry(ApiModel):
     reasons: tuple[str, ...]
     case_id: str | None
     configuration: dict[str, float]
+    realization_id: str | None = None
     progress: RunProgressResponse | None
     execution_evidence_digest: str | None
     derived_evidence_digest: str | None
@@ -297,6 +300,43 @@ class RunEntry(ApiModel):
 
 class RunListResponse(ApiModel):
     runs: tuple[RunEntry, ...]
+
+
+class OpenSimSeries(ApiModel):
+    name: str
+    values: tuple[float, ...]
+
+
+class OpenSimChannel(ApiModel):
+    quantity_id: str
+    quantity_version: str
+    label: str
+    description: str
+    unit: str
+    frame_id: str
+    sign_convention: str
+    transform: str
+    source: str
+    values: tuple[float, ...]
+
+
+class OpenSimRunResponse(ApiModel):
+    run_id: str
+    status: Literal["verified"]
+    rows: int
+    sample_period_s: float
+    duration_s: float
+    claim: str
+    limitations: tuple[str, ...]
+    execution_evidence_digest: str | None
+    derived_evidence_digest: str | None
+    trajectory_sha256: str
+    configuration: dict[str, float]
+    model: dict[str, Any]
+    scaling: dict[str, Any]
+    ik: dict[str, Any]
+    channels: tuple[OpenSimChannel, ...]
+    series: tuple[OpenSimSeries, ...]
 
 
 def _service(request: Request) -> RunService:
@@ -517,6 +557,25 @@ def run_recording_route(
     workspace = _workspace(registry, workspace_id)
     service = _service(request)
     return LaboratoryRecordingResponse(**_call(service.recording, workspace, run_id))
+
+
+@run_router.get(
+    "/workspaces/{workspace_id}/runs/{run_id}/opensim",
+    response_model=OpenSimRunResponse,
+    responses=_RESPONSES,
+)
+def run_opensim_route(
+    workspace_id: str,
+    run_id: str,
+    registry: RegisteredWorkspace,
+    request: Request,
+    response: Response,
+) -> OpenSimRunResponse:
+    """The verified OpenSim scaling/IK model, canonical channels and synchronized geometry."""
+    response.headers["Cache-Control"] = "no-store"
+    workspace = _workspace(registry, workspace_id)
+    service = _service(request)
+    return OpenSimRunResponse(**_call(service.opensim_view, workspace, run_id))
 
 
 @run_router.get(

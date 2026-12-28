@@ -1,0 +1,8 @@
+{
+  "include": ["src/dynamisbench/adapters/opensim"],
+  "exclude": ["**/__pycache__"],
+  "venvPath": "worker-opensim",
+  "venv": ".venv",
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "standard"
+}

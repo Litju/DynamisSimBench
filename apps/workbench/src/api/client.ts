@@ -54,6 +54,7 @@ import type {
   LaboratoryRecordingResponse,
 } from "./laboratory-types";
 import {
+  decodeOpenSimRunResponse,
   decodePreflightResponse,
   decodeRunEvidenceResponse,
   decodeRunListResponse,
@@ -62,6 +63,7 @@ import {
   decodeStudyCatalogueResponse,
 } from "./run-decode";
 import type {
+  OpenSimRunResponse,
   PreflightResponse,
   ExperimentCommand,
   ExperimentPlan,
@@ -178,6 +180,8 @@ export interface ApiClient {
   runEvidence(workspaceId: string, runId: string): Promise<RunEvidenceResponse>;
   /** `GET /api/v1/workspaces/{workspaceId}/runs/{runId}/recording` */
   runRecording(workspaceId: string, runId: string): Promise<LaboratoryRecordingResponse>;
+  /** `GET /api/v1/workspaces/{workspaceId}/runs/{runId}/opensim` */
+  runOpenSim(workspaceId: string, runId: string): Promise<OpenSimRunResponse>;
   /** `GET /api/v1/workspaces/{workspaceId}/runs/{runId}/model` */
   runModel(workspaceId: string, runId: string): Promise<LaboratoryModelResponse>;
   /** `GET /api/v1/workspaces/{workspaceId}/runs/{runId}/frames/{group}` (Arrow IPC bytes) */
@@ -491,6 +495,14 @@ export function createApiClient(
         throw new ApiClientError("invalid_response", { status: 200 });
       }
       return recording;
+    },
+
+    async runOpenSim(workspaceId: string, runId: string): Promise<OpenSimRunResponse> {
+      const view = await send(`${runPath(workspaceId, runId)}/opensim`, { method: "GET" }, decodeOpenSimRunResponse);
+      if (view.run_id !== runId) {
+        throw new ApiClientError("invalid_response", { status: 200 });
+      }
+      return view;
     },
 
     async runModel(workspaceId: string, runId: string): Promise<LaboratoryModelResponse> {

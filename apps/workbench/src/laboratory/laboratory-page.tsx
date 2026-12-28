@@ -28,6 +28,7 @@ import { useAcceptedLabData, useLabData, LabDataProvider, type LoadState } from 
 import { Dock } from "./dock";
 import { AnalysisFolio } from "./folio-analysis";
 import { AtlasFolio } from "./folio-atlas";
+import { OpenSimFolio } from "./folio-kinematics";
 import { RecordFolio } from "./folio-record";
 import { StudyFolio } from "./folio-study";
 import { Inspector } from "./inspector";
@@ -203,7 +204,7 @@ function LaboratoryWorkbench({ pending }: { pending: LoadState }) {
   const evidenceTarget = folio === "record" && data.workspaceId !== null
     ? evidenceRunId ?? (data.ref.source === "run" ? data.ref.id : null)
     : null;
-  const showReplayContext = folio !== "study" && evidenceTarget === null;
+  const showReplayContext = folio !== "study" && folio !== "opensim" && evidenceTarget === null;
   const setTimebase = useLaboratoryStore((state) => state.setTimebase);
   const { recording, frames } = data;
 
@@ -238,6 +239,7 @@ function LaboratoryWorkbench({ pending }: { pending: LoadState }) {
         {folio === "atlas" && <AtlasFolio />}
         {folio === "analysis" && <AnalysisFolio />}
         {folio === "record" && <RecordFolio />}
+        {folio === "opensim" && <OpenSimFolio />}
       </div>
       {showReplayContext ? <StatusBar /> : evidenceTarget !== null && (
         <footer className="lab-status" aria-label="Evidence context">

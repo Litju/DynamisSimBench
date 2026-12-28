@@ -58,7 +58,7 @@ describe("the Modules disclosure", () => {
     const { panel } = await openMenu("/");
     const links = within(panel).getAllByRole("link");
 
-    expect(links.map((link) => link.textContent?.split("Reference")[0])).toHaveLength(6);
+    expect(links.map((link) => link.textContent?.split("Reference")[0])).toHaveLength(7);
     expect(within(panel).getByRole("link", { name: /Open workspace/ })).toHaveAttribute(
       "href",
       "/#open-workspace",
@@ -67,11 +67,15 @@ describe("the Modules disclosure", () => {
       "href",
       "/laboratory?folio=analysis",
     );
+    expect(within(panel).getByRole("link", { name: /^OpenSim/ })).toHaveAttribute(
+      "href",
+      "/laboratory?folio=opensim",
+    );
 
-    for (const name of ["Diagnostics", "Extensions", "Benchmark packages", "OpenSim", "Model Studio"]) {
+    for (const name of ["Diagnostics", "Extensions", "Benchmark packages", "Model Studio"]) {
       expect(within(panel).queryByRole("link", { name: new RegExp(name) })).not.toBeInTheDocument();
     }
-    expect(within(panel).getAllByText("Planned").length).toBeGreaterThanOrEqual(7);
+    expect(within(panel).getAllByText("Planned").length).toBeGreaterThanOrEqual(6);
     expect(within(panel).getByText("Unsupported")).toBeInTheDocument();
     expect(within(panel).getByText("Open a workspace first")).toBeInTheDocument();
   });

@@ -97,6 +97,7 @@ from dynamisbench.execution.protected_runtime import (
     ProtectedRuntime,
     ProtectedRuntimeError,
     build_protected_sandbox_config,
+    measure_profile_runtime_identity,
     prepare_protected_runtime,
     protected_environment,
     protected_runtime_digest,
@@ -1872,12 +1873,12 @@ class ProtectedAttempt:
         runtime = self.route.runtime
         profile = self.route.profile
         try:
-            post = measure_runtime_identity(
+            post = measure_profile_runtime_identity(
+                profile,
                 executable=runtime.interpreter,
                 base_prefix=runtime.base_prefix,
                 site_packages=runtime.site_packages,
                 source_root=runtime.source_root,
-                model_asset_relative=profile.model_asset_relative,
             )
         except Exception as error:  # noqa: BLE001
             checks.append(
@@ -1891,7 +1892,13 @@ class ProtectedAttempt:
             )
             return None
         try:
+            packaged = tuple(getattr(profile, "packaged_source_relatives", ()))
+            if any((runtime.source_root / relative).exists() for relative in packaged):
+                raise RuntimeError("a packaged fixture asset reappeared in the snapshot")
             runtime.rescan_for_model(profile.model_sha256)
+            for digest in tuple(getattr(profile, "packaged_asset_digests", ())):
+                if digest != profile.model_sha256:
+                    runtime.rescan_for_model(digest)
             cached = _pycache_present(runtime)
         except Exception as error:  # noqa: BLE001
             checks.append(

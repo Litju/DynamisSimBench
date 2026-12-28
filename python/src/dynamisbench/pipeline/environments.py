@@ -1,11 +1,11 @@
 """Selecting the worker environment a run executes in.
 
-The worker program is the interpreter of the isolated, locked MuJoCo environment
-(``python/worker-mujoco``), found at its fixed location in the repository layout or at the
-location the composition root is configured with. It is never found through ``PATH``. The
-environment is asked for its implementation identity through the worker's ``--identity``
-qualification interface, and the worker environment manifest preflight admits carries that
-exact digest.
+Worker programs are the interpreters of the isolated, locked scientific environments
+(``python/worker-mujoco`` and ``python/worker-opensim``), found at their fixed locations in
+the repository layout or at the locations the composition root is configured with. They are
+never found through ``PATH``. Each environment is asked for its implementation identity
+through its worker's ``--identity`` qualification interface, and the worker environment
+manifest preflight admits carries that exact digest.
 """
 
 from __future__ import annotations
@@ -19,16 +19,30 @@ from typing import Any
 import dynamisbench
 from dynamisbench.execution.environment import WorkerCommand, WorkerEnvironmentManifest
 from dynamisbench.execution.protected_squat_profile import measure_squat_worker_identity
-from dynamisbench.pipeline import squat
+from dynamisbench.pipeline import opensim, squat
 from dynamisbench.planning.authority import ResolvedEnvironmentRef
 
-__all__ = ["EnvironmentSelection", "WorkerEnvironments", "default_worker_program"]
+__all__ = [
+    "EnvironmentSelection",
+    "WorkerEnvironments",
+    "default_opensim_worker_program",
+    "default_worker_program",
+]
+
+
+def _python_root() -> Path:
+    return Path(dynamisbench.__file__).resolve().parents[2]
 
 
 def default_worker_program() -> Path:
     """``python/worker-mujoco/.venv`` interpreter of this repository checkout."""
-    python_root = Path(dynamisbench.__file__).resolve().parents[2]
-    venv = python_root / "worker-mujoco" / ".venv"
+    venv = _python_root() / "worker-mujoco" / ".venv"
+    return venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
+def default_opensim_worker_program() -> Path:
+    """``python/worker-opensim/.venv`` interpreter of this repository checkout."""
+    venv = _python_root() / "worker-opensim" / ".venv"
     return venv / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
 
@@ -43,42 +57,88 @@ class EnvironmentSelection:
 class WorkerEnvironments:
     """Probe and remember worker identities for one application session."""
 
-    def __init__(self, program: Path | None = None) -> None:
+    def __init__(self, program: Path | None = None, opensim_program: Path | None = None) -> None:
         selected = program if program is not None else default_worker_program()
-        self._program = Path(os.path.abspath(selected))
+        selected_opensim = (
+            opensim_program if opensim_program is not None else default_opensim_worker_program()
+        )
+        self._programs: dict[str, Path] = {
+            squat.ADAPTER_ID: Path(os.path.abspath(selected)),
+            opensim.ADAPTER_ID: Path(os.path.abspath(selected_opensim)),
+        }
         self._lock = threading.Lock()
         self._cache: dict[tuple[str, str, float], EnvironmentSelection] = {}
 
     @property
     def program(self) -> Path:
-        return self._program
+        """The isolated MuJoCo worker interpreter (kept for existing callers)."""
+        return self._programs[squat.ADAPTER_ID]
 
-    def available(self) -> bool:
-        return self._program.is_file()
+    @property
+    def opensim_program(self) -> Path:
+        """The isolated OpenSim worker interpreter."""
+        return self._programs[opensim.ADAPTER_ID]
+
+    def program_for(self, adapter_id: str) -> Path:
+        try:
+            return self._programs[adapter_id]
+        except KeyError as error:
+            raise ValueError(
+                f"no isolated worker environment for adapter {adapter_id!r}"
+            ) from error
+
+    def available(self, adapter_id: str = squat.ADAPTER_ID) -> bool:
+        try:
+            return self.program_for(adapter_id).is_file()
+        except ValueError:
+            return False
 
     def select(
-        self, environment: ResolvedEnvironmentRef, platform_tag: str
+        self,
+        environment: ResolvedEnvironmentRef,
+        platform_tag: str,
+        adapter_id: str = squat.ADAPTER_ID,
     ) -> EnvironmentSelection:
         """The admitted manifest for ``environment`` on ``platform_tag`` (probing if needed)."""
+        del platform_tag
+        program = self.program_for(adapter_id)
         try:
-            stamp = self._program.stat().st_mtime
+            stamp = program.stat().st_mtime
         except OSError:
             stamp = -1.0
-        key = (squat.ADAPTER_ID, str(environment.semantic_digest.hex), stamp)
+        key = (adapter_id, str(environment.semantic_digest.hex), stamp)
         with self._lock:
             cached = self._cache.get(key)
         if cached is not None:
             return cached
-        identity = measure_squat_worker_identity(self._program)
-        manifest = WorkerEnvironmentManifest(
-            environment=environment,
-            adapter=squat.adapter_identity(
-                str(identity["implementation_digest"]),
-                engine_version=str(identity["engine_version"]),
-            ),
-            command=WorkerCommand(program=str(self._program), arguments=squat.WORKER_ARGUMENTS),
-            timeout_seconds=squat.TIMEOUT_SECONDS,
-        )
+        if adapter_id == squat.ADAPTER_ID:
+            identity = measure_squat_worker_identity(program)
+            manifest = WorkerEnvironmentManifest(
+                environment=environment,
+                adapter=squat.adapter_identity(
+                    str(identity["implementation_digest"]),
+                    engine_version=str(identity["engine_version"]),
+                ),
+                command=WorkerCommand(program=str(program), arguments=squat.WORKER_ARGUMENTS),
+                timeout_seconds=squat.TIMEOUT_SECONDS,
+            )
+        elif adapter_id == opensim.ADAPTER_ID:
+            from dynamisbench.adapters.opensim.protected_profile import (
+                measure_opensim_worker_identity,
+            )
+
+            identity = measure_opensim_worker_identity(program)
+            manifest = WorkerEnvironmentManifest(
+                environment=environment,
+                adapter=opensim.adapter_identity(
+                    str(identity["implementation_digest"]),
+                    engine_version=str(identity["engine_version"]),
+                ),
+                command=WorkerCommand(program=str(program), arguments=opensim.WORKER_ARGUMENTS),
+                timeout_seconds=opensim.TIMEOUT_SECONDS,
+            )
+        else:
+            raise ValueError(f"no identity probe for adapter {adapter_id!r}")
         selection = EnvironmentSelection(manifest=manifest, identity=identity)
         with self._lock:
             self._cache[key] = selection

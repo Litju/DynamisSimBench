@@ -12,7 +12,7 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 from dynamisbench.domain.spec.base import DomainModel
 from dynamisbench.domain.spec.benchmark import BenchmarkRelease
@@ -227,14 +227,38 @@ def _verify_definitions(
     return realization
 
 
+def _verify_asset_tree(
+    view: Any,
+    directory: Any,
+    tree: dict[str, Any],
+    observations: list[VerifiedInputFile],
+) -> None:
+    """Verify one nested directory tree of declared assets, refusing extra or missing entries."""
+    view.expect(directory, set(tree))
+    for name, node in sorted(tree.items()):
+        if isinstance(node, tuple):
+            asset = node[0]
+            observations.append(
+                _verify_object(
+                    view.read(directory, name, _MAX_INPUT_BYTES),
+                    path=f"assets/{asset.logical_path}",
+                    size_bytes=asset.size_bytes,
+                    expected_digest=asset.observed_sha256,
+                )
+            )
+        else:
+            child = view.open(directory, name, directory=True)
+            _verify_asset_tree(view, child, node, observations)
+
+
 def verify_worker_input_view(
     root: Path, *, expected: WorkerInputBinding, request: WorkerRequest
 ) -> VerifiedWorkerInputs:
     """Verify an independently built input view against a trusted attempt.
 
-    The small offline profile accepts up to one asset with a 1 MiB limit for
-    each manifest, definition and asset. The root can be relocated. No source,
-    CAS or package asset is read by this verifier.
+    The small offline profile accepts the manifest's declared assets (up to the schema
+    limit) with a 1 MiB limit for each manifest, definition and asset. The root can be
+    relocated. No source, CAS or package asset is read by this verifier.
     """
     if not root.is_absolute() or len(root.parts) < 2 or ".." in root.parts:
         raise MaterializationError(
@@ -260,11 +284,6 @@ def verify_worker_input_view(
                     MaterializationRefusalCode.INPUT_MANIFEST_MISMATCH,
                     "the input manifest references do not match the trusted request",
                 )
-            if len(manifest.assets) > 1:
-                raise MaterializationError(
-                    MaterializationRefusalCode.INPUT_LIMIT_EXCEEDED,
-                    "the first offline profile supports at most one asset",
-                )
             observations: list[VerifiedInputFile] = []
             definitions = view.open(view.root, "definitions", directory=True)
             realization = _verify_definitions(
@@ -281,20 +300,25 @@ def verify_worker_input_view(
             if not manifest.assets:
                 view.expect(directory, set())
             else:
-                (asset,) = manifest.assets
-                *parents, filename = asset.logical_path.split("/")
-                for name in parents:
-                    view.expect(directory, {name})
-                    directory = view.open(directory, name, directory=True)
-                view.expect(directory, {filename})
-                observations.append(
-                    _verify_object(
-                        view.read(directory, filename, _MAX_INPUT_BYTES),
-                        path=f"assets/{asset.logical_path}",
-                        size_bytes=asset.size_bytes,
-                        expected_digest=asset.observed_sha256,
-                    )
-                )
+                tree: dict[str, Any] = {}
+                for asset in manifest.assets:
+                    node = tree
+                    parts = asset.logical_path.split("/")
+                    for part in parts[:-1]:
+                        child = node.setdefault(part, {})
+                        if not isinstance(child, dict):
+                            raise MaterializationError(
+                                MaterializationRefusalCode.INPUT_MANIFEST_MISMATCH,
+                                "an asset path conflicts with another declared asset",
+                            )
+                        node = child
+                    if parts[-1] in node:
+                        raise MaterializationError(
+                            MaterializationRefusalCode.INPUT_MANIFEST_MISMATCH,
+                            "an asset path is declared twice",
+                        )
+                    node[parts[-1]] = (asset,)
+                _verify_asset_tree(view, directory, tree, observations)
             view.recheck_membership()
     except OSError as error:
         raise MaterializationError(

@@ -147,6 +147,7 @@ export interface RunEntry {
   readonly reasons: readonly string[];
   readonly case_id: string;
   readonly configuration: Readonly<Record<string, number>>;
+  readonly realization_id?: string | null;
   readonly progress: RunProgressResponse | null;
   readonly execution_evidence_digest: string | null;
   readonly derived_evidence_digest: string | null;
@@ -293,6 +294,109 @@ export interface RunEvidenceResponse {
   readonly adapter_checks: readonly AdapterCheckView[];
   readonly claim: string | null;
   readonly canonical_trace?: CanonicalTraceView | null;
+}
+
+export interface OpenSimSeries {
+  readonly name: string;
+  readonly values: readonly number[];
+}
+
+export interface OpenSimChannel {
+  readonly quantity_id: string;
+  readonly quantity_version: string;
+  readonly label: string;
+  readonly description: string;
+  readonly unit: string;
+  readonly frame_id: string;
+  readonly sign_convention: string;
+  readonly transform: string;
+  readonly source: string;
+  readonly values: readonly number[];
+}
+
+export interface OpenSimBodyView {
+  readonly name: string;
+  readonly parent: string;
+  readonly mass_kg: number;
+  readonly scale_factors: readonly number[];
+  readonly parent_offset_m: readonly number[];
+}
+
+export interface OpenSimCoordinateView {
+  readonly name: string;
+  readonly unit: string;
+  readonly range_rad: readonly number[];
+  readonly native_default_rad: number;
+}
+
+export interface OpenSimMarkerView {
+  readonly name: string;
+  readonly body: string;
+  readonly local_position_m: readonly number[];
+  readonly weight: number;
+}
+
+export interface OpenSimModelView {
+  readonly schema: string;
+  readonly model_sha256: string;
+  readonly scaled_model_sha256: string;
+  readonly engine: string;
+  readonly engine_version: string;
+  readonly model_name: string;
+  readonly bodies: readonly OpenSimBodyView[];
+  readonly coordinates: readonly OpenSimCoordinateView[];
+  readonly markers: readonly OpenSimMarkerView[];
+  readonly metadata_sha256: string;
+  readonly claim: string;
+}
+
+export interface OpenSimMeasurementView {
+  readonly name: string;
+  readonly markers: readonly string[];
+  readonly body: string;
+  readonly measured_distance_m: number;
+  readonly scaled_model_distance_m: number;
+  readonly error_m: number;
+}
+
+export interface OpenSimScalingView {
+  readonly method: string;
+  readonly scale_factors: Readonly<Record<string, readonly number[]>>;
+  readonly measurements: readonly OpenSimMeasurementView[];
+  readonly max_pair_error_m: number;
+  readonly max_scale_factor_error: number;
+}
+
+export interface OpenSimIkView {
+  readonly solver: string;
+  readonly accuracy: number;
+  readonly marker_weights: Readonly<Record<string, number>>;
+  readonly sampled_rows: number;
+  readonly max_rms_marker_error_m: number;
+  readonly max_max_marker_error_m: number;
+  readonly native_mot_angle_unit: string;
+  readonly stored_angle_unit: string;
+  readonly angles_converted_to_radians: boolean;
+}
+
+/** `GET /workspaces/{id}/runs/{run}/opensim` */
+export interface OpenSimRunResponse {
+  readonly run_id: string;
+  readonly status: "verified";
+  readonly rows: number;
+  readonly sample_period_s: number;
+  readonly duration_s: number;
+  readonly claim: string;
+  readonly limitations: readonly string[];
+  readonly execution_evidence_digest: string | null;
+  readonly derived_evidence_digest: string | null;
+  readonly trajectory_sha256: string;
+  readonly configuration: Readonly<Record<string, number>>;
+  readonly model: OpenSimModelView;
+  readonly scaling: OpenSimScalingView;
+  readonly ik: OpenSimIkView;
+  readonly channels: readonly OpenSimChannel[];
+  readonly series: readonly OpenSimSeries[];
 }
 
 export type ExperimentCommand =

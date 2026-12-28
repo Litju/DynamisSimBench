@@ -27,6 +27,16 @@ import {
   type DefinitionIdentity,
   type ExperimentPlan,
   type MetricView,
+  type OpenSimBodyView,
+  type OpenSimChannel,
+  type OpenSimCoordinateView,
+  type OpenSimIkView,
+  type OpenSimMeasurementView,
+  type OpenSimMarkerView,
+  type OpenSimModelView,
+  type OpenSimRunResponse,
+  type OpenSimScalingView,
+  type OpenSimSeries,
   type OutcomeCounts,
   type PreflightResponse,
   type ProvenanceView,
@@ -416,6 +426,13 @@ function decodeRunEntry(value: unknown): RunEntry | null {
   const caseId = object.case_id === null && status !== "verified" ? ""
     : object.case_id === "" ? "" : identifier(object.case_id);
   const configuration = numbers(object.configuration);
+  const realizationId =
+    object.realization_id === undefined || object.realization_id === null
+      ? null
+      : identifier(object.realization_id);
+  if (object.realization_id !== undefined && object.realization_id !== null && realizationId === null) {
+    return null;
+  }
   const progress = nullable(object.progress, decodeRunProgressResponse);
   const execution = nullable(object.execution_evidence_digest, digest);
   const derived = nullable(object.derived_evidence_digest, digest);
@@ -454,6 +471,7 @@ function decodeRunEntry(value: unknown): RunEntry | null {
     reasons,
     case_id: caseId,
     configuration,
+    ...(realizationId !== null ? { realization_id: realizationId } : {}),
     progress,
     execution_evidence_digest: execution,
     derived_evidence_digest: derived,
@@ -856,6 +874,342 @@ export function decodeRunEvidenceResponse(value: unknown): RunEvidenceResponse |
     canonical_trace: canonicalTrace,
     ...(study ? { study } : {}),
     ...(experiment ? { experiment } : {}),
+  };
+}
+
+// --- OpenSim scaling/IK read model ---------------------------------------------------------------
+
+function finiteArray(value: unknown, expected?: number): number[] | null {
+  if (!Array.isArray(value) || (expected !== undefined && value.length !== expected)) {
+    return null;
+  }
+  const decoded: number[] = [];
+  for (const item of value) {
+    const number = finite(item);
+    if (number === null) {
+      return null;
+    }
+    decoded.push(number);
+  }
+  return decoded;
+}
+
+function textArray(value: unknown): string[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const decoded: string[] = [];
+  for (const item of value) {
+    const entry = text(item);
+    if (entry === null) {
+      return null;
+    }
+    decoded.push(entry);
+  }
+  return decoded;
+}
+
+function decodeOpenSimSeries(value: unknown): OpenSimSeries | null {
+  const object = asObject(value);
+  const name = identifier(object?.name);
+  const values = finiteArray(object?.values);
+  return name === null || values === null ? null : { name, values };
+}
+
+function decodeOpenSimChannel(value: unknown): OpenSimChannel | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const quantityId = identifier(object.quantity_id);
+  const quantityVersion = text(object.quantity_version);
+  const label = text(object.label);
+  const description = text(object.description);
+  const unit = text(object.unit);
+  const frameId = identifier(object.frame_id);
+  const signConvention = text(object.sign_convention);
+  const transform = text(object.transform);
+  const source = identifier(object.source);
+  const values = finiteArray(object.values);
+  if (
+    quantityId === null ||
+    quantityVersion === null ||
+    label === null ||
+    description === null ||
+    unit === null ||
+    frameId === null ||
+    signConvention === null ||
+    transform === null ||
+    source === null ||
+    values === null
+  ) {
+    return null;
+  }
+  return {
+    quantity_id: quantityId,
+    quantity_version: quantityVersion,
+    label,
+    description,
+    unit,
+    frame_id: frameId,
+    sign_convention: signConvention,
+    transform,
+    source,
+    values,
+  };
+}
+
+function decodeOpenSimBody(value: unknown): OpenSimBodyView | null {
+  const object = asObject(value);
+  const name = identifier(object?.name);
+  const parent = identifier(object?.parent);
+  const mass = finite(object?.mass_kg);
+  const scale = finiteArray(object?.scale_factors, 3);
+  const offset = finiteArray(object?.parent_offset_m, 3);
+  return name === null || parent === null || mass === null || scale === null || offset === null
+    ? null
+    : { name, parent, mass_kg: mass, scale_factors: scale, parent_offset_m: offset };
+}
+
+function decodeOpenSimCoordinate(value: unknown): OpenSimCoordinateView | null {
+  const object = asObject(value);
+  const name = identifier(object?.name);
+  const unit = text(object?.unit);
+  const range = finiteArray(object?.range_rad, 2);
+  const defaultValue = finite(object?.native_default_rad);
+  return name === null || unit === null || range === null || defaultValue === null
+    ? null
+    : { name, unit, range_rad: range, native_default_rad: defaultValue };
+}
+
+function decodeOpenSimMarker(value: unknown): OpenSimMarkerView | null {
+  const object = asObject(value);
+  const name = identifier(object?.name);
+  const body = identifier(object?.body);
+  const position = finiteArray(object?.local_position_m, 3);
+  const weight = finite(object?.weight);
+  return name === null || body === null || position === null || weight === null
+    ? null
+    : { name, body, local_position_m: position, weight };
+}
+
+function decodeOpenSimModel(value: unknown): OpenSimModelView | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const schema = text(object.schema);
+  const modelSha = digest(object.model_sha256);
+  const scaledSha = digest(object.scaled_model_sha256);
+  const engine = identifier(object.engine);
+  const engineVersion = text(object.engine_version);
+  const modelName = identifier(object.model_name);
+  const bodies = list(object.bodies, decodeOpenSimBody);
+  const coordinates = list(object.coordinates, decodeOpenSimCoordinate);
+  const markers = list(object.markers, decodeOpenSimMarker);
+  const metadata = digest(object.metadata_sha256);
+  const claim = text(object.claim);
+  if (
+    schema === null ||
+    modelSha === null ||
+    scaledSha === null ||
+    engine === null ||
+    engineVersion === null ||
+    modelName === null ||
+    bodies === null ||
+    coordinates === null ||
+    markers === null ||
+    metadata === null ||
+    claim === null
+  ) {
+    return null;
+  }
+  return {
+    schema,
+    model_sha256: modelSha,
+    scaled_model_sha256: scaledSha,
+    engine,
+    engine_version: engineVersion,
+    model_name: modelName,
+    bodies,
+    coordinates,
+    markers,
+    metadata_sha256: metadata,
+    claim,
+  };
+}
+
+function decodeOpenSimMeasurement(value: unknown): OpenSimMeasurementView | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const name = identifier(object.name);
+  const markers = textArray(object.markers);
+  const body = identifier(object.body);
+  const measured = finite(object.measured_distance_m);
+  const scaled = finite(object.scaled_model_distance_m);
+  const error = finite(object.error_m);
+  if (
+    name === null ||
+    markers === null ||
+    body === null ||
+    measured === null ||
+    scaled === null ||
+    error === null
+  ) {
+    return null;
+  }
+  return {
+    name,
+    markers,
+    body,
+    measured_distance_m: measured,
+    scaled_model_distance_m: scaled,
+    error_m: error,
+  };
+}
+
+function decodeOpenSimScaling(value: unknown): OpenSimScalingView | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const method = text(object.method);
+  const rawFactors = asObject(object.scale_factors);
+  const measurements = list(object.measurements, decodeOpenSimMeasurement);
+  const maxPair = finite(object.max_pair_error_m);
+  const maxScale = finite(object.max_scale_factor_error);
+  if (
+    method === null ||
+    rawFactors === null ||
+    measurements === null ||
+    maxPair === null ||
+    maxScale === null
+  ) {
+    return null;
+  }
+  const scaleFactors: Record<string, readonly number[]> = {};
+  for (const [key, item] of Object.entries(rawFactors)) {
+    const factors = finiteArray(item, 3);
+    if (identifier(key) === null || factors === null) {
+      return null;
+    }
+    scaleFactors[key] = factors;
+  }
+  return {
+    method,
+    scale_factors: scaleFactors,
+    measurements,
+    max_pair_error_m: maxPair,
+    max_scale_factor_error: maxScale,
+  };
+}
+
+function decodeOpenSimIk(value: unknown): OpenSimIkView | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const solver = text(object.solver);
+  const accuracy = finite(object.accuracy);
+  const markerWeights = numbers(object.marker_weights);
+  const sampledRows = count(object.sampled_rows);
+  const maxRms = finite(object.max_rms_marker_error_m);
+  const maxMax = finite(object.max_max_marker_error_m);
+  const nativeUnit = text(object.native_mot_angle_unit);
+  const storedUnit = text(object.stored_angle_unit);
+  const converted = bool(object.angles_converted_to_radians);
+  if (
+    solver === null ||
+    accuracy === null ||
+    markerWeights === null ||
+    sampledRows === null ||
+    maxRms === null ||
+    maxMax === null ||
+    nativeUnit === null ||
+    storedUnit === null ||
+    converted === null
+  ) {
+    return null;
+  }
+  return {
+    solver,
+    accuracy,
+    marker_weights: markerWeights,
+    sampled_rows: sampledRows,
+    max_rms_marker_error_m: maxRms,
+    max_max_marker_error_m: maxMax,
+    native_mot_angle_unit: nativeUnit,
+    stored_angle_unit: storedUnit,
+    angles_converted_to_radians: converted,
+  };
+}
+
+/** `GET /workspaces/{id}/runs/{run}/opensim` */
+export function decodeOpenSimRunResponse(value: unknown): OpenSimRunResponse | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const id = runId(object.run_id);
+  const status = oneOf(["verified"] as const, object.status);
+  const rows = count(object.rows);
+  const period = finite(object.sample_period_s);
+  const duration = finite(object.duration_s);
+  const claim = text(object.claim);
+  const limitations = textArray(object.limitations);
+  const execution = nullable(object.execution_evidence_digest, digest);
+  const derived = nullable(object.derived_evidence_digest, digest);
+  const trajectory = digest(object.trajectory_sha256);
+  const configuration = numbers(object.configuration);
+  const model = decodeOpenSimModel(object.model);
+  const scaling = decodeOpenSimScaling(object.scaling);
+  const ik = decodeOpenSimIk(object.ik);
+  const channels = list(object.channels, decodeOpenSimChannel);
+  const series = list(object.series, decodeOpenSimSeries);
+  if (
+    id === null ||
+    status === null ||
+    rows === null ||
+    period === null ||
+    period <= 0 ||
+    duration === null ||
+    duration <= 0 ||
+    claim === null ||
+    limitations === null ||
+    execution === undefined ||
+    derived === undefined ||
+    trajectory === null ||
+    configuration === null ||
+    model === null ||
+    scaling === null ||
+    ik === null ||
+    channels === null ||
+    series === null ||
+    channels.some((channel) => channel.values.length !== rows) ||
+    series.some((entry) => entry.values.length !== rows) ||
+    new Set(series.map((entry) => entry.name)).size !== series.length
+  ) {
+    return null;
+  }
+  return {
+    run_id: id,
+    status,
+    rows,
+    sample_period_s: period,
+    duration_s: duration,
+    claim,
+    limitations,
+    execution_evidence_digest: execution,
+    derived_evidence_digest: derived,
+    trajectory_sha256: trajectory,
+    configuration,
+    model,
+    scaling,
+    ik,
+    channels,
+    series,
   };
 }
 

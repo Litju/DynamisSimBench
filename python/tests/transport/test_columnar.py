@@ -30,9 +30,9 @@ SOURCE = Path(dynamisbench.__file__).resolve().parent
 COLUMNAR = SOURCE / "transport" / "columnar.py"
 HEAVY = ("numpy", "pyarrow")
 
-# Modules that only ever run inside the isolated MuJoCo worker process (single-threaded, own
-# environment): they may import the stack directly. Everything the application process imports
-# may not.
+# Modules that only ever run inside an isolated scientific worker process (single-threaded,
+# own environment): they may import the stack directly. Everything the application process
+# imports may not.
 WORKER_ONLY = {
     "adapters/mujoco/physics.py",
     "adapters/mujoco/squat/__main__.py",
@@ -41,6 +41,7 @@ WORKER_ONLY = {
     "adapters/mujoco/squat/engine.py",
     "adapters/mujoco/squat/movement.py",
     "adapters/mujoco/squat/worker.py",
+    "adapters/opensim/worker.py",
 }
 
 

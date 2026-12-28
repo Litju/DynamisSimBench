@@ -8,7 +8,9 @@ from collections.abc import Mapping
 from importlib.resources import files
 from typing import Any, Final
 
-from dynamisbench.adapters.mujoco.squat import pins
+from dynamisbench.adapters.mujoco.squat import native as squat_native
+from dynamisbench.adapters.mujoco.squat import pins as squat_pins
+from dynamisbench.adapters.opensim import native_descriptors as opensim_native
 from dynamisbench.evaluation.records import (
     ASSESSMENT_SCHEMA,
     VERIFICATION_SCHEMA,
@@ -26,7 +28,7 @@ from dynamisbench.evidence.sealed import VerificationResult
 from dynamisbench.execution.native_contract import NativeVerification
 from dynamisbench.identity import canonical_semantic_bytes
 from dynamisbench.materialization import canonical_input_manifest_bytes, parse_input_manifest
-from dynamisbench.pipeline import squat
+from dynamisbench.pipeline import opensim, squat
 from dynamisbench.workspace import Workspace
 
 __all__ = [
@@ -47,8 +49,11 @@ _DERIVATION_SOURCES: Final = (
     ("dynamisbench.normalization", "canonical.py"),
     ("dynamisbench.evaluation", "records.py"),
     ("dynamisbench.pipeline", "squat.py"),
+    ("dynamisbench.pipeline", "opensim.py"),
     ("dynamisbench.pipeline", "derivation.py"),
     ("dynamisbench.pipeline", "reading.py"),
+    ("dynamisbench.adapters.opensim", "case.py"),
+    ("dynamisbench.adapters.opensim", "native_descriptors.py"),
 )
 
 
@@ -248,20 +253,29 @@ def derive_run(
     ):
         raise DerivationError("the native record fingerprint is not the sealed input binding")
 
+    record_schema = record.get("schema")
+    if record_schema == squat_native.RECORD_SCHEMA:
+        adapter: Any = squat
+    elif record_schema == opensim_native.RECORD_SCHEMA:
+        adapter = opensim
+    else:
+        raise DerivationError(
+            "the sealed native record declares an adapter schema this derivation does not know"
+        )
     try:
-        series, canonical_bytes, checks = squat.normalize_and_verify(
+        series, canonical_bytes, checks = adapter.normalize_and_verify(
             record, samples_bytes, state_bytes
         )
-        metrics = squat.metric_results(series)
+        metrics = adapter.metric_results(series)
         checks_view = [check.model_dump(mode="json") for check in checks]
         metrics_view = [metric.model_dump(mode="json") for metric in metrics]
-        producer_checks = list(squat.adapter_checks(record))
-        catalogue = squat.canonical_catalogue(
+        producer_checks = list(adapter.adapter_checks(record))
+        catalogue = adapter.canonical_catalogue(
             series,
             record,
             samples_sha256=hashlib.sha256(samples_bytes).hexdigest(),
         )
-        factor_values = squat.factor_case_values(record)
+        factor_values = adapter.factor_case_values(record)
     except Exception as error:  # noqa: BLE001 - any normalization refusal is a derivation refusal
         raise DerivationError(
             f"the sealed native output could not be normalized: {error}"
@@ -273,7 +287,18 @@ def derive_run(
         for path, entry in sorted(entries.items())
         if path.startswith("native/")
     }
-    environment = str(pins.environment_id_for(pins.platform_tag()))
+    if adapter is opensim:
+        adapter_id = opensim.ADAPTER_ID
+        adapter_version = opensim.ADAPTER_VERSION
+        realization_identifier = opensim.REALIZATION_ID
+        realization_version = opensim.REALIZATION_VERSION
+        environment = str(opensim.environment_id_for(opensim.platform_tag()))
+    else:
+        adapter_id = squat_pins.ADAPTER_ID
+        adapter_version = squat_pins.ADAPTER_VERSION
+        realization_identifier = squat_pins.REALIZATION_ID
+        realization_version = squat_pins.REALIZATION_VERSION
+        environment = str(squat_pins.environment_id_for(squat_pins.platform_tag()))
     derived_id = derived_run_id(str(execution.bundle.run_id))
     staging = create_staging_bundle(workspace, parse_run_id(derived_id))
     for path, content in input_files.items():
@@ -286,8 +311,8 @@ def derive_run(
             {
                 "schema": VERIFICATION_SCHEMA,
                 "checks": checks_view,
-                "claim": squat.CANONICAL_SLICE_CLAIM,
-                "limitations": list(squat.LIMITATIONS),
+                "claim": adapter.CANONICAL_SLICE_CLAIM,
+                "limitations": list(adapter.LIMITATIONS),
             }
         ),
     )
@@ -298,8 +323,8 @@ def derive_run(
                 "schema": ASSESSMENT_SCHEMA,
                 "metrics": metrics_view,
                 "adapter_checks": producer_checks,
-                "claim": squat.CANONICAL_SLICE_CLAIM,
-                "limitations": list(squat.LIMITATIONS),
+                "claim": adapter.CANONICAL_SLICE_CLAIM,
+                "limitations": list(adapter.LIMITATIONS),
             }
         ),
     )
@@ -314,7 +339,7 @@ def derive_run(
                 "canonical": True,
                 "failure": None,
                 "completed": True,
-                "timestep_s": float(record["timestep_s"]),
+                "timestep_s": float(record.get("timestep_s", record["sample_period_s"])),
                 "duration_s": float(record["duration_s"]),
                 "sample_period_s": float(record["sample_period_s"]),
                 "frame_count": len(series.t),
@@ -324,12 +349,12 @@ def derive_run(
                 },
                 "environment": environment,
                 "realization": {
-                    "identifier": pins.REALIZATION_ID,
-                    "version": pins.REALIZATION_VERSION,
+                    "identifier": realization_identifier,
+                    "version": realization_version,
                 },
                 **({"study": dict(study)} if study is not None else {}),
                 **({"experiment": dict(experiment)} if experiment is not None else {}),
-                "claim": squat.CANONICAL_SLICE_CLAIM,
+                "claim": adapter.CANONICAL_SLICE_CLAIM,
             }
         ),
     )
@@ -351,8 +376,8 @@ def derive_run(
                 "input_manifest_digest": binding_view["input_manifest_digest"],
                 "preflight_request_digest": binding_view["preflight_request_digest"],
                 "adapter": {
-                    "adapter_id": pins.ADAPTER_ID,
-                    "adapter_version": pins.ADAPTER_VERSION,
+                    "adapter_id": adapter_id,
+                    "adapter_version": adapter_version,
                     "engine": str(record.get("engine")),
                     "engine_version": str(record.get("engine_version")),
                     "implementation_digest": str(record.get("implementation_digest")),
@@ -362,8 +387,8 @@ def derive_run(
                     "canonical/series.parquet": hashlib.sha256(canonical_bytes).hexdigest()
                 },
                 "derivation_implementation": implementation_digests(),
-                "claim": squat.CANONICAL_SLICE_CLAIM,
-                "limitations": list(squat.LIMITATIONS),
+                "claim": adapter.CANONICAL_SLICE_CLAIM,
+                "limitations": list(adapter.LIMITATIONS),
             }
         ),
     )

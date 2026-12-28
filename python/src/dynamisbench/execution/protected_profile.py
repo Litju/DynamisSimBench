@@ -167,6 +167,11 @@ class PinnedReferenceProfile(DomainModel):
         return "receipt"
 
     @property
+    def dependency_probe_module(self) -> str:
+        """The worker-environment dependency closure module measured before launch."""
+        return "dynamisbench.adapters.mujoco.dependencies"
+
+    @property
     def model_asset_relative(self) -> str:
         """The package model asset removed from the measured runtime snapshot."""
         return "assets/reference_pendulum.xml"

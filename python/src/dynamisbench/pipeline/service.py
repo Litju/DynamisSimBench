@@ -13,8 +13,9 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from dynamisbench.adapters.opensim import native_descriptors as opensim_native
 from dynamisbench.evidence import VerificationResult
-from dynamisbench.normalization.canonical import NormalizationError
+from dynamisbench.normalization.canonical import NormalizationError, read_native_columns
 from dynamisbench.pipeline.coordinator import PipelineError, RunCoordinator
 from dynamisbench.pipeline.environments import WorkerEnvironments
 from dynamisbench.pipeline.experiments import ExperimentQueue
@@ -536,12 +537,27 @@ class LocalRunService:
                 status = progress.get("state", status)
             elif progress.get("state") in ("canceled", "timed_out") and status != "verified":
                 status = progress["state"]
+        realization_id: str | None = None
+        run_realization = read.run_record.get("realization")
+        if isinstance(run_realization, Mapping) and isinstance(
+            run_realization.get("identifier"), str
+        ):
+            realization_id = str(run_realization["identifier"])
+        else:
+            definitions_raw = read.provenance.get("definitions")
+            if isinstance(definitions_raw, Mapping):
+                realization_def = definitions_raw.get("realization")
+                if isinstance(realization_def, Mapping) and isinstance(
+                    realization_def.get("identifier"), str
+                ):
+                    realization_id = str(realization_def["identifier"])
         return {
             "run_id": read.run_id,
             "status": status,
             "reasons": list(read.reasons),
             "case_id": case_id,
             "configuration": configuration,
+            "realization_id": realization_id,
             "progress": progress,
             "execution_evidence_digest": execution_digest,
             "derived_evidence_digest": derived_digest,
@@ -567,7 +583,13 @@ class LocalRunService:
         """A verified run as the existing Laboratory recording read model."""
         read = self._verified(workspace, run_id)
         record = read.record
-        replay = replay_from_native(record, execution_bytes(read, "native/samples.parquet"))
+        try:
+            replay = replay_from_native(record, execution_bytes(read, "native/samples.parquet"))
+        except NormalizationError as error:
+            raise RunServiceError(
+                "rejected",
+                "the verified run's native samples are not a squat replay recording",
+            ) from error
         configuration = record.get("configuration")
         if not isinstance(configuration, Mapping):
             configuration = {}
@@ -683,6 +705,98 @@ class LocalRunService:
             raise RunServiceError("not_found", "the run has no such frame group") from None
         except NormalizationError as error:
             raise RunServiceError("rejected", str(error)[:240]) from error
+
+    def opensim_view(self, workspace: object, run_id: str) -> dict[str, Any]:
+        """The verified OpenSim scaling/IK model, canonical channels and synchronized geometry."""
+        read = self._verified(workspace, run_id)
+        if read.record.get("schema") != opensim_native.RECORD_SCHEMA:
+            raise RunServiceError(
+                "invalid", "the verified run is not the OpenSim scaling/IK realization"
+            )
+        record = read.record
+        catalogue = read.catalogue
+        samples = execution_bytes(read, "native/samples.parquet")
+        try:
+            native = read_native_columns(samples, columns=opensim_native.OPENSIM_SAMPLE_COLUMNS)
+        except NormalizationError as error:
+            raise RunServiceError("rejected", str(error)[:240]) from error
+        quantities = {
+            str(item["quantity_id"]): item
+            for item in catalogue.get("quantities", [])
+            if isinstance(item, Mapping) and isinstance(item.get("quantity_id"), str)
+        }
+        channels: list[dict[str, Any]] = []
+        for column in read.series.columns if read.series is not None else ():
+            quantity = quantities.get(column.quantity_id, {})
+            channels.append(
+                {
+                    "quantity_id": column.quantity_id,
+                    "quantity_version": column.quantity_version,
+                    "label": str(quantity.get("label", "")),
+                    "description": str(quantity.get("description", "")),
+                    "unit": column.unit,
+                    "frame_id": column.frame_id,
+                    "sign_convention": column.sign_convention,
+                    "transform": column.transform,
+                    "source": column.source,
+                    "values": list(column.values),
+                }
+            )
+        series = tuple(
+            {
+                "name": name,
+                "values": list(native.columns[name]),
+            }
+            for name in opensim_native.OPENSIM_SAMPLE_COLUMNS
+            if name != "t" and not name.startswith("coordinate.")
+        )
+        _, configuration = _configuration(read.run_record)
+        if not configuration:
+            raw_configuration = record.get("configuration")
+            if isinstance(raw_configuration, Mapping):
+                configuration = {
+                    str(key): float(value)
+                    for key, value in raw_configuration.items()
+                    if isinstance(value, (int, float)) and not isinstance(value, bool)
+                }
+        execution_digest = (
+            read.execution.bundle.evidence_digest.hex
+            if read.execution is not None and read.execution.bundle is not None
+            else None
+        )
+        derived_digest = (
+            read.derived.bundle.evidence_digest.hex
+            if read.derived is not None and read.derived.bundle is not None
+            else None
+        )
+        trajectory = read.provenance.get("trajectory_sha256") or record.get("trajectory_sha256")
+        limitations = catalogue.get("limitations")
+        claim = read.claim or str(catalogue.get("claim", ""))
+        model = read.model
+        if not isinstance(model, Mapping):
+            raise RunServiceError("rejected", "the verified execution carries no model descriptor")
+        scaling = record.get("scaling")
+        ik = record.get("ik")
+        return {
+            "run_id": read.run_id,
+            "status": "verified",
+            "rows": len(native.t),
+            "sample_period_s": float(record.get("sample_period_s", 0.0)),
+            "duration_s": float(record.get("duration_s", 0.0)),
+            "claim": claim,
+            "limitations": [str(item) for item in limitations]
+            if isinstance(limitations, list)
+            else [],
+            "execution_evidence_digest": execution_digest,
+            "derived_evidence_digest": derived_digest,
+            "trajectory_sha256": str(trajectory or ""),
+            "configuration": configuration,
+            "model": dict(model),
+            "scaling": scaling if isinstance(scaling, Mapping) else {},
+            "ik": ik if isinstance(ik, Mapping) else {},
+            "channels": channels,
+            "series": series,
+        }
 
     def evidence(self, workspace: object, run_id: str) -> dict[str, Any]:
         read = read_run(_as_workspace(workspace), run_id)
