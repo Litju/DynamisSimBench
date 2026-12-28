@@ -26,6 +26,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
 
+# OpenSim's Linux package __init__ prepends its bundled folder to PATH and LD_LIBRARY_PATH;
+# sanitized protected-worker environments omit PATH, so seed a bounded default first.
+os.environ.setdefault(
+    "PATH",
+    r"C:\Windows\System32" if os.name == "nt" else "/usr/local/bin:/usr/bin:/bin",
+)
+
 import opensim as osim
 
 from dynamisbench.adapters.opensim import contract, fixture, model_subset, trc

@@ -88,14 +88,14 @@ route, not the unprotected shortcut. The recorded artifact is
 - probes: exact requested set, all gating probes observed (including packaged model asset
   denied because the four fixture assets are removed from the measured runtime snapshot);
 - sealed execution evidence digest:
-  `8516d915b6c17ca95320df8b5cad8413618d15e960b34a47bf79c9fb69b09984`;
+  `73ca776c91b76fe4364560a313e54833730ea60e14f35220d36e11d40b31c659`;
 - verification outcome: `verified`; producer completed; process tree empty; stdin delivered;
 - runtime closure digest:
-  `3b51843f1ff598b83f1d5648f6aff3f46b925a5b9d2bd9959fd56a59ff85bd88`;
+  `d4877999d4a73e4148898fe06a35cef2c9d6c397338bbd0444a486a17c57192e`;
   view before/after digest:
-  `90bc5a0de061d0960fa76c401cf074a52213a1a3366b2ce49cbbdfe990270e74`;
+  `1e88dbbb3df7b118a32ab9cd4843705368fcf6416ded02242734161916519a9d`;
 - adapter implementation digest:
-  `eb2315a29a92dda216936eb7f49651c3f35626954c756a57f26bada3e3a25cdb`;
+  `7b8fa81fa8bae2a8a0aea674d0ad5f6c5b571049183cca881a216ef99dd6cf74`;
 - native trajectory digest (`samples.parquet`):
   `5ca5e4c34b2ebdfc2e9e438e86b521802f81be70ba912c3714ac3cd0a63c1e0b`;
   rows 201, sample period 0.01 s, duration 2.0 s; OpenSim `.mot` degrees were converted to
