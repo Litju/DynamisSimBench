@@ -152,10 +152,10 @@ SCENARIO_SEMANTIC_DIGEST: Final = SemanticDigest(
     hex="289ea038a0fac61fe43cd3ecbebcd2c378c1de91bdf14a5818550e91c5742110"
 )
 REALIZATION_SEMANTIC_DIGEST: Final = SemanticDigest(
-    hex="dd66f91a89d23eb12bc9824215da8a77332be44dc585385ab222ce43885c31ec"
+    hex="5ce4281e34c125772bf3878cca44793a52f0de4f14ab002a23f087aa19665e9a"
 )
 SUT_SEMANTIC_DIGEST: Final = SemanticDigest(
-    hex="980995de54bab51b50eecdfaa29c94a838e8717f80d098a87ef601b287f4be25"
+    hex="999f1162e6c39c1ea31f83e4dbaed1a2ad83b2d06421290c5ea96213eefb4fe3"
 )
 ENVIRONMENT_SEMANTIC_DIGESTS: Final = {
     "windows-x86-64": SemanticDigest(

@@ -108,6 +108,19 @@ def _external_columns_for_fixture() -> dict[str, tuple[float, ...]]:
     }
 
 
+def _inverse_dynamics_model_bytes() -> bytes:
+    """Return the reviewed model bytes with an ID-specific XML provenance comment."""
+    source = base_contract.model_bytes()
+    anchor = b'<Model name="planar_leg">'
+    if anchor not in source:
+        raise base_contract.OpenSimModelError("the reviewed planar-leg model has no Model anchor")
+    comment = (
+        b"\n\t\t<!-- RES-1007 inverse-dynamics fixture copy; semantics identical to the "
+        b"reviewed planar-leg model. -->"
+    )
+    return source.replace(anchor, anchor + comment, 1)
+
+
 def generate_assets(scratch: Path) -> dict[str, bytes]:
     """Generate the deterministic five-asset RES-1007 fixture."""
     scratch.mkdir(parents=True, exist_ok=True)
@@ -118,7 +131,7 @@ def generate_assets(scratch: Path) -> dict[str, bytes]:
         for name in fixture.COORDINATE_NAMES
     }
     return {
-        fixture.MODEL_FILE: base_contract.model_bytes(),
+        fixture.MODEL_FILE: _inverse_dynamics_model_bytes(),
         fixture.KINEMATICS_FILE: motion.write_kinematics_mot_bytes(
             filename=fixture.KINEMATICS_FILE,
             times=fixture.TIMES_S,

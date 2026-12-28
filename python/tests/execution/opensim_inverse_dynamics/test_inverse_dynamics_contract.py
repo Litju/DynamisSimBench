@@ -302,24 +302,26 @@ def test_configuration_validation_bounds_and_assignments() -> None:
     low = case.configuration_from_values({"f.opensim.id-cop-offset-x": -0.01})
     high = case.configuration_from_values({"f.opensim.id-cop-offset-x": 0.01})
     assert low.cop_offset_x_m == -0.01 and high.cop_offset_x_m == 0.01
-    for invalid in (
+    invalid_values: tuple[dict[str, float], ...] = (
         {"f.opensim.id-cop-offset-x": 0.02},
         {"f.opensim.id-cop-offset-x": -0.02},
         {"f.opensim.id-cop-offset-x": float("nan")},
-        {"f.opensim.id-cop-offset-x": True},
         {},
         {"extra": 0.0},
-    ):
+    )
+    for invalid in invalid_values:
         with pytest.raises(pins.OpenSimAuthorityError):
             case.configuration_from_values(invalid)
-    from dynamisbench.domain.spec.identifiers import QuantityId
+    with pytest.raises(pins.OpenSimAuthorityError):
+        case.configuration_from_values({"f.opensim.id-cop-offset-x": True})  # type: ignore[arg-type]
+    from dynamisbench.domain.spec.identifiers import FactorId, QuantityId
     from dynamisbench.domain.spec.quantities import CanonicalUnit
     from dynamisbench.domain.spec.studies import FactorTarget, FactorTargetKind
     from dynamisbench.planning.factors import FactorAssignment
 
     domain = pins.FACTOR_DOMAINS[0]
     assignment = FactorAssignment(
-        factor_id=domain.factor_id,
+        factor_id=FactorId(domain.factor_id),
         quantity=QuantityId(domain.quantity_id),
         unit=CanonicalUnit(expression=domain.unit),
         target=FactorTarget(

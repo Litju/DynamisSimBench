@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <OpenSimDocument Version="40600">
 	<Model name="planar_leg">
+		<!-- RES-1007 inverse-dynamics fixture copy; semantics identical to the reviewed planar-leg model. -->
 		<!--The model's ground reference frame.-->
 		<Ground name="ground">
 			<!--The geometry used to display the axes of this Frame.-->

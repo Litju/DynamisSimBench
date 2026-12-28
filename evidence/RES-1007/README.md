@@ -22,7 +22,9 @@ environment (`uv.lock`: `opensim==4.6`, Apache-2.0; no dependency was added or c
   unchanged and the applied offset is recorded in native configuration and provenance.
 - five content-addressed fixture assets pinned by SHA-256 in
   `adapters/opensim/inverse_dynamics/contract.py` and admitted as workspace source assets:
-  - model `models/opensim/planar_leg.osim` (`00731e68…f549cb`, same reviewed planar-leg model);
+  - model `models/opensim/planar_leg.osim` (`e907243048d595e9f230777ef928421913e1042bb9e26f263c4799cec4c0e613`,
+    the reviewed planar-leg model with an ID-specific XML provenance comment so the two
+    adapters keep distinct pinned model bytes);
   - synchronized kinematics `data/opensim/id_kinematics.mot`
     (`096979ee…9b4416`, 201 rows at 100 Hz, radians with explicit `inDegrees=no`);
   - synchronized external-load table `data/opensim/id_external_loads.mot`
@@ -173,14 +175,14 @@ supervisor route, not the unprotected shortcut. The recorded artifact is
   engine modules (`adapters/opensim/engine.py` and
   `adapters/opensim/inverse_dynamics/engine.py`);
 - sealed execution evidence digest:
-  `58525736f78e3d50839c3cce308411613e75bea1bd7ea4fda9862471692d7095`;
+  `1ab132bbe24aeb16107da2f099f923aa09d62f12057520ca016ba7627a5c0f80`;
 - verification outcome: `verified`; producer completed; process tree empty; stdin delivered;
 - runtime closure digest:
-  `0c9968a9df78f4e20ed8d30277b51b4a96627b95ea7646fdeeb1b2cadb423440`;
+  `97a88c3bb3f47116ca289cfaa4296d303ef97b7a2ae71fb763db17a9fe3fe67c`;
   view before/after digest:
-  `80e05eb4c50743cafb8111b6586ac5d3ab7eb92ce75939b150886ac1b1789c35`;
+  `5790708fa91f22bc927064f8b21811430de9a167394697282f4d79361501fb34`;
 - adapter implementation digest:
-  `bc3136a8f8090a1cd7a913655422f0c97792ff9aa5ea06a39d1b61e8cc84d874`;
+  `0f1d2078b2556cc7360c69a479651cabeaaadd26ecfd6636ffb6e58e4967e3a9`;
 - native trajectory digest (`samples.parquet`):
   `e47c606f39008810a23800ed2c7893234db5a51f9b8492730873408653b73e09`;
   rows 201, sample period 0.01 s, duration 2.0 s, 66 columns;
