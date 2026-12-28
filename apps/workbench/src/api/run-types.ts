@@ -399,6 +399,121 @@ export interface OpenSimRunResponse {
   readonly series: readonly OpenSimSeries[];
 }
 
+export interface OpenSimInverseDynamicsBodyView {
+  readonly name: string;
+  readonly parent: string;
+  readonly mass_kg: number;
+  readonly com_m: readonly number[];
+  readonly inertia_kg_m2: readonly number[];
+  readonly parent_offset_m: readonly number[];
+}
+
+export interface OpenSimInverseDynamicsCoordinateView {
+  readonly name: string;
+  readonly joint: string;
+  readonly unit: string;
+  readonly range_rad: readonly number[];
+  readonly native_default_rad: number;
+}
+
+export interface OpenSimInverseDynamicsMarkerView {
+  readonly name: string;
+  readonly body: string;
+  readonly local_position_m: readonly number[];
+}
+
+export interface OpenSimInverseDynamicsModelView {
+  readonly schema: string;
+  readonly model_sha256: string;
+  readonly engine: string;
+  readonly engine_version: string;
+  readonly model_name: string;
+  readonly units: Readonly<Record<string, string>>;
+  readonly frames: Readonly<Record<string, string>>;
+  readonly bodies: readonly OpenSimInverseDynamicsBodyView[];
+  readonly coordinates: readonly OpenSimInverseDynamicsCoordinateView[];
+  readonly markers: readonly OpenSimInverseDynamicsMarkerView[];
+  readonly metadata_sha256: string;
+  readonly claim: string;
+}
+
+export interface OpenSimInverseDynamicsKinematicsView {
+  readonly format: string;
+  readonly sample_rate_hz: number;
+  readonly rows: number;
+  readonly native_angle_unit: string;
+  readonly stored_angle_unit: string;
+  readonly angles_converted_to_radians: boolean;
+  readonly coordinates: readonly string[];
+}
+
+export interface OpenSimInverseDynamicsExternalLoadsView {
+  readonly format: string;
+  readonly xml_file: string;
+  readonly data_file: string;
+  readonly name: string;
+  readonly applied_to_body: string;
+  readonly force_expressed_in_body: string;
+  readonly point_expressed_in_body: string;
+  readonly force_identifier: string;
+  readonly point_identifier: string;
+  readonly torque_identifier: string;
+  readonly applied_cop_offset_x_m: number;
+  readonly columns: readonly string[];
+  readonly units: Readonly<Record<string, string>>;
+}
+
+export interface OpenSimInverseDynamicsDifferentiationView {
+  readonly method: string;
+  readonly method_version: string;
+  readonly filter_policy: string;
+  readonly sample_period_s: number;
+}
+
+export interface OpenSimInverseDynamicsCalibrationView {
+  readonly method: string;
+  readonly method_version: string;
+  readonly transform: string;
+}
+
+export interface OpenSimInverseDynamicsSolverView {
+  readonly solver: string;
+  readonly precision: string;
+  readonly applied_loads: string;
+  readonly returned_quantity: string;
+  readonly claim_boundary: string;
+}
+
+export interface OpenSimInverseDynamicsSummaryView {
+  readonly moment_residual_max_nm: number;
+  readonly synchronization_time_error_max_s: number;
+  readonly kinetic_energy_max_j: number;
+}
+
+/** `GET /workspaces/{id}/runs/{run}/inverse-dynamics` */
+export interface OpenSimInverseDynamicsRunResponse {
+  readonly run_id: string;
+  readonly status: "verified";
+  readonly rows: number;
+  readonly sample_period_s: number;
+  readonly duration_s: number;
+  readonly claim: string;
+  readonly limitations: readonly string[];
+  readonly execution_evidence_digest: string | null;
+  readonly derived_evidence_digest: string | null;
+  readonly trajectory_sha256: string;
+  readonly configuration: Readonly<Record<string, number>>;
+  readonly model: OpenSimInverseDynamicsModelView;
+  readonly kinematics: OpenSimInverseDynamicsKinematicsView;
+  readonly external_loads: OpenSimInverseDynamicsExternalLoadsView;
+  readonly differentiation: OpenSimInverseDynamicsDifferentiationView;
+  readonly calibration: OpenSimInverseDynamicsCalibrationView;
+  readonly solver: OpenSimInverseDynamicsSolverView;
+  readonly summary: OpenSimInverseDynamicsSummaryView;
+  readonly channels: readonly OpenSimChannel[];
+  readonly series: readonly OpenSimSeries[];
+}
+
 export type ExperimentCommand =
   | { action: "preview"; study_id: string; axes: string[] }
   | { action: "start"; study_id: string; axes: string[]; digest: string }

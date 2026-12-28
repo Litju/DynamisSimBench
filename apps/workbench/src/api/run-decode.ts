@@ -31,6 +31,17 @@ import {
   type OpenSimChannel,
   type OpenSimCoordinateView,
   type OpenSimIkView,
+  type OpenSimInverseDynamicsBodyView,
+  type OpenSimInverseDynamicsCalibrationView,
+  type OpenSimInverseDynamicsCoordinateView,
+  type OpenSimInverseDynamicsDifferentiationView,
+  type OpenSimInverseDynamicsExternalLoadsView,
+  type OpenSimInverseDynamicsKinematicsView,
+  type OpenSimInverseDynamicsMarkerView,
+  type OpenSimInverseDynamicsModelView,
+  type OpenSimInverseDynamicsRunResponse,
+  type OpenSimInverseDynamicsSolverView,
+  type OpenSimInverseDynamicsSummaryView,
   type OpenSimMeasurementView,
   type OpenSimMarkerView,
   type OpenSimModelView,
@@ -1208,6 +1219,418 @@ export function decodeOpenSimRunResponse(value: unknown): OpenSimRunResponse | n
     model,
     scaling,
     ik,
+    channels,
+    series,
+  };
+}
+
+// --- OpenSim inverse-dynamics read model --------------------------------------------------------
+
+const INVERSE_DYNAMICS_CHANNELS = [
+  "q.opensim.hip-flexion",
+  "q.opensim.knee-flexion",
+  "q.opensim.ankle-dorsiflexion",
+  "q.opensim.id-hip-flexion-moment",
+  "q.opensim.id-knee-flexion-moment",
+  "q.opensim.id-ankle-dorsiflexion-moment",
+  "q.opensim.id-hip-flexion-power",
+  "q.opensim.id-knee-flexion-power",
+  "q.opensim.id-ankle-dorsiflexion-power",
+  "q.opensim.id-ground-reaction-force-x",
+  "q.opensim.id-ground-reaction-force-y",
+  "q.opensim.id-ground-reaction-force-z",
+  "q.opensim.id-ground-reaction-torque-z",
+  "q.opensim.id-total-kinetic-energy",
+  "q.opensim.id-moment-verification-residual-max",
+] as const;
+
+function decodeOpenSimInverseDynamicsBody(value: unknown): OpenSimInverseDynamicsBodyView | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const name = identifier(object.name);
+  const parent = identifier(object.parent);
+  const mass = finite(object.mass_kg);
+  const com = finiteArray(object.com_m, 3);
+  const inertia = finiteArray(object.inertia_kg_m2, 3);
+  const offset = finiteArray(object.parent_offset_m, 3);
+  if (
+    name === null ||
+    parent === null ||
+    mass === null ||
+    com === null ||
+    inertia === null ||
+    offset === null
+  ) {
+    return null;
+  }
+  return {
+    name,
+    parent,
+    mass_kg: mass,
+    com_m: com,
+    inertia_kg_m2: inertia,
+    parent_offset_m: offset,
+  };
+}
+
+function decodeOpenSimInverseDynamicsCoordinate(
+  value: unknown,
+): OpenSimInverseDynamicsCoordinateView | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const name = identifier(object.name);
+  const joint = identifier(object.joint);
+  const unit = text(object.unit);
+  const range = finiteArray(object.range_rad, 2);
+  const defaultValue = finite(object.native_default_rad);
+  if (name === null || joint === null || unit === null || range === null || defaultValue === null) {
+    return null;
+  }
+  return {
+    name,
+    joint,
+    unit,
+    range_rad: range,
+    native_default_rad: defaultValue,
+  };
+}
+
+function decodeOpenSimInverseDynamicsMarker(
+  value: unknown,
+): OpenSimInverseDynamicsMarkerView | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const name = identifier(object.name);
+  const body = identifier(object.body);
+  const position = finiteArray(object.local_position_m, 3);
+  if (name === null || body === null || position === null) {
+    return null;
+  }
+  return { name, body, local_position_m: position };
+}
+
+function decodeOpenSimInverseDynamicsModel(value: unknown): OpenSimInverseDynamicsModelView | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const schema = text(object.schema);
+  const modelSha = digest(object.model_sha256);
+  const engine = identifier(object.engine);
+  const engineVersion = text(object.engine_version);
+  const modelName = identifier(object.model_name);
+  const units = record(object.units, identifier, text);
+  const frames = record(object.frames, identifier, text);
+  const bodies = list(object.bodies, decodeOpenSimInverseDynamicsBody);
+  const coordinates = list(object.coordinates, decodeOpenSimInverseDynamicsCoordinate);
+  const markers = list(object.markers, decodeOpenSimInverseDynamicsMarker);
+  const metadata = digest(object.metadata_sha256);
+  const claim = text(object.claim);
+  if (
+    schema === null ||
+    modelSha === null ||
+    engine === null ||
+    engineVersion === null ||
+    modelName === null ||
+    units === null ||
+    frames === null ||
+    bodies === null ||
+    coordinates === null ||
+    markers === null ||
+    metadata === null ||
+    claim === null ||
+    bodies.length === 0 ||
+    coordinates.length === 0
+  ) {
+    return null;
+  }
+  return {
+    schema,
+    model_sha256: modelSha,
+    engine,
+    engine_version: engineVersion,
+    model_name: modelName,
+    units,
+    frames,
+    bodies,
+    coordinates,
+    markers,
+    metadata_sha256: metadata,
+    claim,
+  };
+}
+
+function decodeOpenSimInverseDynamicsKinematics(
+  value: unknown,
+): OpenSimInverseDynamicsKinematicsView | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const format = text(object.format);
+  const sampleRate = finite(object.sample_rate_hz);
+  const rows = count(object.rows);
+  const nativeUnit = text(object.native_angle_unit);
+  const storedUnit = text(object.stored_angle_unit);
+  const converted = bool(object.angles_converted_to_radians);
+  const coordinates = textArray(object.coordinates);
+  if (
+    format === null ||
+    sampleRate === null ||
+    sampleRate <= 0 ||
+    rows === null ||
+    rows <= 0 ||
+    nativeUnit === null ||
+    storedUnit === null ||
+    converted === null ||
+    coordinates === null ||
+    coordinates.length === 0
+  ) {
+    return null;
+  }
+  return {
+    format,
+    sample_rate_hz: sampleRate,
+    rows,
+    native_angle_unit: nativeUnit,
+    stored_angle_unit: storedUnit,
+    angles_converted_to_radians: converted,
+    coordinates,
+  };
+}
+
+function decodeOpenSimInverseDynamicsExternalLoads(
+  value: unknown,
+): OpenSimInverseDynamicsExternalLoadsView | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const format = text(object.format);
+  const xmlFile = text(object.xml_file);
+  const dataFile = text(object.data_file);
+  const name = identifier(object.name);
+  const appliedToBody = identifier(object.applied_to_body);
+  const forceFrame = identifier(object.force_expressed_in_body);
+  const pointFrame = identifier(object.point_expressed_in_body);
+  const forceIdentifier = identifier(object.force_identifier);
+  const pointIdentifier = identifier(object.point_identifier);
+  const torqueIdentifier = identifier(object.torque_identifier);
+  const offset = finite(object.applied_cop_offset_x_m);
+  const columns = textArray(object.columns);
+  const units = record(object.units, identifier, text);
+  if (
+    format === null ||
+    xmlFile === null ||
+    dataFile === null ||
+    name === null ||
+    appliedToBody === null ||
+    forceFrame === null ||
+    pointFrame === null ||
+    forceIdentifier === null ||
+    pointIdentifier === null ||
+    torqueIdentifier === null ||
+    offset === null ||
+    columns === null ||
+    columns.length === 0 ||
+    units === null
+  ) {
+    return null;
+  }
+  return {
+    format,
+    xml_file: xmlFile,
+    data_file: dataFile,
+    name,
+    applied_to_body: appliedToBody,
+    force_expressed_in_body: forceFrame,
+    point_expressed_in_body: pointFrame,
+    force_identifier: forceIdentifier,
+    point_identifier: pointIdentifier,
+    torque_identifier: torqueIdentifier,
+    applied_cop_offset_x_m: offset,
+    columns,
+    units,
+  };
+}
+
+function decodeOpenSimInverseDynamicsDifferentiation(
+  value: unknown,
+): OpenSimInverseDynamicsDifferentiationView | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const method = text(object.method);
+  const version = text(object.method_version);
+  const filter = text(object.filter_policy);
+  const period = finite(object.sample_period_s);
+  if (method === null || version === null || filter === null || period === null || period <= 0) {
+    return null;
+  }
+  return {
+    method,
+    method_version: version,
+    filter_policy: filter,
+    sample_period_s: period,
+  };
+}
+
+function decodeOpenSimInverseDynamicsCalibration(
+  value: unknown,
+): OpenSimInverseDynamicsCalibrationView | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const method = text(object.method);
+  const version = text(object.method_version);
+  const transform = text(object.transform);
+  if (method === null || version === null || transform === null) {
+    return null;
+  }
+  return { method, method_version: version, transform };
+}
+
+function decodeOpenSimInverseDynamicsSolver(
+  value: unknown,
+): OpenSimInverseDynamicsSolverView | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const solver = text(object.solver);
+  const precision = text(object.precision);
+  const appliedLoads = text(object.applied_loads);
+  const returned = text(object.returned_quantity);
+  const boundary = text(object.claim_boundary);
+  if (
+    solver === null ||
+    precision === null ||
+    appliedLoads === null ||
+    returned === null ||
+    boundary === null
+  ) {
+    return null;
+  }
+  return {
+    solver,
+    precision,
+    applied_loads: appliedLoads,
+    returned_quantity: returned,
+    claim_boundary: boundary,
+  };
+}
+
+function decodeOpenSimInverseDynamicsSummary(
+  value: unknown,
+): OpenSimInverseDynamicsSummaryView | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const moment = finite(object.moment_residual_max_nm);
+  const sync = finite(object.synchronization_time_error_max_s);
+  const kinetic = finite(object.kinetic_energy_max_j);
+  if (moment === null || sync === null || kinetic === null) {
+    return null;
+  }
+  return {
+    moment_residual_max_nm: moment,
+    synchronization_time_error_max_s: sync,
+    kinetic_energy_max_j: kinetic,
+  };
+}
+
+/** `GET /workspaces/{id}/runs/{run}/inverse-dynamics` */
+export function decodeOpenSimInverseDynamicsRunResponse(
+  value: unknown,
+): OpenSimInverseDynamicsRunResponse | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const id = runId(object.run_id);
+  const status = oneOf(["verified"] as const, object.status);
+  const rows = count(object.rows);
+  const period = finite(object.sample_period_s);
+  const duration = finite(object.duration_s);
+  const claim = text(object.claim);
+  const limitations = textArray(object.limitations);
+  const execution = nullable(object.execution_evidence_digest, digest);
+  const derived = nullable(object.derived_evidence_digest, digest);
+  const trajectory = digest(object.trajectory_sha256);
+  const configuration = numbers(object.configuration);
+  const model = decodeOpenSimInverseDynamicsModel(object.model);
+  const kinematics = decodeOpenSimInverseDynamicsKinematics(object.kinematics);
+  const externalLoads = decodeOpenSimInverseDynamicsExternalLoads(object.external_loads);
+  const differentiation = decodeOpenSimInverseDynamicsDifferentiation(object.differentiation);
+  const calibration = decodeOpenSimInverseDynamicsCalibration(object.calibration);
+  const solver = decodeOpenSimInverseDynamicsSolver(object.solver);
+  const summary = decodeOpenSimInverseDynamicsSummary(object.summary);
+  const channels = list(object.channels, decodeOpenSimChannel);
+  const series = list(object.series, decodeOpenSimSeries);
+  if (
+    id === null ||
+    status === null ||
+    rows === null ||
+    rows <= 0 ||
+    period === null ||
+    period <= 0 ||
+    duration === null ||
+    duration <= 0 ||
+    claim === null ||
+    limitations === null ||
+    execution === undefined ||
+    derived === undefined ||
+    trajectory === null ||
+    configuration === null ||
+    model === null ||
+    kinematics === null ||
+    externalLoads === null ||
+    differentiation === null ||
+    calibration === null ||
+    solver === null ||
+    summary === null ||
+    channels === null ||
+    series === null ||
+    channels.length !== INVERSE_DYNAMICS_CHANNELS.length ||
+    channels.some((channel) => channel.values.length !== rows) ||
+    series.some((entry) => entry.values.length !== rows) ||
+    new Set(series.map((entry) => entry.name)).size !== series.length ||
+    INVERSE_DYNAMICS_CHANNELS.some(
+      (quantityId) => !channels.some((channel) => channel.quantity_id === quantityId),
+    ) ||
+    kinematics.rows !== rows ||
+    Math.abs(kinematics.sample_rate_hz * period - 1) > 1e-6
+  ) {
+    return null;
+  }
+  return {
+    run_id: id,
+    status,
+    rows,
+    sample_period_s: period,
+    duration_s: duration,
+    claim,
+    limitations,
+    execution_evidence_digest: execution,
+    derived_evidence_digest: derived,
+    trajectory_sha256: trajectory,
+    configuration,
+    model,
+    kinematics,
+    external_loads: externalLoads,
+    differentiation,
+    calibration,
+    solver,
+    summary,
     channels,
     series,
   };

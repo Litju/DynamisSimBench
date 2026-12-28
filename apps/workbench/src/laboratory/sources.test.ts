@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { decodeRunListResponse } from "../api/run-decode";
 import { RUN_LIST } from "../test/run-fixtures";
 import { OPEN_SIM_REALIZATION_ID } from "./kinematics";
+import { OPEN_SIM_INVERSE_DYNAMICS_REALIZATION_ID } from "./inverse-dynamics";
 import { buildCatalogue } from "./sources";
 
 describe("the laboratory recording catalogue", () => {
@@ -15,6 +16,11 @@ describe("the laboratory recording catalogue", () => {
     expect(
       buildCatalogue(undefined, {
         runs: [{ ...verified, realization_id: OPEN_SIM_REALIZATION_ID }],
+      }),
+    ).toHaveLength(0);
+    expect(
+      buildCatalogue(undefined, {
+        runs: [{ ...verified, realization_id: OPEN_SIM_INVERSE_DYNAMICS_REALIZATION_ID }],
       }),
     ).toHaveLength(0);
   });

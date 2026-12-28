@@ -11,6 +11,10 @@ from typing import Any, Final
 from dynamisbench.adapters.mujoco.squat import native as squat_native
 from dynamisbench.adapters.mujoco.squat import pins as squat_pins
 from dynamisbench.adapters.opensim import native_descriptors as opensim_native
+from dynamisbench.adapters.opensim.inverse_dynamics import (
+    native_descriptors as opensim_id_native,
+)
+from dynamisbench.adapters.opensim.inverse_dynamics import pins as opensim_id_pins
 from dynamisbench.evaluation.records import (
     ASSESSMENT_SCHEMA,
     VERIFICATION_SCHEMA,
@@ -28,7 +32,7 @@ from dynamisbench.evidence.sealed import VerificationResult
 from dynamisbench.execution.native_contract import NativeVerification
 from dynamisbench.identity import canonical_semantic_bytes
 from dynamisbench.materialization import canonical_input_manifest_bytes, parse_input_manifest
-from dynamisbench.pipeline import opensim, squat
+from dynamisbench.pipeline import opensim, opensim_inverse_dynamics, squat
 from dynamisbench.workspace import Workspace
 
 __all__ = [
@@ -50,10 +54,16 @@ _DERIVATION_SOURCES: Final = (
     ("dynamisbench.evaluation", "records.py"),
     ("dynamisbench.pipeline", "squat.py"),
     ("dynamisbench.pipeline", "opensim.py"),
+    ("dynamisbench.pipeline", "opensim_inverse_dynamics.py"),
     ("dynamisbench.pipeline", "derivation.py"),
     ("dynamisbench.pipeline", "reading.py"),
     ("dynamisbench.adapters.opensim", "case.py"),
     ("dynamisbench.adapters.opensim", "native_descriptors.py"),
+    ("dynamisbench.adapters.opensim.inverse_dynamics", "analytic.py"),
+    ("dynamisbench.adapters.opensim.inverse_dynamics", "case.py"),
+    ("dynamisbench.adapters.opensim.inverse_dynamics", "fixture.py"),
+    ("dynamisbench.adapters.opensim.inverse_dynamics", "motion.py"),
+    ("dynamisbench.adapters.opensim.inverse_dynamics", "native_descriptors.py"),
 )
 
 
@@ -258,10 +268,33 @@ def derive_run(
         adapter: Any = squat
     elif record_schema == opensim_native.RECORD_SCHEMA:
         adapter = opensim
+    elif record_schema == opensim_id_native.RECORD_SCHEMA:
+        adapter = opensim_inverse_dynamics
     else:
         raise DerivationError(
             "the sealed native record declares an adapter schema this derivation does not know"
         )
+    if adapter is opensim_inverse_dynamics:
+        sealed_assets = {
+            asset.logical_path: asset.observed_sha256 for asset in parsed_inputs["manifest"].assets
+        }
+        asset_paths = {
+            "model": opensim_id_pins.MODEL_SOURCE_PATH,
+            "kinematics": opensim_id_pins.KINEMATICS_SOURCE_PATH,
+            "external_loads": opensim_id_pins.EXTERNAL_LOADS_SOURCE_PATH,
+            "external_loads_xml": opensim_id_pins.EXTERNAL_LOADS_XML_SOURCE_PATH,
+            "subject_metadata": opensim_id_pins.METADATA_SOURCE_PATH,
+        }
+        expected_assets = {key: sealed_assets.get(path) for key, path in asset_paths.items()}
+        if (
+            any(value is None for value in expected_assets.values())
+            or record.get("source_asset_sha256") != expected_assets
+            or str(record.get("model_sha256")) != expected_assets["model"]
+            or str(record.get("metadata_sha256")) != expected_assets["subject_metadata"]
+        ):
+            raise DerivationError(
+                "the inverse-dynamics native record does not bind the sealed input assets"
+            )
     try:
         series, canonical_bytes, checks = adapter.normalize_and_verify(
             record, samples_bytes, state_bytes
@@ -293,6 +326,14 @@ def derive_run(
         realization_identifier = opensim.REALIZATION_ID
         realization_version = opensim.REALIZATION_VERSION
         environment = str(opensim.environment_id_for(opensim.platform_tag()))
+    elif adapter is opensim_inverse_dynamics:
+        adapter_id = opensim_inverse_dynamics.ADAPTER_ID
+        adapter_version = opensim_inverse_dynamics.ADAPTER_VERSION
+        realization_identifier = opensim_inverse_dynamics.REALIZATION_ID
+        realization_version = opensim_inverse_dynamics.REALIZATION_VERSION
+        environment = str(
+            opensim_inverse_dynamics.environment_id_for(opensim_inverse_dynamics.platform_tag())
+        )
     else:
         adapter_id = squat_pins.ADAPTER_ID
         adapter_version = squat_pins.ADAPTER_VERSION

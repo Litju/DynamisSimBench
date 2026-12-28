@@ -11,7 +11,7 @@ import { create } from "zustand";
 import { advance, frameAt } from "./series";
 import { sameRef, type RecordingRef } from "./sources";
 
-export const FOLIOS = ["study", "laboratory", "atlas", "analysis", "record", "opensim"] as const;
+export const FOLIOS = ["study", "laboratory", "atlas", "analysis", "record", "opensim", "inverse-dynamics"] as const;
 export type Folio = (typeof FOLIOS)[number];
 
 /** Each folio's numeral and name, as the folio tabs and the shell's Modules menu show them. */
@@ -22,6 +22,7 @@ export const FOLIO_LABELS: Record<Folio, { readonly numeral: string; readonly la
   analysis: { numeral: "IV", label: "Analysis" },
   record: { numeral: "V", label: "Evidence" },
   opensim: { numeral: "VI", label: "OpenSim" },
+  "inverse-dynamics": { numeral: "VII", label: "Inverse Dynamics" },
 };
 
 export const VIEW_PRESETS = ["oblique", "sagittal", "frontal", "plan"] as const;
@@ -88,6 +89,8 @@ export interface LaboratoryState {
   readonly evidenceRunId: string | null;
   /** The verified OpenSim run shown in the OpenSim folio, when one is chosen. */
   readonly opensimRunId: string | null;
+  /** The verified OpenSim inverse-dynamics run shown in the inverse-dynamics folio. */
+  readonly inverseDynamicsRunId: string | null;
   /** A run taken off the stage because reading it back no longer verifies, and why. */
   readonly withdrawn: { readonly runId: string; readonly reason: string } | null;
   /** The configuration being prepared, and the run this session last started. */
@@ -121,6 +124,7 @@ export interface LaboratoryState {
   setCompare(recording: RecordingRef | null): void;
   inspectEvidence(runId: string | null): void;
   openOpenSim(runId: string | null): void;
+  openInverseDynamics(runId: string | null): void;
   setDraft(draft: RunDraft | null): void;
   withdraw(runId: string, reason: string, fallback: RecordingRef | null): void;
   dismissWithdrawn(): void;
@@ -163,6 +167,7 @@ export const INITIAL_LABORATORY_STATE = {
   compare: null,
   evidenceRunId: null,
   opensimRunId: null,
+  inverseDynamicsRunId: null,
   withdrawn: null,
   draft: null,
   activeRunId: null,
@@ -203,6 +208,7 @@ export const useLaboratoryStore = create<LaboratoryState>((set, get) => ({
         compare: compare?.source === "run" ? null : compare,
         evidenceRunId: null,
         opensimRunId: null,
+        inverseDynamicsRunId: null,
         draft: null,
         activeRunId: null,
         playing: false,
@@ -221,6 +227,8 @@ export const useLaboratoryStore = create<LaboratoryState>((set, get) => ({
   inspectEvidence: (evidenceRunId) => set({ evidenceRunId }),
 
   openOpenSim: (opensimRunId) => set({ opensimRunId }),
+
+  openInverseDynamics: (inverseDynamicsRunId) => set({ inverseDynamicsRunId }),
 
   setDraft: (draft) => set({ draft }),
 

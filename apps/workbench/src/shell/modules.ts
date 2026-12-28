@@ -180,6 +180,13 @@ export const MODULE_GROUPS: readonly ModuleGroup[] = [
         target: { kind: "folio", folio: "opensim" },
       },
       {
+        id: "inverse-dynamics",
+        label: "Inverse Dynamics",
+        availability: "available",
+        note: "OpenSim 4.6 measured-motion inverse dynamics, net joint moments and verified run review",
+        target: { kind: "folio", folio: "inverse-dynamics" },
+      },
+      {
         id: "extensions",
         label: "Extensions",
         availability: "planned",
