@@ -88,22 +88,35 @@ route, not the unprotected shortcut. The recorded artifact is
 - probes: exact requested set, all gating probes observed (including packaged model asset
   denied because the four fixture assets are removed from the measured runtime snapshot);
 - sealed execution evidence digest:
-  `73ca776c91b76fe4364560a313e54833730ea60e14f35220d36e11d40b31c659`;
+  `03c165414ff217a56487487b3e50af563a2cfc3d7b4b3948aee9018ef0247b4c`;
 - verification outcome: `verified`; producer completed; process tree empty; stdin delivered;
 - runtime closure digest:
-  `d4877999d4a73e4148898fe06a35cef2c9d6c397338bbd0444a486a17c57192e`;
+  `b2b3eba5c84256201726a5d1d1437016a0e8acd85552ba97a480361636f86ee8`;
   view before/after digest:
-  `1e88dbbb3df7b118a32ab9cd4843705368fcf6416ded02242734161916519a9d`;
+  `37f3732b3ab2cd9211473f6836e1b57237c848f7cdd00277ddc91a0fa5e40f4e`;
 - adapter implementation digest:
-  `7b8fa81fa8bae2a8a0aea674d0ad5f6c5b571049183cca881a216ef99dd6cf74`;
+  `5f5df1bde872de9341c6dec975da4b6a84afe1bb2c0c913ae6641bc3afd70ccd`;
 - native trajectory digest (`samples.parquet`):
   `5ca5e4c34b2ebdfc2e9e438e86b521802f81be70ba912c3714ac3cd0a63c1e0b`;
   rows 201, sample period 0.01 s, duration 2.0 s; OpenSim `.mot` degrees were converted to
   stored radians with the conversion recorded in the native record;
 - recovered scale factors: thigh 1.1000, shank 1.0600, foot 0.9500 on all three axes;
+- independent truth recovery: the derived canonical joint trajectories agree with the
+  declared fixture generator truth within `8.07e-4 rad` (max over all three joints and 201
+  frames; accepted bound `1e-3 rad`), recorded in the qualification JSON;
 - after the protected run, the same run was sealed, derived, normalized, verified and
   assessed by the existing pipeline, and `read_run` reported `verified` with all six
-  verification checks passing and both IK fit metrics passing.
+  verification checks passing and both IK fit metrics passing;
+- every declared study preset (`nominal`, `high-ik-accuracy`, `low-hip-weight`,
+  `high-hip-weight`) is pinned by its exact configuration in the protected profile;
+  non-nominal presets execute end-to-end in the isolated worker and are rejected at
+  protected authority if the profile pins different values.
+
+OpenSim 4.6 is distributed under Apache-2.0; the isolated environment pins the
+`opensim==4.6` PyPI wheel (which bundles the Moco component) in `worker-opensim/uv.lock`.
+The adapter exposes only the `analysis` capability (measurement scaling and inverse
+kinematics); Moco trajectory optimization, forward dynamics, contacts and muscle models
+are not admitted.
 
 ## Reproduce
 

@@ -583,7 +583,13 @@ class LocalRunService:
         """A verified run as the existing Laboratory recording read model."""
         read = self._verified(workspace, run_id)
         record = read.record
-        replay = replay_from_native(record, execution_bytes(read, "native/samples.parquet"))
+        try:
+            replay = replay_from_native(record, execution_bytes(read, "native/samples.parquet"))
+        except NormalizationError as error:
+            raise RunServiceError(
+                "rejected",
+                "the verified run's native samples are not a squat replay recording",
+            ) from error
         configuration = record.get("configuration")
         if not isinstance(configuration, Mapping):
             configuration = {}

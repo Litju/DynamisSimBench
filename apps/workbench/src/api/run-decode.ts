@@ -1173,7 +1173,9 @@ export function decodeOpenSimRunResponse(value: unknown): OpenSimRunResponse | n
     status === null ||
     rows === null ||
     period === null ||
+    period <= 0 ||
     duration === null ||
+    duration <= 0 ||
     claim === null ||
     limitations === null ||
     execution === undefined ||

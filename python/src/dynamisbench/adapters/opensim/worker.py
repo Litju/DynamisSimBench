@@ -94,9 +94,6 @@ def _identity() -> OpenSimImplementationIdentity:
     """The installed implementation identity, after verifying the packaged assets."""
     contract.verify_package_assets()
     model_subset.validate_model_xml(contract.model_bytes())
-    from dynamisbench.identity import canonical_semantic_bytes as _canonical
-
-    del _canonical
     return build_implementation_identity(
         engine_version=engine.opensim_version(),
         python_version=_python_version(),

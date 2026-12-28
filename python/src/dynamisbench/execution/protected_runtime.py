@@ -134,6 +134,30 @@ def _runtime_measure(profile: Any, **kwargs: Any) -> RuntimeIdentity:
     return measure_runtime_identity(**kwargs)
 
 
+def measure_profile_runtime_identity(
+    profile: Any,
+    *,
+    executable: Path,
+    base_prefix: Path,
+    site_packages: Path,
+    source_root: Path,
+    allow_hardlinks: bool = False,
+    allow_symlinks: bool = False,
+) -> RuntimeIdentity:
+    """Measure a runtime with the profile's declared packaged-asset exclusions."""
+    model_asset_relative = profile.model_asset_relative if profile is not None else _MODEL_ASSET
+    return _runtime_measure(
+        profile,
+        executable=executable,
+        base_prefix=base_prefix,
+        site_packages=site_packages,
+        source_root=source_root,
+        model_asset_relative=model_asset_relative,
+        allow_hardlinks=allow_hardlinks,
+        allow_symlinks=allow_symlinks,
+    )
+
+
 def _remove_profile_package_assets(source_copy: Path, profile: Any) -> None:
     packaged = (
         tuple(profile.packaged_source_relatives)

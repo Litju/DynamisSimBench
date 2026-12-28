@@ -11,6 +11,7 @@ and must be qualified again.
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Final, Literal
 
@@ -49,9 +50,6 @@ PROTECTED_NATIVE_BOOTSTRAP_RELATIVE_PATH: Final = (
     "dynamisbench/execution/protected_native_bootstrap.py"
 )
 
-_NOMINAL_CONFIGURATION: Final = case.configuration_from_values(
-    {domain.factor_id: domain.nominal for domain in pins.FACTOR_DOMAINS}
-)
 _EXPECTED_CHECKS: Final = frozenset(
     {
         "opensim.scaling.scale-factor-error",
@@ -65,6 +63,11 @@ _EXPECTED_ASSET_SHA256: Final = {
     "static_markers": contract.STATIC_TRC_SHA256,
     "ik_markers": contract.IK_TRC_SHA256,
     "subject_metadata": contract.METADATA_SHA256,
+}
+_NOMINAL_VALUES: Final = {domain.factor_id: domain.nominal for domain in pins.FACTOR_DOMAINS}
+_NOMINAL_MARKER_WEIGHTS: Final = {
+    marker.name: marker.weight if isinstance(marker.weight, float) else 1.0
+    for marker in fixture.MARKERS
 }
 
 
@@ -167,6 +170,15 @@ class PinnedOpenSimProfile(PinnedReferenceProfile):
     native_descriptor_version: str
     native_policy_sha256: Sha256Hex
     native_record_schema: str
+    factors: tuple[tuple[str, float], ...] = ()
+
+    def _factor_map(self) -> dict[str, float]:
+        if self.factors:
+            return dict(self.factors)
+        return dict(_NOMINAL_VALUES)
+
+    def _configuration(self) -> case.OpenSimConfiguration:
+        return case.configuration_from_values(self._factor_map())
 
     @property
     def evidence_mode(self) -> Literal["receipt", "native"]:
@@ -182,6 +194,11 @@ class PinnedOpenSimProfile(PinnedReferenceProfile):
         return tuple(
             f"dynamisbench/adapters/opensim/{relative}" for relative in pins.PACKAGED_ASSET_FILES
         )
+
+    @property
+    def packaged_asset_digests(self) -> tuple[str, ...]:
+        """Every removed fixture asset digest re-scanned after exit."""
+        return tuple(contract.ASSET_SHA256.values())
 
     @property
     def dependency_probe_module(self) -> str:
@@ -256,7 +273,8 @@ class PinnedOpenSimProfile(PinnedReferenceProfile):
             record.get("source_asset_sha256"),
             _EXPECTED_ASSET_SHA256,
         )
-        check("configuration", record.get("configuration"), _NOMINAL_CONFIGURATION.as_json_object())
+        config = self._configuration()
+        check("configuration", record.get("configuration"), config.as_json_object())
         check("completed", record.get("completed"), True)
         check("failure", record.get("failure"), "")
         check("rows", record.get("rows"), fixture.ROWS)
@@ -270,6 +288,14 @@ class PinnedOpenSimProfile(PinnedReferenceProfile):
         check("native mot angle unit", record.get("native_mot_angle_unit"), "deg")
         check("stored angle unit", record.get("stored_angle_unit"), "rad")
         check("angles converted", record.get("angles_converted_to_radians"), True)
+        ik = record.get("ik")
+        expected_weights = dict(_NOMINAL_MARKER_WEIGHTS)
+        expected_weights["hip"] = config.hip_marker_weight
+        if not isinstance(ik, dict):
+            refusals.append("ik")
+        else:
+            check("ik accuracy", ik.get("accuracy"), config.ik_accuracy)
+            check("ik marker weights", ik.get("marker_weights"), expected_weights)
         checks = record.get("checks")
         if (
             not isinstance(checks, list)
@@ -278,16 +304,17 @@ class PinnedOpenSimProfile(PinnedReferenceProfile):
         ):
             refusals.append("checks")
         elif any(
-            not isinstance(item, dict) or item.get("status") not in {"pass", "fail"}
+            not isinstance(item, dict)
+            or item.get("status") not in {"pass", "fail"}
+            or isinstance(item.get("value"), bool)
+            or not isinstance(item.get("value"), (int, float))
             for item in checks
         ):
             refusals.append("checks")
         return tuple(refusals)
 
     def _factor_value(self, factor_id: str) -> float:
-        return next(
-            domain.nominal for domain in pins.FACTOR_DOMAINS if domain.factor_id == factor_id
-        )
+        return self._factor_map()[factor_id]
 
     def authority_refusals(self, request: WorkerRequest) -> tuple[str, ...]:
         """The request fields that differ from the exact protected profile."""
@@ -398,11 +425,14 @@ def build_protected_opensim_profile(
     adapter_implementation_digest: str,
     engine_version: str,
     python_version: str,
+    factors: Mapping[str, float] | None = None,
     bootstrap_path: Path | None = None,
 ) -> PinnedOpenSimProfile:
     """Build the profile for one measured OpenSim worker environment and platform."""
     if platform_tag not in pins.ENVIRONMENT_SEMANTIC_DIGESTS:
         raise ValueError(f"no OpenSim protected profile for platform {platform_tag!r}")
+    values = dict(_NOMINAL_VALUES if factors is None else factors)
+    case.configuration_from_values(values)
     bootstrap = (bootstrap_path or protected_native_bootstrap_path()).resolve()
     if not bootstrap.is_file():
         raise ValueError("the protected native bootstrap source file is absent")
@@ -464,6 +494,7 @@ def build_protected_opensim_profile(
         native_descriptor_version=native_descriptors.OPENSIM_DESCRIPTOR.descriptor_version,
         native_policy_sha256=semantic_sha256(native_descriptors.OPENSIM_POLICY).hex,
         native_record_schema=native_descriptors.RECORD_SCHEMA,
+        factors=tuple(sorted((str(key), float(value)) for key, value in values.items())),
         max_scratch_bytes=64 * 1024 * 1024,
         max_scratch_entries=256,
         max_memory_bytes=4 * 1024 * 1024 * 1024,

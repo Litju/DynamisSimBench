@@ -8,6 +8,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pyarrow.parquet as pq
+import pytest
 
 from dynamisbench.adapters.opensim import (
     contract,
@@ -27,6 +28,7 @@ from dynamisbench.execution.input_binding import build_worker_input_binding
 from dynamisbench.execution.native_contract import NativeVerification
 from dynamisbench.execution.protected_launch import write_protected_input_view
 from dynamisbench.identity import canonical_semantic_bytes
+from dynamisbench.pipeline import opensim
 from dynamisbench.pipeline.derivation import derive_run
 from dynamisbench.pipeline.reading import read_run
 from dynamisbench.workspace import PersistenceClass
@@ -214,10 +216,17 @@ print(json.dumps({
     assert "error" in payload["bad_model"]
 
 
+@pytest.mark.parametrize("case_id", ["nominal", "high-ik-accuracy"])
 def test_unprotected_worker_produces_verified_native_derived_and_readable_evidence(
-    tmp_path: Path,
+    tmp_path: Path, case_id: str
 ) -> None:
-    fixture_case, admission, native, identity = support.opensim_setup(tmp_path)
+    values = (
+        None
+        if case_id == "nominal"
+        else {str(key): float(item) for key, item in opensim.STUDY_PRESETS[case_id].items()}
+    )
+    expected_accuracy = 1e-5 if values is None else values["f.opensim.ik-accuracy"]
+    fixture_case, admission, native, identity = support.opensim_setup(tmp_path, values=values)
     assert admission.request is not None
     prepared = prepare_execution_inputs(
         admission.request.run_id,
@@ -279,7 +288,11 @@ def test_unprotected_worker_produces_verified_native_derived_and_readable_eviden
     assert record["rows"] == fixture.ROWS
     assert record["sample_period_s"] == fixture.SAMPLE_PERIOD_S
     assert record["duration_s"] == fixture.DURATION_S
-    assert record["configuration"] == {"ik_accuracy": 1e-5, "hip_marker_weight": 1.0}
+    assert record["configuration"] == {
+        "ik_accuracy": expected_accuracy,
+        "hip_marker_weight": 1.0,
+    }
+    assert record["ik"]["accuracy"] == expected_accuracy
     assert all(check["status"] == "pass" for check in record["checks"])
     assert {check["criterion_id"] for check in record["checks"]} == {
         "opensim.scaling.scale-factor-error",
@@ -361,7 +374,7 @@ def test_unprotected_worker_produces_verified_native_derived_and_readable_eviden
         assert len(view["series"]) == 67
         assert view["model"]["engine_version"] == contract.ENGINE_VERSION
         assert view["scaling"]["scale_factors"]["thigh"] == [1.1, 1.1, 1.1]
-        assert view["ik"]["accuracy"] == 1e-5
+        assert view["ik"]["accuracy"] == expected_accuracy
         from dynamisbench.api.runs import OpenSimRunResponse
 
         OpenSimRunResponse(**view)

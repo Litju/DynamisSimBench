@@ -589,7 +589,9 @@ class RunCoordinator:
         if adapter is None:
             raise PipelineError("no reviewed adapter executes this study's realization")
         if adapter is opensim:
-            profile = adapter.build_profile(_adapter_platform_tag(adapter), identity=identity)
+            profile = adapter.build_profile(
+                _adapter_platform_tag(adapter), identity=identity, values=prepared.configuration
+            )
         else:
             profile = build_protected_squat_profile(
                 pins.platform_tag(),

@@ -79,6 +79,11 @@ def _model_mutation(old: bytes, new: bytes) -> bytes:
             b'<Marker name="toe_extra">',
             "marker",
         ),
+        (
+            b"<translation>0 0.90000000000000002 0</translation>",
+            b"<translation>0 0.80000000000000004 0</translation>",
+            "translation",
+        ),
     ],
 )
 def test_model_subset_validator_refuses_unsupported_or_altered_elements(

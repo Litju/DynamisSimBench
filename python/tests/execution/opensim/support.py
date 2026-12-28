@@ -149,6 +149,7 @@ def opensim_setup(
     *,
     implementation_digest: str | None = None,
     timeout_seconds: float = 420.0,
+    values: dict[str, float] | None = None,
 ) -> tuple[ExecutionFixture, PreflightedRun, NativeHarvestRequest, str]:
     source = root / "source"
     evidence = root / "evidence"
@@ -179,7 +180,16 @@ def opensim_setup(
         systems_under_test=(system_under_test,),
         environments=environments,
     )
-    plan = plan_study(study, world, factor_cases=(case.nominal_factor_case(),))
+    nominal = {domain.factor_id: domain.nominal for domain in pins.FACTOR_DOMAINS}
+    selected = dict(nominal)
+    if values is not None:
+        selected.update({str(key): float(item) for key, item in values.items()})
+    factor_case = (
+        case.nominal_factor_case()
+        if selected == nominal
+        else case.factor_case("custom-preset", selected)
+    )
+    plan = plan_study(study, world, factor_cases=(factor_case,))
     run = next(item for item in plan.runs if str(item.spec.environment.identifier) == platform_id)
     fixture = ExecutionFixture(
         workspace=workspace,

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from dynamisbench.adapters.opensim import contract, native_descriptors, pins
+from dynamisbench.adapters.opensim import contract, fixture, native_descriptors, pins
 from dynamisbench.adapters.opensim.protected_profile import (
     build_protected_opensim_profile,
     measure_opensim_worker_identity,
@@ -74,11 +74,12 @@ def protected_opensim_route() -> Iterator[ProtectedExecutionRoute]:
 
 
 def _publish(
-    fixture: object,
+    fixture_case: object,
     verification: NativeVerification,
     record: dict[str, object],
     sealed: object,
     protected: dict[str, object],
+    truth_recovery_max_angle_error_rad: float,
 ) -> None:
     configured = os.environ.get("DYNAMISBENCH_PROTECTED_OPENSIM_EVIDENCE_DIR")
     if not configured:
@@ -86,10 +87,11 @@ def _publish(
     payload = {
         "schema": "dynamisbench.res1006.protected-opensim-qualification/1",
         "platform": pins.platform_tag(),
-        "run_id": fixture.run_id,  # type: ignore[attr-defined]
+        "run_id": fixture_case.run_id,  # type: ignore[attr-defined]
         "protected": protected,
         "verification": verification.model_dump(mode="json"),
         "producer_record": record,
+        "truth_recovery_max_angle_error_rad": truth_recovery_max_angle_error_rad,
         "sealed_evidence_digest": sealed.evidence_digest.hex,  # type: ignore[attr-defined]
         "sealed_manifest_outcome": sealed.manifest.outcome.value,  # type: ignore[attr-defined]
     }
@@ -212,4 +214,15 @@ def test_the_protected_opensim_run_produces_verified_native_and_derived_evidence
     metrics = {item["metric_id"]: item for item in read.assessment["metrics"]}
     assert metrics["m.opensim.ik-marker-rms.maximum"]["status"] == "pass"
     assert metrics["m.opensim.ik-marker-max.maximum"]["status"] == "pass"
-    _publish(fixture_case, verification, record, execution, protected)
+    truth_error = 0.0
+    for quantity_id, coordinate, sign in (
+        ("q.opensim.hip-flexion", "hip_flexion", 1.0),
+        ("q.opensim.knee-flexion", "knee_flexion", -1.0),
+        ("q.opensim.ankle-dorsiflexion", "ankle_dorsiflexion", 1.0),
+    ):
+        observed = read.series.values(quantity_id)
+        for sample_time, value in zip(read.series.t, observed, strict=True):
+            expected = sign * fixture.true_coordinates(sample_time)[coordinate]
+            truth_error = max(truth_error, abs(value - expected))
+    assert truth_error < 1e-3, truth_error
+    _publish(fixture_case, verification, record, execution, protected, truth_error)

@@ -189,6 +189,49 @@ def validate_model_xml(raw: bytes) -> ModelSummary:
             raise ModelSubsetError(
                 f"joint {joint_name!r} does not contain exactly the admitted child elements"
             )
+        body = next(item for item in fixture.BODY_SPECS if item.coordinate.name == spec.name)
+        parent_frame_name = "ground_offset" if body.parent == "ground" else f"{body.parent}_offset"
+        child_frame_name = f"{body.name}_offset"
+        if element.findtext("socket_parent_frame", "").strip() != parent_frame_name:
+            raise ModelSubsetError(f"joint {joint_name!r} is not attached to its parent offset")
+        if element.findtext("socket_child_frame", "").strip() != child_frame_name:
+            raise ModelSubsetError(f"joint {joint_name!r} is not attached to its child offset")
+        frames = list(element.findall("frames/PhysicalOffsetFrame"))
+        frames_by_name = {frame.attrib.get("name"): frame for frame in frames}
+        if len(frames) != 2 or set(frames_by_name) != {parent_frame_name, child_frame_name}:
+            raise ModelSubsetError(
+                f"joint {joint_name!r} does not carry the admitted offset frames"
+            )
+        for frame_name, expected_parent, expected_translation in (
+            (parent_frame_name, body.parent, body.parent_offset_m),
+            (child_frame_name, body.name, (0.0, 0.0, 0.0)),
+        ):
+            frame = frames_by_name[frame_name]
+            assert frame is not None
+            if sorted(child.tag for child in frame) != [
+                "FrameGeometry",
+                "orientation",
+                "socket_parent",
+                "translation",
+            ]:
+                raise ModelSubsetError(
+                    f"joint offset frame {frame_name!r} does not carry the admitted elements"
+                )
+            expected_socket = (
+                "/ground" if expected_parent == "ground" else f"/bodyset/{expected_parent}"
+            )
+            if frame.findtext("socket_parent", "").strip() != expected_socket:
+                raise ModelSubsetError(f"joint offset frame {frame_name!r} parent changed")
+            _close(
+                _floats(frame.findtext("translation"), 3, f"{frame_name} translation"),
+                expected_translation,
+                f"{frame_name} translation",
+            )
+            _close(
+                _floats(frame.findtext("orientation"), 3, f"{frame_name} orientation"),
+                (0.0, 0.0, 0.0),
+                f"{frame_name} orientation",
+            )
         coords = list(element.findall("coordinates/Coordinate"))
         if len(coords) != 1 or coords[0].attrib.get("name") != spec.name:
             raise ModelSubsetError(f"joint {joint_name!r} does not carry its single coordinate")

@@ -162,7 +162,12 @@ def native_descriptor() -> Any:
     return native_descriptors.OPENSIM_DESCRIPTOR
 
 
-def build_profile(platform_tag: str, *, identity: Mapping[str, Any]) -> Any:
+def build_profile(
+    platform_tag: str,
+    *,
+    identity: Mapping[str, Any],
+    values: Mapping[str, float] | None = None,
+) -> Any:
     from dynamisbench.adapters.opensim.protected_profile import (
         build_protected_opensim_profile,
     )
@@ -172,6 +177,7 @@ def build_profile(platform_tag: str, *, identity: Mapping[str, Any]) -> Any:
         adapter_implementation_digest=str(identity["implementation_digest"]),
         engine_version=str(identity["engine_version"]),
         python_version=str(identity["python_version"]),
+        factors=values,
     )
 
 
