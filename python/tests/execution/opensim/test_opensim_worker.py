@@ -72,6 +72,45 @@ def test_worker_identity_is_clean_pinned_and_complete() -> None:
     assert digest == payload["implementation_digest"]
 
 
+def test_native_stdout_silencing_redirects_to_stderr_without_opening_a_device_path() -> None:
+    payload = support.run_worker_code(
+        """
+import json, os
+from dynamisbench.adapters.opensim import engine
+
+calls = []
+real_dup, real_dup2 = os.dup, os.dup2
+saved_fd = None
+
+def forbidden_open(*args, **kwargs):
+    calls.append(["open", str(args[0] if args else "")])
+    raise PermissionError("no device path may be opened")
+
+def spy_dup(fd):
+    global saved_fd
+    calls.append(["dup", fd])
+    saved_fd = real_dup(fd)
+    return saved_fd
+
+def spy_dup2(source, target):
+    calls.append(["dup2", source, target])
+    return real_dup2(source, target)
+
+os.open = forbidden_open
+os.dup = spy_dup
+os.dup2 = spy_dup2
+with engine._silent_native_stdout():
+    pass
+print(json.dumps({"calls": calls, "saved": saved_fd}))
+"""
+    )
+    assert payload["calls"] == [
+        ["dup", 1],
+        ["dup2", 2, 1],
+        ["dup2", payload["saved"], 1],
+    ]
+
+
 def test_worker_rejects_unknown_arguments() -> None:
     completed = support.run_worker(("--not-a-mode",), timeout_s=120)
     assert completed.returncode == 2

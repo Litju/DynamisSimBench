@@ -55,22 +55,21 @@ _COORDINATE_COLUMNS_SOURCE_ORDER: Final = fixture.COORDINATE_NAMES
 
 @contextmanager
 def _silent_native_stdout():
-    """Send native C++ stdout (tool summaries, solver chatter) to the null device.
+    """Send native C++ stdout (tool summaries, solver chatter) to bounded stderr.
 
     The worker protocol writes exactly one JSON line to stdout; OpenSim's C++ tools write
-    directly to file descriptor 1, so Python-level redirection is not enough.
+    directly to file descriptor 1, so Python-level redirection is not enough. Redirecting
+    to stderr avoids opening any device path that a protected sandbox may not allowlist.
     """
     sys.stdout.flush()
     saved = os.dup(1)
-    devnull = os.open(os.devnull, os.O_WRONLY)
     try:
-        os.dup2(devnull, 1)
+        os.dup2(2, 1)
         yield
     finally:
         sys.stdout.flush()
         os.dup2(saved, 1)
         os.close(saved)
-        os.close(devnull)
 
 
 def _silence_native_stdout(function: Callable[..., Any]) -> Callable[..., Any]:

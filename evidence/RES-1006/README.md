@@ -87,15 +87,19 @@ route, not the unprotected shortcut. The recorded artifact is
 - protected supervisor state: `completed`, 23/23 checks passed, no refusals;
 - probes: exact requested set, all gating probes observed (including packaged model asset
   denied because the four fixture assets are removed from the measured runtime snapshot);
+- native OpenSim tool stdout is redirected to the bounded stderr channel instead of opening
+  `/dev/null`, so the protected Linux filesystem allowlist needs no device path; this run
+  wrote 1950 stderr bytes (profile bound 256 KiB), and the transport columnar guard admits
+  `adapters/opensim/worker.py` as an isolated-worker-only module;
 - sealed execution evidence digest:
-  `03c165414ff217a56487487b3e50af563a2cfc3d7b4b3948aee9018ef0247b4c`;
+  `1393a89ea8cb6bac25767203f46ab23115255760ebb52a2eaaf013ff0f48f18b`;
 - verification outcome: `verified`; producer completed; process tree empty; stdin delivered;
 - runtime closure digest:
-  `b2b3eba5c84256201726a5d1d1437016a0e8acd85552ba97a480361636f86ee8`;
+  `b36a043f68279ad66d26e5c83f2e3f0c7c74243c8819ce0e3b761597ef5f9d78`;
   view before/after digest:
-  `37f3732b3ab2cd9211473f6836e1b57237c848f7cdd00277ddc91a0fa5e40f4e`;
+  `a758fa6efe2f0eb12452e723ec667702a46aea31059dd808f9ec8ab7488eeb97`;
 - adapter implementation digest:
-  `5f5df1bde872de9341c6dec975da4b6a84afe1bb2c0c913ae6641bc3afd70ccd`;
+  `120c017b6a37c05eac2f3ee6a9858ad229afe631859e485fb00764fcf06427e1`;
 - native trajectory digest (`samples.parquet`):
   `5ca5e4c34b2ebdfc2e9e438e86b521802f81be70ba912c3714ac3cd0a63c1e0b`;
   rows 201, sample period 0.01 s, duration 2.0 s; OpenSim `.mot` degrees were converted to
