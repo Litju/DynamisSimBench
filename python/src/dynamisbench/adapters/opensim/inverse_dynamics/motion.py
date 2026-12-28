@@ -397,6 +397,14 @@ def load_frames(
     return tuple(frames)
 
 
+def _format_mot_value(value: float) -> str:
+    """Format a storage sample at cross-platform-safe precision."""
+    rounded = round(float(value), 12)
+    if rounded == 0.0:
+        rounded = 0.0
+    return f"{rounded:.12g}"
+
+
 def write_kinematics_mot_bytes(
     *,
     filename: str,
@@ -417,7 +425,9 @@ def write_kinematics_mot_bytes(
         "time\t" + "\t ".join(fixture.COORDINATE_NAMES),
     ]
     for index, time_s in enumerate(times):
-        values = " ".join(f"{coordinates[name][index]:.16g}" for name in fixture.COORDINATE_NAMES)
+        values = " ".join(
+            _format_mot_value(coordinates[name][index]) for name in fixture.COORDINATE_NAMES
+        )
         lines.append(f"{time_s:.6f}\t{values}")
     return ("\n".join(lines) + "\n").encode("utf-8")
 
@@ -442,7 +452,9 @@ def write_external_loads_mot_bytes(
         "time\t" + "\t ".join(fixture.EXTERNAL_FORCE_COLUMNS),
     ]
     for index, time_s in enumerate(times):
-        values = " ".join(f"{columns[name][index]:.16g}" for name in fixture.EXTERNAL_FORCE_COLUMNS)
+        values = " ".join(
+            _format_mot_value(columns[name][index]) for name in fixture.EXTERNAL_FORCE_COLUMNS
+        )
         lines.append(f"{time_s:.6f}\t{values}")
     return ("\n".join(lines) + "\n").encode("utf-8")
 

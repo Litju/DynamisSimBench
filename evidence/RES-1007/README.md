@@ -26,9 +26,9 @@ environment (`uv.lock`: `opensim==4.6`, Apache-2.0; no dependency was added or c
     the reviewed planar-leg model with an ID-specific XML provenance comment so the two
     adapters keep distinct pinned model bytes);
   - synchronized kinematics `data/opensim/id_kinematics.mot`
-    (`096979ee…9b4416`, 201 rows at 100 Hz, radians with explicit `inDegrees=no`);
+    (`0183f16c…5acf6b`, 201 rows at 100 Hz, radians with explicit `inDegrees=no`);
   - synchronized external-load table `data/opensim/id_external_loads.mot`
-    (`69c7f769…773d85`, ground-frame force, CoP and free moment, SI units);
+    (`67adc5a5…800533`, ground-frame force, CoP and free moment, SI units);
   - fixed external-load assignment `data/opensim/id_external_loads.xml`
     (`5c19169c…13cf74`, one `ExternalForce` named `ground_force` on `foot`, force and point
     expressed in `ground`, identifiers `ground_force_v`, `ground_force_p`, `ground_torque_`);
@@ -85,7 +85,7 @@ environment (`uv.lock`: `opensim==4.6`, Apache-2.0; no dependency was added or c
   three-link planar mass matrix, analytic Coriolis/centrifugal and gravity generalized forces
   and the foot ground-frame force/CoP/free-moment wrench, and computes total kinetic energy.
   The worker's OpenSim moments are compared against this oracle; the sealed run on Windows
-  had maximum absolute residual `4.26e-14 N·m` (predeclared bound `1e-3 N·m`). This is
+  had maximum absolute residual `3.55e-14 N·m` (predeclared bound `1e-3 N·m`). This is
   numerical agreement, not empirical validation.
 - canonical derivation (`python/src/dynamisbench/pipeline/opensim_inverse_dynamics.py`):
   - 15 canonical quantities: canonical hip/knee/ankle angles (knee negated from OpenSim's
@@ -175,19 +175,19 @@ supervisor route, not the unprotected shortcut. The recorded artifact is
   engine modules (`adapters/opensim/engine.py` and
   `adapters/opensim/inverse_dynamics/engine.py`);
 - sealed execution evidence digest:
-  `1ab132bbe24aeb16107da2f099f923aa09d62f12057520ca016ba7627a5c0f80`;
+  `42e5df4a8d733dbf65aca84ee83fad4cbd2af684bbb5b60a37e6d23142b3cb50`;
 - verification outcome: `verified`; producer completed; process tree empty; stdin delivered;
 - runtime closure digest:
-  `97a88c3bb3f47116ca289cfaa4296d303ef97b7a2ae71fb763db17a9fe3fe67c`;
+  `bfc9f08b0c014c420f2ffa865336fd815ea3d2da08ff6c70a4b4f9e93ef2ac5a`;
   view before/after digest:
-  `5790708fa91f22bc927064f8b21811430de9a167394697282f4d79361501fb34`;
+  `a26b1027ae9d677f7672d2c897594168d8c50afd73de31edab2726727fe270b1`;
 - adapter implementation digest:
-  `0f1d2078b2556cc7360c69a479651cabeaaadd26ecfd6636ffb6e58e4967e3a9`;
+  `9977f04cd859e7de4a553080bfcf2109f5961e8069a24d1fc9aaacb72823cdb6`;
 - native trajectory digest (`samples.parquet`):
-  `e47c606f39008810a23800ed2c7893234db5a51f9b8492730873408653b73e09`;
+  `2c89aabdc2d2b03dd6288ab75aaa5b6ef6aaa10b2ad7320d7df525b6e0e5ff1a`;
   rows 201, sample period 0.01 s, duration 2.0 s, 66 columns;
 - numerical outputs on the protected run: peak OpenSim–analytical moment residual
-  `4.26e-14 N·m`, synchronization time error `0 s`, peak total kinetic energy `3.3388 J`;
+  `3.55e-14 N·m`, synchronization time error `0 s`, peak total kinetic energy `3.3388 J`;
 - after the protected run, the same run was sealed, derived, normalized, verified and
   assessed by the existing pipeline; `read_run` reported `verified` with all 9 verification
   checks passing, the moment-residual metric passing, the five reported peak metrics
@@ -195,7 +195,7 @@ supervisor route, not the unprotected shortcut. The recorded artifact is
 - the run was also read back through `LocalRunService.inverse_dynamics_view` and the typed
   `OpenSimInverseDynamicsRunResponse` in the test suite, and the verified canonical moments
   agree with the independent fixture oracle within `1e-6 N·m` (guard `1e-6` in the protected
-  test; actual solver residual is `4.26e-14 N·m`);
+  test; actual solver residual is `3.55e-14 N·m`);
 - every declared study preset (`nominal`, `anterior-cop-offset`, `posterior-cop-offset`) is
   admitted by its exact pinned protected profile; a nominal profile refuses a non-nominal
   request at authority;
