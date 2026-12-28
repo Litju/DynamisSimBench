@@ -3170,5 +3170,13 @@ a.wb-modules-item[aria-current="page"] .wb-modules-label {
 .lab-opensim-plot-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
 .lab-opensim-report { margin-top: 12px; font-size: 12px; }
 .lab-opensim-report pre { white-space: pre-wrap; max-height: 320px; overflow: auto; border: 1px solid var(--color-line-2); border-radius: 4px; padding: 8px; background: var(--color-panel-2); }
+.lab-id .lab-id-subtitle { margin-top: 22px; }
+.lab-id-force { stroke: var(--dy-sanguine, #a43d33); stroke-width: 2; }
+.lab-id-cop { fill: var(--dy-sanguine, #a43d33); stroke: var(--color-panel, #fff); stroke-width: 1; }
+.lab-id-joint-label { font-size: 10px; fill: var(--color-ink, #262521); font-variant-numeric: tabular-nums; }
+.lab-id-joint-label[data-selected="true"] { font-weight: 700; fill: var(--dy-lapis, #2f5d8a); }
+.lab-id-joint-select, .lab-id-interval-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 8px 0 12px; }
+.lab-id-interval-controls input { width: 100px; }
+.lab-id-joint-select .lab-link-button[aria-pressed="true"] { text-decoration: underline; font-weight: 600; }
 .lab-compact-table { font-size: 12px; margin-top: 8px; }
 .lab-compact-table small { display: block; opacity: .7; }

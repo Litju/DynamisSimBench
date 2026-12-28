@@ -14,6 +14,7 @@
 
 import type { LaboratoryIndexResponse, LaboratoryRecordingEntry } from "../api/laboratory-types";
 import type { RunEntry, RunListResponse, RunStatus } from "../api/run-types";
+import { OPEN_SIM_INVERSE_DYNAMICS_REALIZATION_ID } from "./inverse-dynamics";
 import { OPEN_SIM_REALIZATION_ID } from "./kinematics";
 
 export type RecordingSource = "dataset" | "run";
@@ -92,7 +93,10 @@ export function buildCatalogue(
     });
   }
   for (const run of runs?.runs ?? []) {
-    if (run.realization_id === OPEN_SIM_REALIZATION_ID) {
+    if (
+      run.realization_id === OPEN_SIM_REALIZATION_ID ||
+      run.realization_id === OPEN_SIM_INVERSE_DYNAMICS_REALIZATION_ID
+    ) {
       continue;
     }
     entries.push(runEntry(run));

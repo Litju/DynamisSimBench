@@ -54,6 +54,7 @@ import type {
   LaboratoryRecordingResponse,
 } from "./laboratory-types";
 import {
+  decodeOpenSimInverseDynamicsRunResponse,
   decodeOpenSimRunResponse,
   decodePreflightResponse,
   decodeRunEvidenceResponse,
@@ -63,6 +64,7 @@ import {
   decodeStudyCatalogueResponse,
 } from "./run-decode";
 import type {
+  OpenSimInverseDynamicsRunResponse,
   OpenSimRunResponse,
   PreflightResponse,
   ExperimentCommand,
@@ -182,6 +184,8 @@ export interface ApiClient {
   runRecording(workspaceId: string, runId: string): Promise<LaboratoryRecordingResponse>;
   /** `GET /api/v1/workspaces/{workspaceId}/runs/{runId}/opensim` */
   runOpenSim(workspaceId: string, runId: string): Promise<OpenSimRunResponse>;
+  /** `GET /api/v1/workspaces/{workspaceId}/runs/{runId}/inverse-dynamics` */
+  runInverseDynamics(workspaceId: string, runId: string): Promise<OpenSimInverseDynamicsRunResponse>;
   /** `GET /api/v1/workspaces/{workspaceId}/runs/{runId}/model` */
   runModel(workspaceId: string, runId: string): Promise<LaboratoryModelResponse>;
   /** `GET /api/v1/workspaces/{workspaceId}/runs/{runId}/frames/{group}` (Arrow IPC bytes) */
@@ -499,6 +503,18 @@ export function createApiClient(
 
     async runOpenSim(workspaceId: string, runId: string): Promise<OpenSimRunResponse> {
       const view = await send(`${runPath(workspaceId, runId)}/opensim`, { method: "GET" }, decodeOpenSimRunResponse);
+      if (view.run_id !== runId) {
+        throw new ApiClientError("invalid_response", { status: 200 });
+      }
+      return view;
+    },
+
+    async runInverseDynamics(workspaceId: string, runId: string): Promise<OpenSimInverseDynamicsRunResponse> {
+      const view = await send(
+        `${runPath(workspaceId, runId)}/inverse-dynamics`,
+        { method: "GET" },
+        decodeOpenSimInverseDynamicsRunResponse,
+      );
       if (view.run_id !== runId) {
         throw new ApiClientError("invalid_response", { status: 200 });
       }

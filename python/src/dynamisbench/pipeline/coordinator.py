@@ -54,7 +54,7 @@ from dynamisbench.execution.protected_squat_profile import (
 )
 from dynamisbench.identity import semantic_sha256
 from dynamisbench.materialization import MaterializationError
-from dynamisbench.pipeline import opensim, squat
+from dynamisbench.pipeline import opensim, opensim_inverse_dynamics, squat
 from dynamisbench.pipeline.authority import WorkspaceAuthority, load_workspace_authority
 from dynamisbench.pipeline.derivation import DerivationError, derive_run
 from dynamisbench.pipeline.environments import EnvironmentSelection, WorkerEnvironments
@@ -169,39 +169,51 @@ def _adapter_for(identifier: str, version: str) -> Any | None:
         return squat
     if opensim.supports_realization(identifier, version):
         return opensim
+    if opensim_inverse_dynamics.supports_realization(identifier, version):
+        return opensim_inverse_dynamics
     return None
 
 
+def _is_opensim_adapter(adapter: Any) -> bool:
+    return adapter is opensim or adapter is opensim_inverse_dynamics
+
+
 def _adapter_platform_tag(adapter: Any) -> str:
-    return str(opensim.platform_tag() if adapter is opensim else pins.platform_tag())
+    if _is_opensim_adapter(adapter):
+        return str(adapter.platform_tag())
+    return str(pins.platform_tag())
 
 
 def _adapter_environment_id(adapter: Any, platform: str) -> str:
-    if adapter is opensim:
-        return opensim.environment_id_for(platform)
-    return pins.environment_id_for(platform)
+    if _is_opensim_adapter(adapter):
+        return str(adapter.environment_id_for(platform))
+    return str(pins.environment_id_for(platform))
 
 
 def _adapter_environment_version(adapter: Any) -> str:
-    return opensim.ENVIRONMENT_VERSION if adapter is opensim else pins.ENVIRONMENT_VERSION
+    if _is_opensim_adapter(adapter):
+        return str(adapter.ENVIRONMENT_VERSION)
+    return str(pins.ENVIRONMENT_VERSION)
 
 
 def _adapter_factor_domains(adapter: Any) -> tuple[Any, ...]:
-    return opensim.FACTOR_DOMAINS if adapter is opensim else pins.FACTOR_DOMAINS
+    if _is_opensim_adapter(adapter):
+        return tuple(adapter.FACTOR_DOMAINS)
+    return pins.FACTOR_DOMAINS
 
 
 def _adapter_configuration(adapter: Any, values: Mapping[str, float]) -> Any:
     try:
-        if adapter is opensim:
-            return opensim.configuration_from_values(dict(values))
+        if _is_opensim_adapter(adapter):
+            return adapter.configuration_from_values(dict(values))
         return case.configuration_from_values(dict(values))
     except Exception as error:  # noqa: BLE001 - bounded operator refusal
         raise PipelineError(str(error)[:300]) from error
 
 
 def _adapter_factor_case(adapter: Any, case_id: str, values: Mapping[str, float]) -> FactorCase:
-    if adapter is opensim:
-        return opensim.factor_case(case_id, dict(values))
+    if _is_opensim_adapter(adapter):
+        return adapter.factor_case(case_id, dict(values))
     return case.factor_case(case_id, dict(values))
 
 
@@ -588,7 +600,7 @@ class RunCoordinator:
         )
         if adapter is None:
             raise PipelineError("no reviewed adapter executes this study's realization")
-        if adapter is opensim:
+        if _is_opensim_adapter(adapter):
             profile = adapter.build_profile(
                 _adapter_platform_tag(adapter), identity=identity, values=prepared.configuration
             )
@@ -691,8 +703,12 @@ class RunCoordinator:
             )
             if adapter is None:
                 raise PipelineError("no reviewed adapter executes this study's realization")
-            policy = adapter.native_policy() if adapter is opensim else SQUAT_POLICY
-            descriptor = adapter.native_descriptor() if adapter is opensim else SQUAT_DESCRIPTOR
+            if _is_opensim_adapter(adapter):
+                policy = adapter.native_policy()
+                descriptor = adapter.native_descriptor()
+            else:
+                policy = SQUAT_POLICY
+                descriptor = SQUAT_DESCRIPTOR
             supervised = execute_preflighted(
                 admission,
                 cancel_event=progress.cancel,

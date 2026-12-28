@@ -52,6 +52,8 @@ class RunService(Protocol):
 
     def opensim_view(self, workspace: object, run_id: str) -> dict[str, Any]: ...
 
+    def inverse_dynamics_view(self, workspace: object, run_id: str) -> dict[str, Any]: ...
+
     def recording(self, workspace: object, run_id: str) -> dict[str, Any]: ...
 
     def model(self, workspace: object, run_id: str) -> dict[str, Any]: ...
@@ -339,6 +341,29 @@ class OpenSimRunResponse(ApiModel):
     series: tuple[OpenSimSeries, ...]
 
 
+class OpenSimInverseDynamicsRunResponse(ApiModel):
+    run_id: str
+    status: Literal["verified"]
+    rows: int
+    sample_period_s: float
+    duration_s: float
+    claim: str
+    limitations: tuple[str, ...]
+    execution_evidence_digest: str | None
+    derived_evidence_digest: str | None
+    trajectory_sha256: str
+    configuration: dict[str, float]
+    model: dict[str, Any]
+    kinematics: dict[str, Any]
+    external_loads: dict[str, Any]
+    differentiation: dict[str, Any]
+    calibration: dict[str, Any]
+    solver: dict[str, Any]
+    summary: dict[str, float]
+    channels: tuple[OpenSimChannel, ...]
+    series: tuple[OpenSimSeries, ...]
+
+
 def _service(request: Request) -> RunService:
     service = getattr(request.app.state, RUN_SERVICE_ATTRIBUTE, None)
     if service is None:
@@ -576,6 +601,27 @@ def run_opensim_route(
     workspace = _workspace(registry, workspace_id)
     service = _service(request)
     return OpenSimRunResponse(**_call(service.opensim_view, workspace, run_id))
+
+
+@run_router.get(
+    "/workspaces/{workspace_id}/runs/{run_id}/inverse-dynamics",
+    response_model=OpenSimInverseDynamicsRunResponse,
+    responses=_RESPONSES,
+)
+def run_inverse_dynamics_route(
+    workspace_id: str,
+    run_id: str,
+    registry: RegisteredWorkspace,
+    request: Request,
+    response: Response,
+) -> OpenSimInverseDynamicsRunResponse:
+    """The verified OpenSim inverse-dynamics model, inputs, canonical channels and samples."""
+    response.headers["Cache-Control"] = "no-store"
+    workspace = _workspace(registry, workspace_id)
+    service = _service(request)
+    return OpenSimInverseDynamicsRunResponse(
+        **_call(service.inverse_dynamics_view, workspace, run_id)
+    )
 
 
 @run_router.get(

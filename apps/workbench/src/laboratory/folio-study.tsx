@@ -22,6 +22,7 @@ import {
   apiQueryKeys,
   cancelRunOptions,
   preflightRunOptions,
+  runListOptions,
   runProgressOptions,
   startRunOptions,
   studyCatalogueOptions,
@@ -49,6 +50,7 @@ import {
   toDisplay,
 } from "./configuration";
 import { useLabData } from "./data";
+import { OPEN_SIM_INVERSE_DYNAMICS_REALIZATION_ID } from "./inverse-dynamics";
 import { OPEN_SIM_REALIZATION_ID } from "./kinematics";
 import { formatNumber, shortDigest } from "./series";
 import { sameRef } from "./sources";
@@ -438,6 +440,18 @@ function ExecutionCard({ workspaceId, study, draft }: { workspaceId: string; stu
     }
   }, [finished, queryClient, workspaceId]);
 
+  const launchRun = () => {
+    // The previous run's progress is not this one's.
+    cancel.reset();
+    setActiveRun(null);
+    start.mutate(request, {
+      onSuccess: (started) => {
+        setActiveRun(started.run_id);
+        void queryClient.invalidateQueries({ queryKey: apiQueryKeys.runs(workspaceId) });
+      },
+    });
+  };
+
   return (
     <section className="lab-card lab-exec-card" aria-labelledby="exec-title">
       <h2 id="exec-title" className="lab-card-title lab-display">
@@ -458,17 +472,7 @@ function ExecutionCard({ workspaceId, study, draft }: { workspaceId: string; stu
           className="lab-action lab-action-primary"
           disabled={!canExecute}
           title={canExecute ? undefined : "Execution is offered for a configuration that has just preflighted as ready."}
-          onClick={() => {
-            // The previous run's progress is not this one's.
-            cancel.reset();
-            setActiveRun(null);
-            start.mutate(request, {
-              onSuccess: (started) => {
-                setActiveRun(started.run_id);
-                void queryClient.invalidateQueries({ queryKey: apiQueryKeys.runs(workspaceId) });
-              },
-            });
-          }}
+          onClick={launchRun}
         >
           {start.isPending ? "Starting…" : "Execute run"}
         </button>
@@ -503,7 +507,14 @@ function ExecutionCard({ workspaceId, study, draft }: { workspaceId: string; stu
         </p>
       ) : null}
       {activeRunId !== null ? (
-        <RunProgressView runId={activeRunId} study={study} progress={progress.data} error={progress.error} />
+        <RunProgressView
+          runId={activeRunId}
+          study={study}
+          progress={progress.data}
+          error={progress.error}
+          onRetry={launchRun}
+          canRetry={canExecute}
+        />
       ) : null}
     </section>
   );
@@ -615,19 +626,27 @@ function RunProgressView({
   study,
   progress,
   error,
+  onRetry,
+  canRetry,
 }: {
   runId: string;
   study: CatalogueStudy;
   progress: RunProgressResponse | undefined;
   error: unknown;
+  onRetry: () => void;
+  canRetry: boolean;
 }) {
   const setRecording = useLaboratoryStore((state) => state.setRecording);
   const setFolio = useLaboratoryStore((state) => state.setFolio);
   const inspectEvidence = useLaboratoryStore((state) => state.inspectEvidence);
   const openOpenSim = useLaboratoryStore((state) => state.openOpenSim);
+  const openInverseDynamics = useLaboratoryStore((state) => state.openInverseDynamics);
   const openSim = study.realization.identifier === OPEN_SIM_REALIZATION_ID;
+  const inverseDynamics =
+    study.realization.identifier === OPEN_SIM_INVERSE_DYNAMICS_REALIZATION_ID;
   const { entries } = useLabData();
   const entry = entries.find((candidate) => sameRef(candidate.ref, { source: "run", id: runId }));
+  const canOpen = openSim || inverseDynamics ? progress?.state === "completed" : entry?.playable === true;
   if (progress === undefined) {
     return (
       <div className="lab-progress" aria-live="polite">
@@ -665,12 +684,25 @@ function RunProgressView({
       ) : null}
       {terminal ? (
         <div className="lab-exec-actions">
+          {progress.state !== "completed" ? (
+            <button
+              type="button"
+              className="lab-action"
+              disabled={!canRetry}
+              onClick={onRetry}
+            >
+              Retry run
+            </button>
+          ) : null}
           <button
             type="button"
             className="lab-action lab-action-primary"
-            disabled={entry?.playable !== true}
+            disabled={!canOpen}
             onClick={() => {
-              if (openSim) {
+              if (inverseDynamics) {
+                openInverseDynamics(runId);
+                setFolio("inverse-dynamics");
+              } else if (openSim) {
                 openOpenSim(runId);
                 setFolio("opensim");
               } else {
@@ -713,13 +745,30 @@ function counts(run: RunEntry, kind: "verification" | "metrics" | "checks"): Rea
 }
 
 function RunsRegister({ workspaceId, study }: { workspaceId: string; study: CatalogueStudy | undefined }) {
-  const { entries, ref } = useLabData();
+  const { client, entries, ref } = useLabData();
   const setRecording = useLaboratoryStore((state) => state.setRecording);
   const setCompare = useLaboratoryStore((state) => state.setCompare);
   const setFolio = useLaboratoryStore((state) => state.setFolio);
   const inspectEvidence = useLaboratoryStore((state) => state.inspectEvidence);
   const openOpenSim = useLaboratoryStore((state) => state.openOpenSim);
-  const runs = useMemo(() => entries.filter((entry) => entry.run !== null), [entries]);
+  const openInverseDynamics = useLaboratoryStore((state) => state.openInverseDynamics);
+  const runsQuery = useQuery({
+    ...(LIVE_WORKSPACE_RUN_API_AVAILABLE
+      ? runListOptions(client, workspaceId)
+      : {
+          queryKey: apiQueryKeys.runs(workspaceId),
+          queryFn: (): Promise<{ runs: RunEntry[] }> =>
+            Promise.reject(new Error("workspace-run reads are unavailable")),
+          enabled: false,
+        }),
+    enabled: LIVE_WORKSPACE_RUN_API_AVAILABLE,
+  });
+  const runs = useMemo(() => {
+    if (runsQuery.data !== undefined) {
+      return runsQuery.data.runs;
+    }
+    return entries.flatMap((entry) => (entry.run === null ? [] : [entry.run]));
+  }, [runsQuery.data, entries]);
   return (
     <section className="lab-card lab-runs-card" aria-labelledby="runs-title">
       <h2 id="runs-title" className="lab-card-title lab-display">
@@ -753,11 +802,22 @@ function RunsRegister({ workspaceId, study }: { workspaceId: string; study: Cata
             </tr>
           </thead>
           <tbody>
-            {runs.map((entry) => {
-              const run = entry.run as RunEntry;
+            {runs.map((run) => {
+              const entry = entries.find((candidate) =>
+                sameRef(candidate.ref, { source: "run", id: run.run_id }),
+              );
+              const runRef = { source: "run" as const, id: run.run_id };
               const openSim = run.realization_id === OPEN_SIM_REALIZATION_ID;
+              const inverseDynamics = run.realization_id === OPEN_SIM_INVERSE_DYNAMICS_REALIZATION_ID;
+              const canOpen =
+                openSim || inverseDynamics ? run.status === "verified" : entry?.playable === true;
+              const canCompare =
+                entry?.playable === true &&
+                !openSim &&
+                !inverseDynamics &&
+                !sameRef(runRef, ref);
               return (
-                <tr key={run.run_id} data-status={run.status} data-selected={sameRef(entry.ref, ref)}>
+                <tr key={run.run_id} data-status={run.status} data-selected={sameRef(runRef, ref)}>
                   <th scope="row">
                     <code>{run.run_id}</code>
                     <small>{run.case_id || "—"}</small>
@@ -778,25 +838,28 @@ function RunsRegister({ workspaceId, study }: { workspaceId: string; study: Cata
                   <td className="lab-runs-actions">
                     <button
                       type="button"
-                      disabled={!entry.playable}
+                      disabled={!canOpen}
                       onClick={() => {
-                        if (openSim) {
+                        if (inverseDynamics) {
+                          openInverseDynamics(run.run_id);
+                          setFolio("inverse-dynamics");
+                        } else if (openSim) {
                           openOpenSim(run.run_id);
                           setFolio("opensim");
                         } else {
-                          setRecording(entry.ref);
+                          setRecording(runRef);
                           setFolio("laboratory");
                         }
                       }}
-                      aria-label={`Play ${run.run_id}`}
+                      aria-label={`${openSim || inverseDynamics ? "Open" : "Play"} ${run.run_id}`}
                     >
-                      {openSim ? "Open" : "Play"}
+                      {openSim || inverseDynamics ? "Open" : "Play"}
                     </button>
                     <button
                       type="button"
-                      disabled={!entry.playable || openSim || sameRef(entry.ref, ref)}
+                      disabled={!canCompare}
                       onClick={() => {
-                        setCompare(entry.ref);
+                        setCompare(runRef);
                         setFolio("analysis");
                       }}
                       aria-label={`Compare with ${run.run_id}`}

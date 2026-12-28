@@ -199,7 +199,10 @@ def test_only_the_opensim_adapter_engine_module_imports_the_engine() -> None:
         for path in sorted(OPEN_SIM_ADAPTER_PACKAGE.rglob("*.py"))
         if _simulator_imports(path)
     }
-    assert importers == {"engine.py": {"opensim"}}
+    assert importers == {
+        "engine.py": {"opensim"},
+        "inverse_dynamics/engine.py": {"opensim"},
+    }
 
 
 def test_declared_dependencies_exclude_simulators_and_control_plane_services() -> None:

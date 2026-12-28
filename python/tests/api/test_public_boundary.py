@@ -532,6 +532,7 @@ def test_the_openapi_document_publishes_exactly_the_versioned_routes() -> None:
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/cancel",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/evidence",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/frames/{{group}}",
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/inverse-dynamics",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/model",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/opensim",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/progress",
@@ -600,6 +601,11 @@ def test_the_openapi_document_types_every_success_response() -> None:
     assert response_of(
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/opensim", "get"
     )["content"]["application/json"]["schema"]["$ref"].endswith("/OpenSimRunResponse")
+    assert response_of(
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/inverse-dynamics", "get"
+    )["content"]["application/json"]["schema"]["$ref"].endswith(
+        "/OpenSimInverseDynamicsRunResponse"
+    )
     assert response_of(f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/artifacts", "get")["content"][
         "application/json"
     ]["schema"]["$ref"].endswith("/WorkspaceDiscoveryResponse")
@@ -617,6 +623,7 @@ def test_the_openapi_document_types_every_success_response() -> None:
         "LaboratoryModelResponse",
         "LaboratoryRecordingResponse",
         "OpenSimRunResponse",
+        "OpenSimInverseDynamicsRunResponse",
         "ErrorResponse",
     } <= set(schemas)
 
