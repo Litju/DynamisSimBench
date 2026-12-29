@@ -14,9 +14,12 @@ import { createRoot } from "react-dom/client";
 
 import { createWorkbenchQueryClient } from "./query/client";
 import { createAppRouter } from "./router";
+import { guardDocumentNavigation } from "./session/navigation";
 import { SessionProvider } from "./session/provider";
 import "./styles.css";
 import "./studio.css";
+
+guardDocumentNavigation();
 
 const container = document.getElementById("root");
 if (container === null) {

@@ -1,3 +1,4 @@
+import { devHeaders } from "./dev-headers.ts";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
@@ -18,6 +19,7 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    headers: devHeaders,
   },
   // The laboratory's two large dependencies are reached only through lazy imports. Bundling
   // them when the server starts keeps the dev server from discovering them mid-session and

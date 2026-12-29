@@ -264,6 +264,7 @@ export function createApiClient(
         },
         body: init.body,
         credentials: "omit",
+        redirect: "error",
         cache: "no-store",
         ...(init.signal === undefined ? {} : { signal: init.signal }),
       });
@@ -300,6 +301,7 @@ export function createApiClient(
         method: "GET",
         headers: { Accept: mediaType, Authorization: authorization },
         credentials: "omit",
+        redirect: "error",
         cache: "no-store",
         ...(signal === undefined ? {} : { signal }),
       });
@@ -547,6 +549,7 @@ export function createApiClient(
             Authorization: authorization,
           },
           credentials: "omit",
+          redirect: "error",
           cache: "no-store",
           signal,
         });

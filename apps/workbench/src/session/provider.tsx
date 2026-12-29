@@ -64,6 +64,21 @@ function initialSession(source: SessionSource): WorkbenchSession {
       { phase: "unavailable" };
 }
 
+// Each desktop document owns one sidecar. A second port needs a new document:
+// CSP policies intersect and cannot be replaced to expand access on reconnect.
+let pinnedOrigin: string | undefined;
+
+function pinConnection(origin: string): boolean {
+  if (pinnedOrigin !== undefined) return pinnedOrigin === origin;
+  const policy = document.createElement("meta");
+  policy.httpEquiv = "Content-Security-Policy";
+  const dev = import.meta.env.DEV ? " 'self' ws://localhost:5173" : "";
+  policy.content = `connect-src ipc: http://ipc.localhost ${origin}${dev}`;
+  document.head.append(policy);
+  pinnedOrigin = origin;
+  return true;
+}
+
 export function SessionProvider({
   queryClient,
   source,
@@ -82,9 +97,22 @@ export function SessionProvider({
   // the decision to discard the cache has to be taken at the moment the session changes —
   // before React renders the new one — and a state updater is not a place for a side effect.
   const current = useRef(session);
+  const reloading = useRef(false);
 
   useEffect(() => {
     const stop = resolvedSource.start((next) => {
+      if (reloading.current) return;
+      if (next.phase === "ready" && !pinConnection(next.api.origin)) {
+        // Retire this document before accepting a replacement on another port.
+        // The next document obtains its own bootstrap directly from the shell.
+        reloading.current = true;
+        const retired: WorkbenchSession = { phase: "failed", failure: null, restartRequired: true };
+        current.current = retired;
+        discardServerState(queryClient);
+        setSession(retired);
+        globalThis.location.reload();
+        return;
+      }
       const previous = current.current;
       if (sessionsMatch(previous, next)) {
         return;
