@@ -21,16 +21,17 @@ using the already-qualified isolated `python/worker-opensim` environment (`uv.lo
   realizations.
 - two qualified factors:
   - `f.opensim.ms-activation-exponent` (`q.opensim.ms-activation-exponent`, unit `1`):
-    qualified range `[1.5, 3]`, nominal `2`; exponent of the minimum-effort recruitment
-    objective. Values below `1.5` are outside the qualified domain: the bounded least-norm
-    KKT oracle requires a differentiable objective (`exponent > 1`) and OpenSim
-    `StaticOptimization` failed the post-hoc KKT bound at `1.3` and `1.4` on this fixture,
-    so `1.0`–`1.49` are rejected at configuration/engine validation before any solve.
+    qualified range `[1.75, 3]`, nominal `2`; exponent of the minimum-effort recruitment
+    objective. Values below `1.75` are outside the qualified domain: the bounded least-norm
+    KKT oracle requires a differentiable objective (`exponent > 1`), OpenSim
+    `StaticOptimization` failed the post-hoc KKT bound at `1.3`–`1.5` on this fixture
+    (exponent `1.5` passed on Windows but exceeded the bound on Linux), so values below
+    `1.75` are rejected at configuration/engine validation before any solve.
   - `f.opensim.ms-reserve-optimal-force` (`q.opensim.ms-reserve-optimal-force`, unit `N*m`):
     qualified range `[5, 35] N*m`, nominal `20 N*m`; common optimal generalized force of the
     three ideal reserve actuators.
   Study presets: `nominal` (exponent `2`, reserve `20 N*m`), `low-activation-exponent`
-    (`1.5`), `high-activation-exponent` (`3.0`), `limited-reserves` (`5 N*m`),
+    (`1.75`), `high-activation-exponent` (`3.0`), `limited-reserves` (`5 N*m`),
     `amplified-reserves` (`35 N*m`). Each preset has its own exact pinned protected profile.
 - five content-addressed fixture assets pinned by SHA-256 in
   `adapters/opensim/musculoskeletal/contract.py` and admitted as workspace source assets:
@@ -49,7 +50,7 @@ using the already-qualified isolated `python/worker-opensim` environment (`uv.lo
     named `ground_force` on `foot`, force and point expressed in `ground`, identifiers
     `ground_force_v`, `ground_force_p`, `ground_torque_`);
   - subject metadata `assets/ms_subject_metadata.json`
-    (`423ad586699d26bbc77da809c25c4a797e03570688251cfb4acb7f5738bfe3f6`): modality,
+    (`4c68a7c18c62f360bd9c4635de11edf1e016b8c406f724076ea33b1ab31a3845`): modality,
     rights, units, frames, conventions, calibration, synchronization, muscle geometry,
     Hill-type force-length/velocity assumptions, method versions, recruitment objective,
     constraints, convergence settings, reserve treatment, identifiability, joint-reaction
@@ -260,10 +261,11 @@ physiological validity claim.
   empirical validation is claimed.
 - **Applicability domain**: one synthetic 2.0 s, 100 Hz (201-frame) planar-leg trial with
   one ground-frame external force/moment/CoP waveform assigned to the foot, one 8-muscle
-  + 3-reserve Thelen2003 model, activation exponent factor in `[1.5, 3]` and reserve optimal
-  force factor in `[5, 35] N*m`. The exponent lower bound `1.5` excludes the non-differentiable
-  L1 endpoint and the lower values at which OpenSim static optimization failed the post-hoc
-  KKT bound; the reserve upper bound `35 N*m` excludes higher settings that triggered
+  + 3-reserve Thelen2003 model, activation exponent factor in `[1.75, 3]` and reserve optimal
+  force factor in `[5, 35] N*m`. The exponent lower bound `1.75` excludes the
+  non-differentiable L1 endpoint and the lower values at which OpenSim static optimization
+  failed the post-hoc KKT bound on Windows or Linux (`1.75` and the other four presets pass
+  on both platforms); the reserve upper bound `35 N*m` excludes higher settings that triggered
   OpenSim 4.6 Thelen muscle fiber-equilibrium nonconvergence on this synthetic trial (for
   example `39` and `40 N*m` at frame 149). Isolated interior factor combinations can also
   trigger that OpenSim equilibrium refusal (for example activation exponent `1.9` at the
@@ -284,17 +286,17 @@ supervisor route, not the unprotected shortcut. The recorded artifact is
   fixture assets are supplied only through the verified input view), network and
   runtime-write probes expected; input view and runtime snapshot unchanged before/after;
 - sealed execution evidence digest:
-  `558dbdc885c4ea4a3cc5ace97ac7b3e8aa87a8f5139dbc97de41e08f62a7fc69`;
+  `d3f0d39246fd654f25159eca4b12de6396807547167c560ac5e1558ade726af9`;
 - verification outcome: `verified`; producer completed; process tree empty; stdin delivered;
   schema `dynamisbench.opensim.musculoskeletal.native-output/1`;
-  admission binding digest `6f6703b49437918b299a688642e595733b42ceac498b96cfdc3aecceb80ffea6`;
+  admission binding digest `5eb33b9f0285f76ab2638f22ca4aecabf1289bd0845086b9ae3f285343315f7c`;
 - runtime closure digest:
-  `bab90e4330f9b630fadd612cddb41bff9cd25ed0892afdb57c1051ab39d09fb6`;
+  `daf404e70a033bbba0422078e34bfc654ce989fce7859a9dd7d37df31ef38cf4`;
   view before/after digest:
-  `93263d273dad4877d12f4bf3a8d1ba0377bf3b526c80903c1d06b87b5a2422b4`
+  `2b13459594f8f12328f88dc54765ce61d2dd0a6852c2fd7ccc797b7df1ed8166`
   (identical before and after the run);
 - adapter implementation digest:
-  `59b522c8d28fc1c0f9e11263140ac744faa21f64615604b7e982960a4d3f2db8`;
+  `5e5106c189d57c98b35b7be625beef0da290a2a8872cc2ca22fcf1a1f74abfdd`;
 - native trajectory digest (`samples.parquet`):
   `9137491dba7f5e283c943e56e5d876475f38aaba50dad5025945c9a6e2e67ad5`;
   rows 201, sample period 0.01 s, duration 2.0 s, 302 columns;
@@ -326,8 +328,8 @@ supervisor route, not the unprotected shortcut. The recorded artifact is
   through the real engine in the worker tests (all five execute with the declared criteria);
 - negative tests cover absent external loads, missing/extra assets, non-finite kinematics
   and loads, off-grid and desynchronized times, wrong external-load body/XML assignment,
-  changed model/mass bytes, non-finite values, out-of-range factors (exponent below 1.5 or
-  above 3, including exactly 1.0 and 1.4; reserve below 5 or above 35), and forced
+  changed model/mass bytes, non-finite values, out-of-range factors (exponent below 1.75 or
+  above 3, including exactly 1.0 and 1.7; reserve below 5 or above 35), and forced
   oracle-residual violations that exercise the refusal branches, and a test-only
   one-iteration OpenSim optimizer cap that produces a real unconverged iterate which the
   post-hoc residual guard refuses (the engine raises rather than returning a forced

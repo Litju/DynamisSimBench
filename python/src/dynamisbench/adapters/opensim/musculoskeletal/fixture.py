@@ -593,7 +593,7 @@ def metadata_object() -> dict[str, Any]:
                     "reserve actuators) at each frame, squared at the nominal activation "
                     "exponent 2; the activation exponent is a declared qualified factor"
                 ),
-                "activation_exponent_range": [1.5, 3.0],
+                "activation_exponent_range": [1.75, 3.0],
                 "activation_exponent_nominal": 2.0,
                 "constraints": (
                     "at each frame, the generalized accelerations produced by the actuators "

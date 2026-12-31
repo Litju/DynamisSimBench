@@ -107,7 +107,7 @@ def test_configuration_validation_and_presets() -> None:
             "f.opensim.ms-reserve-optimal-force": 20.0,
         },
         "low-exponent": {
-            "f.opensim.ms-activation-exponent": 1.5,
+            "f.opensim.ms-activation-exponent": 1.75,
             "f.opensim.ms-reserve-optimal-force": 20.0,
         },
         "high-exponent": {
@@ -149,7 +149,7 @@ def test_configuration_validation_and_presets() -> None:
                 "extra": 1.0,
             }
         )
-    for exponent in (0.5, 1.0, 1.4):
+    for exponent in (0.5, 1.0, 1.5, 1.7, 1.74):
         with pytest.raises(pins.OpenSimAuthorityError):
             case.configuration_from_values(
                 {
@@ -159,7 +159,7 @@ def test_configuration_validation_and_presets() -> None:
             )
     assert {domain.factor_id: domain for domain in pins.FACTOR_DOMAINS}[
         "f.opensim.ms-activation-exponent"
-    ].lower == 1.5
+    ].lower == 1.75
     with pytest.raises(pins.OpenSimAuthorityError):
         case.configuration_from_values(
             {

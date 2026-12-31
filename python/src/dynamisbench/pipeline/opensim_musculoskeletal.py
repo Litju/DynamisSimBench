@@ -110,7 +110,7 @@ FACTOR_DISPLAY: Final[dict[str, str]] = {
 }
 STUDY_PRESETS: Final[dict[str, dict[str, float]]] = {
     "nominal": {},
-    "low-activation-exponent": {"f.opensim.ms-activation-exponent": 1.5},
+    "low-activation-exponent": {"f.opensim.ms-activation-exponent": 1.75},
     "high-activation-exponent": {"f.opensim.ms-activation-exponent": 3.0},
     "limited-reserves": {"f.opensim.ms-reserve-optimal-force": 5.0},
     "amplified-reserves": {"f.opensim.ms-reserve-optimal-force": 35.0},
