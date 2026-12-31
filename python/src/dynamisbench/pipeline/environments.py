@@ -19,13 +19,19 @@ from typing import Any
 import dynamisbench
 from dynamisbench.execution.environment import WorkerCommand, WorkerEnvironmentManifest
 from dynamisbench.execution.protected_squat_profile import measure_squat_worker_identity
-from dynamisbench.pipeline import opensim, opensim_inverse_dynamics, squat
+from dynamisbench.pipeline import (
+    opensim,
+    opensim_inverse_dynamics,
+    opensim_musculoskeletal,
+    squat,
+)
 from dynamisbench.planning.authority import ResolvedEnvironmentRef
 
 __all__ = [
     "EnvironmentSelection",
     "WorkerEnvironments",
     "default_opensim_inverse_dynamics_worker_program",
+    "default_opensim_musculoskeletal_worker_program",
     "default_opensim_worker_program",
     "default_worker_program",
 ]
@@ -52,6 +58,11 @@ def default_opensim_inverse_dynamics_worker_program() -> Path:
     return default_opensim_worker_program()
 
 
+def default_opensim_musculoskeletal_worker_program() -> Path:
+    """The musculoskeletal realization uses the same isolated worker-opensim environment."""
+    return default_opensim_worker_program()
+
+
 @dataclass(frozen=True, slots=True)
 class EnvironmentSelection:
     """A probed environment: the admitted manifest and the identity the worker reported."""
@@ -72,6 +83,7 @@ class WorkerEnvironments:
             squat.ADAPTER_ID: Path(os.path.abspath(selected)),
             opensim.ADAPTER_ID: Path(os.path.abspath(selected_opensim)),
             opensim_inverse_dynamics.ADAPTER_ID: Path(os.path.abspath(selected_opensim)),
+            opensim_musculoskeletal.ADAPTER_ID: Path(os.path.abspath(selected_opensim)),
         }
         self._lock = threading.Lock()
         self._cache: dict[tuple[str, str, float], EnvironmentSelection] = {}
@@ -90,6 +102,11 @@ class WorkerEnvironments:
     def opensim_inverse_dynamics_program(self) -> Path:
         """The isolated OpenSim worker interpreter for the inverse-dynamics realization."""
         return self._programs[opensim_inverse_dynamics.ADAPTER_ID]
+
+    @property
+    def opensim_musculoskeletal_program(self) -> Path:
+        """The isolated OpenSim worker interpreter for the musculoskeletal realization."""
+        return self._programs[opensim_musculoskeletal.ADAPTER_ID]
 
     def program_for(self, adapter_id: str) -> Path:
         try:
@@ -166,6 +183,24 @@ class WorkerEnvironments:
                     arguments=opensim_inverse_dynamics.WORKER_ARGUMENTS,
                 ),
                 timeout_seconds=opensim_inverse_dynamics.TIMEOUT_SECONDS,
+            )
+        elif adapter_id == opensim_musculoskeletal.ADAPTER_ID:
+            from dynamisbench.adapters.opensim.musculoskeletal.protected_profile import (
+                measure_musculoskeletal_worker_identity,
+            )
+
+            identity = measure_musculoskeletal_worker_identity(program)
+            manifest = WorkerEnvironmentManifest(
+                environment=environment,
+                adapter=opensim_musculoskeletal.adapter_identity(
+                    str(identity["implementation_digest"]),
+                    engine_version=str(identity["engine_version"]),
+                ),
+                command=WorkerCommand(
+                    program=str(program),
+                    arguments=opensim_musculoskeletal.WORKER_ARGUMENTS,
+                ),
+                timeout_seconds=opensim_musculoskeletal.TIMEOUT_SECONDS,
             )
         else:
             raise ValueError(f"no identity probe for adapter {adapter_id!r}")

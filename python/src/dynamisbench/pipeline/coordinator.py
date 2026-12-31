@@ -54,7 +54,12 @@ from dynamisbench.execution.protected_squat_profile import (
 )
 from dynamisbench.identity import semantic_sha256
 from dynamisbench.materialization import MaterializationError
-from dynamisbench.pipeline import opensim, opensim_inverse_dynamics, squat
+from dynamisbench.pipeline import (
+    opensim,
+    opensim_inverse_dynamics,
+    opensim_musculoskeletal,
+    squat,
+)
 from dynamisbench.pipeline.authority import WorkspaceAuthority, load_workspace_authority
 from dynamisbench.pipeline.derivation import DerivationError, derive_run
 from dynamisbench.pipeline.environments import EnvironmentSelection, WorkerEnvironments
@@ -171,11 +176,17 @@ def _adapter_for(identifier: str, version: str) -> Any | None:
         return opensim
     if opensim_inverse_dynamics.supports_realization(identifier, version):
         return opensim_inverse_dynamics
+    if opensim_musculoskeletal.supports_realization(identifier, version):
+        return opensim_musculoskeletal
     return None
 
 
 def _is_opensim_adapter(adapter: Any) -> bool:
-    return adapter is opensim or adapter is opensim_inverse_dynamics
+    return (
+        adapter is opensim
+        or adapter is opensim_inverse_dynamics
+        or adapter is opensim_musculoskeletal
+    )
 
 
 def _adapter_platform_tag(adapter: Any) -> str:

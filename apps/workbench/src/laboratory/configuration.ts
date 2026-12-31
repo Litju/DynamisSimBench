@@ -19,6 +19,7 @@ const RADIANS_PER_DEGREE = Math.PI / 180;
 export const DISPLAY_UNITS: Record<FactorDisplay, string> = {
   degree: "°",
   millisecond: "ms",
+  "newton-metre": "N·m",
   second: "s",
   unitless: "",
 };
@@ -30,6 +31,7 @@ export function toDisplay(display: FactorDisplay, value: number): number {
       return value * DEGREES_PER_RADIAN;
     case "millisecond":
       return value * 1000;
+    case "newton-metre":
     case "second":
     case "unitless":
       return value;
@@ -43,6 +45,7 @@ export function fromDisplay(display: FactorDisplay, value: number): number {
       return value * RADIANS_PER_DEGREE;
     case "millisecond":
       return value / 1000;
+    case "newton-metre":
     case "second":
     case "unitless":
       return value;

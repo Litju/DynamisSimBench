@@ -11,7 +11,16 @@ import { create } from "zustand";
 import { advance, frameAt } from "./series";
 import { sameRef, type RecordingRef } from "./sources";
 
-export const FOLIOS = ["study", "laboratory", "atlas", "analysis", "record", "opensim", "inverse-dynamics"] as const;
+export const FOLIOS = [
+  "study",
+  "laboratory",
+  "atlas",
+  "analysis",
+  "record",
+  "opensim",
+  "inverse-dynamics",
+  "musculoskeletal",
+] as const;
 export type Folio = (typeof FOLIOS)[number];
 
 /** Each folio's numeral and name, as the folio tabs and the shell's Modules menu show them. */
@@ -23,6 +32,7 @@ export const FOLIO_LABELS: Record<Folio, { readonly numeral: string; readonly la
   record: { numeral: "V", label: "Evidence" },
   opensim: { numeral: "VI", label: "OpenSim" },
   "inverse-dynamics": { numeral: "VII", label: "Inverse Dynamics" },
+  musculoskeletal: { numeral: "VIII", label: "Musculoskeletal" },
 };
 
 export const VIEW_PRESETS = ["oblique", "sagittal", "frontal", "plan"] as const;
@@ -91,6 +101,8 @@ export interface LaboratoryState {
   readonly opensimRunId: string | null;
   /** The verified OpenSim inverse-dynamics run shown in the inverse-dynamics folio. */
   readonly inverseDynamicsRunId: string | null;
+  /** The verified OpenSim musculoskeletal run shown in the musculoskeletal folio. */
+  readonly musculoskeletalRunId: string | null;
   /** A run taken off the stage because reading it back no longer verifies, and why. */
   readonly withdrawn: { readonly runId: string; readonly reason: string } | null;
   /** The configuration being prepared, and the run this session last started. */
@@ -125,6 +137,7 @@ export interface LaboratoryState {
   inspectEvidence(runId: string | null): void;
   openOpenSim(runId: string | null): void;
   openInverseDynamics(runId: string | null): void;
+  openMusculoskeletal(runId: string | null): void;
   setDraft(draft: RunDraft | null): void;
   withdraw(runId: string, reason: string, fallback: RecordingRef | null): void;
   dismissWithdrawn(): void;
@@ -168,6 +181,7 @@ export const INITIAL_LABORATORY_STATE = {
   evidenceRunId: null,
   opensimRunId: null,
   inverseDynamicsRunId: null,
+  musculoskeletalRunId: null,
   withdrawn: null,
   draft: null,
   activeRunId: null,
@@ -209,6 +223,7 @@ export const useLaboratoryStore = create<LaboratoryState>((set, get) => ({
         evidenceRunId: null,
         opensimRunId: null,
         inverseDynamicsRunId: null,
+        musculoskeletalRunId: null,
         draft: null,
         activeRunId: null,
         playing: false,
@@ -229,6 +244,8 @@ export const useLaboratoryStore = create<LaboratoryState>((set, get) => ({
   openOpenSim: (opensimRunId) => set({ opensimRunId }),
 
   openInverseDynamics: (inverseDynamicsRunId) => set({ inverseDynamicsRunId }),
+
+  openMusculoskeletal: (musculoskeletalRunId) => set({ musculoskeletalRunId }),
 
   setDraft: (draft) => set({ draft }),
 

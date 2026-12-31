@@ -38,6 +38,11 @@ describe("display conversion", () => {
     expect(fromDisplay("millisecond", 15)).toBe(friction.upper);
   });
 
+  it("shows newton-metre factors as N·m without conversion", () => {
+    expect(toDisplay("newton-metre", 20)).toBe(20);
+    expect(fromDisplay("newton-metre", 35)).toBe(35);
+  });
+
   it("parses only plain numbers", () => {
     expect(parseDisplay(" 95.5 ")).toBe(95.5);
     expect(parseDisplay("−3")).toBe(-3);

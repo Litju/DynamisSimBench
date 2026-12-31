@@ -15,6 +15,10 @@ from dynamisbench.adapters.opensim.inverse_dynamics import (
     native_descriptors as opensim_id_native,
 )
 from dynamisbench.adapters.opensim.inverse_dynamics import pins as opensim_id_pins
+from dynamisbench.adapters.opensim.musculoskeletal import (
+    native_descriptors as opensim_ms_native,
+)
+from dynamisbench.adapters.opensim.musculoskeletal import pins as opensim_ms_pins
 from dynamisbench.evaluation.records import (
     ASSESSMENT_SCHEMA,
     VERIFICATION_SCHEMA,
@@ -32,7 +36,12 @@ from dynamisbench.evidence.sealed import VerificationResult
 from dynamisbench.execution.native_contract import NativeVerification
 from dynamisbench.identity import canonical_semantic_bytes
 from dynamisbench.materialization import canonical_input_manifest_bytes, parse_input_manifest
-from dynamisbench.pipeline import opensim, opensim_inverse_dynamics, squat
+from dynamisbench.pipeline import (
+    opensim,
+    opensim_inverse_dynamics,
+    opensim_musculoskeletal,
+    squat,
+)
 from dynamisbench.workspace import Workspace
 
 __all__ = [
@@ -55,6 +64,7 @@ _DERIVATION_SOURCES: Final = (
     ("dynamisbench.pipeline", "squat.py"),
     ("dynamisbench.pipeline", "opensim.py"),
     ("dynamisbench.pipeline", "opensim_inverse_dynamics.py"),
+    ("dynamisbench.pipeline", "opensim_musculoskeletal.py"),
     ("dynamisbench.pipeline", "derivation.py"),
     ("dynamisbench.pipeline", "reading.py"),
     ("dynamisbench.adapters.opensim", "case.py"),
@@ -64,6 +74,11 @@ _DERIVATION_SOURCES: Final = (
     ("dynamisbench.adapters.opensim.inverse_dynamics", "fixture.py"),
     ("dynamisbench.adapters.opensim.inverse_dynamics", "motion.py"),
     ("dynamisbench.adapters.opensim.inverse_dynamics", "native_descriptors.py"),
+    ("dynamisbench.adapters.opensim.musculoskeletal", "analytic.py"),
+    ("dynamisbench.adapters.opensim.musculoskeletal", "case.py"),
+    ("dynamisbench.adapters.opensim.musculoskeletal", "fixture.py"),
+    ("dynamisbench.adapters.opensim.musculoskeletal", "motion.py"),
+    ("dynamisbench.adapters.opensim.musculoskeletal", "native_descriptors.py"),
 )
 
 
@@ -270,10 +285,33 @@ def derive_run(
         adapter = opensim
     elif record_schema == opensim_id_native.RECORD_SCHEMA:
         adapter = opensim_inverse_dynamics
+    elif record_schema == opensim_ms_native.RECORD_SCHEMA:
+        adapter = opensim_musculoskeletal
     else:
         raise DerivationError(
             "the sealed native record declares an adapter schema this derivation does not know"
         )
+    if adapter is opensim_musculoskeletal:
+        sealed_assets = {
+            asset.logical_path: asset.observed_sha256 for asset in parsed_inputs["manifest"].assets
+        }
+        asset_paths = {
+            "model": opensim_ms_pins.MODEL_SOURCE_PATH,
+            "kinematics": opensim_ms_pins.KINEMATICS_SOURCE_PATH,
+            "external_loads": opensim_ms_pins.EXTERNAL_LOADS_SOURCE_PATH,
+            "external_loads_xml": opensim_ms_pins.EXTERNAL_LOADS_XML_SOURCE_PATH,
+            "subject_metadata": opensim_ms_pins.METADATA_SOURCE_PATH,
+        }
+        expected_assets = {key: sealed_assets.get(path) for key, path in asset_paths.items()}
+        if (
+            any(value is None for value in expected_assets.values())
+            or record.get("source_asset_sha256") != expected_assets
+            or str(record.get("model_sha256")) != expected_assets["model"]
+            or str(record.get("metadata_sha256")) != expected_assets["subject_metadata"]
+        ):
+            raise DerivationError(
+                "the musculoskeletal native record does not bind the sealed input assets"
+            )
     if adapter is opensim_inverse_dynamics:
         sealed_assets = {
             asset.logical_path: asset.observed_sha256 for asset in parsed_inputs["manifest"].assets
@@ -333,6 +371,14 @@ def derive_run(
         realization_version = opensim_inverse_dynamics.REALIZATION_VERSION
         environment = str(
             opensim_inverse_dynamics.environment_id_for(opensim_inverse_dynamics.platform_tag())
+        )
+    elif adapter is opensim_musculoskeletal:
+        adapter_id = opensim_musculoskeletal.ADAPTER_ID
+        adapter_version = opensim_musculoskeletal.ADAPTER_VERSION
+        realization_identifier = opensim_musculoskeletal.REALIZATION_ID
+        realization_version = opensim_musculoskeletal.REALIZATION_VERSION
+        environment = str(
+            opensim_musculoskeletal.environment_id_for(opensim_musculoskeletal.platform_tag())
         )
     else:
         adapter_id = squat_pins.ADAPTER_ID

@@ -84,6 +84,7 @@ function stubClient() {
     runEvidence: vi.fn(),
     runOpenSim: vi.fn(),
     runInverseDynamics: vi.fn(),
+    runMusculoskeletal: vi.fn(),
     runRecording: vi.fn(),
     runModel: vi.fn(),
     runFrames: vi.fn(),

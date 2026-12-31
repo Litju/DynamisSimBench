@@ -448,21 +448,28 @@ describe("the laboratory is read-only and lazily loaded", () => {
       expect(source.source).not.toMatch(/\bfetch\s*\(/);
     }
     // Factor values are typed in one place, Study & Runs, and only ever sent as a run request.
-    // The inverse-dynamics folio's two numeric inputs select a local display interval only;
-    // they never carry factor values and never leave the verified read model.
+    // The inverse-dynamics and musculoskeletal folios' two numeric inputs select a local
+    // display interval only; they never carry factor values and never leave the verified read
+    // model.
     const withInputs = laboratory.filter((source) => /<input/.test(source.source)).map((source) => source.path);
     expect(withInputs).toEqual([
       "laboratory/folio-inverse-dynamics.tsx",
+      "laboratory/folio-musculoskeletal.tsx",
       "laboratory/folio-study.tsx",
     ]);
     const study = sourceOf("laboratory/folio-study.tsx");
     expect([...study.matchAll(/type="(\w+)"/g)].map((match) => match[1]).filter((type) => type !== "button")).toEqual(["range", "text"]);
-    const inverseDynamics = sourceOf("laboratory/folio-inverse-dynamics.tsx");
-    expect(
-      [...inverseDynamics.matchAll(/type="(\w+)"/g)]
-        .map((match) => match[1])
-        .filter((type) => type !== "button"),
-    ).toEqual(["number", "number"]);
+    for (const path of [
+      "laboratory/folio-inverse-dynamics.tsx",
+      "laboratory/folio-musculoskeletal.tsx",
+    ]) {
+      const source = sourceOf(path);
+      expect(
+        [...source.matchAll(/type="(\w+)"/g)]
+          .map((match) => match[1])
+          .filter((type) => type !== "button"),
+      ).toEqual(["number", "number"]);
+    }
   });
 });
 
