@@ -202,6 +202,7 @@ def test_only_the_opensim_adapter_engine_module_imports_the_engine() -> None:
     assert importers == {
         "engine.py": {"opensim"},
         "inverse_dynamics/engine.py": {"opensim"},
+        "musculoskeletal/engine.py": {"opensim"},
     }
 
 

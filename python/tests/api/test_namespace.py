@@ -228,6 +228,7 @@ def test_the_published_paths_are_the_versioned_routes() -> None:
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/frames/{{group}}",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/inverse-dynamics",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/model",
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/musculoskeletal",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/opensim",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/progress",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/recording",

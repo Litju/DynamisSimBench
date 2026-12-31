@@ -187,6 +187,13 @@ export const MODULE_GROUPS: readonly ModuleGroup[] = [
         target: { kind: "folio", folio: "inverse-dynamics" },
       },
       {
+        id: "musculoskeletal",
+        label: "Musculoskeletal",
+        availability: "available",
+        note: "OpenSim 4.6 estimated muscle forces, activation analysis and modeled joint reactions with verified run review",
+        target: { kind: "folio", folio: "musculoskeletal" },
+      },
+      {
         id: "extensions",
         label: "Extensions",
         availability: "planned",

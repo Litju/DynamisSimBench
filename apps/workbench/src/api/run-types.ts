@@ -14,7 +14,7 @@
  */
 
 /** How the workbench presents a factor's canonical value (presentation only). */
-export const FACTOR_DISPLAYS = ["degree", "millisecond", "second", "unitless"] as const;
+export const FACTOR_DISPLAYS = ["degree", "millisecond", "newton-metre", "second", "unitless"] as const;
 export type FactorDisplay = (typeof FACTOR_DISPLAYS)[number];
 
 export interface CatalogueFactor {
@@ -510,6 +510,147 @@ export interface OpenSimInverseDynamicsRunResponse {
   readonly calibration: OpenSimInverseDynamicsCalibrationView;
   readonly solver: OpenSimInverseDynamicsSolverView;
   readonly summary: OpenSimInverseDynamicsSummaryView;
+  readonly channels: readonly OpenSimChannel[];
+  readonly series: readonly OpenSimSeries[];
+}
+
+export interface OpenSimMusculoskeletalPathPointView {
+  readonly name: string;
+  readonly body: string;
+  readonly location_m: readonly number[];
+  readonly role?: string;
+}
+
+export interface OpenSimMusculoskeletalMuscleView {
+  readonly name: string;
+  readonly model_type: string;
+  readonly path_points: readonly OpenSimMusculoskeletalPathPointView[];
+  readonly max_isometric_force_n: number;
+  readonly optimal_fiber_length_m: number;
+  readonly tendon_slack_length_m: number;
+  readonly pennation_angle_at_optimal_rad: number;
+  readonly max_contraction_velocity_per_s: number;
+  readonly min_control: number;
+  readonly max_control: number;
+  readonly crosses_coordinates: readonly string[];
+}
+
+export interface OpenSimMusculoskeletalReserveView {
+  readonly name: string;
+  readonly model_type: string;
+  readonly coordinate: string;
+  readonly declared_nominal_optimal_force_nm: number;
+  readonly min_control: number;
+  readonly max_control: number;
+  readonly meaning: string;
+}
+
+export interface OpenSimMethodView {
+  readonly method_id: string;
+  readonly method_version: string;
+  readonly engine_method?: string;
+}
+
+export interface OpenSimMusculoskeletalMethodsView {
+  readonly muscle_force_estimation: OpenSimMethodView;
+  readonly muscle_activation_analysis: OpenSimMethodView;
+  readonly joint_reaction_analysis: OpenSimMethodView;
+  readonly [key: string]: unknown;
+}
+
+export interface OpenSimMusculoskeletalClaimsView {
+  readonly execution_claim: string;
+  readonly claim_limit: string;
+  readonly estimated_vs_measured: string;
+  readonly limitations: readonly string[];
+}
+
+export interface OpenSimMusculoskeletalModelView {
+  readonly schema: string;
+  readonly model_sha256: string;
+  readonly engine: string;
+  readonly engine_version: string;
+  readonly model_name: string;
+  readonly units: Readonly<Record<string, string>>;
+  readonly frames: Readonly<Record<string, string>>;
+  readonly bodies: readonly OpenSimInverseDynamicsBodyView[];
+  readonly coordinates: readonly OpenSimInverseDynamicsCoordinateView[];
+  readonly markers: readonly OpenSimInverseDynamicsMarkerView[];
+  readonly muscles: readonly OpenSimMusculoskeletalMuscleView[];
+  readonly reserves: readonly OpenSimMusculoskeletalReserveView[];
+  readonly methods: OpenSimMusculoskeletalMethodsView;
+  readonly claims: OpenSimMusculoskeletalClaimsView;
+  readonly metadata_sha256: string;
+  readonly claim: string;
+}
+
+export interface OpenSimMusculoskeletalRecruitmentView {
+  readonly method: OpenSimMethodView;
+  readonly activation_exponent: number;
+  readonly reserve_optimal_force_nm: number;
+  readonly objective: string;
+  readonly constraints: string;
+  readonly optimizer: string;
+  readonly convergence_criterion: number;
+  readonly max_iterations: number;
+  readonly muscle_min_control: number;
+  readonly muscle_max_control: number;
+  readonly reserve_min_control: number;
+  readonly reserve_max_control: number;
+  readonly muscle_count: number;
+  readonly joint_moment_constraints: number;
+  readonly moment_arm_rank: number;
+  readonly nullspace_dimension: number;
+  readonly identifiability: string;
+}
+
+export interface OpenSimMusculoskeletalSummaryView {
+  readonly moment_balance_residual_max_nm: number;
+  readonly kkt_optimality_residual_max: number;
+  readonly muscle_force_consistency_residual_max_n: number;
+  readonly muscle_geometry_residual_max_m: number;
+  readonly net_moment_oracle_residual_max_nm: number;
+  readonly joint_reaction_force_residual_max_n: number;
+  readonly joint_reaction_moment_residual_max_nm: number;
+  readonly control_bound_violation_max: number;
+  readonly reserve_fraction_max: number;
+  readonly synchronization_time_error_max_s: number;
+  readonly moment_arm_rank: number;
+  readonly moment_arm_condition_number_min: number;
+  readonly moment_arm_condition_number_max: number;
+  readonly peak_muscle_force_n: number;
+  readonly peak_activation: number;
+  readonly peak_reserve_generalized_force_nm: number;
+  readonly peak_hip_reaction_force_n: number;
+  readonly peak_knee_reaction_force_n: number;
+  readonly peak_ankle_reaction_force_n: number;
+  readonly peak_hip_reaction_moment_nm: number;
+  readonly peak_knee_reaction_moment_nm: number;
+  readonly peak_ankle_reaction_moment_nm: number;
+  readonly peak_kinetic_energy_j: number;
+}
+
+/** `GET /workspaces/{id}/runs/{run}/musculoskeletal` */
+export interface OpenSimMusculoskeletalRunResponse {
+  readonly run_id: string;
+  readonly status: "verified";
+  readonly rows: number;
+  readonly sample_period_s: number;
+  readonly duration_s: number;
+  readonly claim: string;
+  readonly limitations: readonly string[];
+  readonly execution_evidence_digest: string | null;
+  readonly derived_evidence_digest: string | null;
+  readonly trajectory_sha256: string;
+  readonly configuration: Readonly<Record<string, number>>;
+  readonly model: OpenSimMusculoskeletalModelView;
+  readonly kinematics: OpenSimInverseDynamicsKinematicsView;
+  readonly external_loads: OpenSimInverseDynamicsExternalLoadsView;
+  readonly differentiation: OpenSimInverseDynamicsDifferentiationView;
+  readonly calibration: OpenSimInverseDynamicsCalibrationView;
+  readonly methods: OpenSimMusculoskeletalMethodsView;
+  readonly recruitment: OpenSimMusculoskeletalRecruitmentView;
+  readonly summary: OpenSimMusculoskeletalSummaryView;
   readonly channels: readonly OpenSimChannel[];
   readonly series: readonly OpenSimSeries[];
 }

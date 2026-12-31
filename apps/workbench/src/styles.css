@@ -3178,5 +3178,16 @@ a.wb-modules-item[aria-current="page"] .wb-modules-label {
 .lab-id-joint-select, .lab-id-interval-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 8px 0 12px; }
 .lab-id-interval-controls input { width: 100px; }
 .lab-id-joint-select .lab-link-button[aria-pressed="true"] { text-decoration: underline; font-weight: 600; }
+.lab-ms-muscle-line { cursor: pointer; transition: opacity .12s ease; }
+.lab-ms-muscle-line[data-selected="true"] { filter: drop-shadow(0 0 2px rgb(0 0 0 / 35%)); }
+.lab-ms-reaction-arrow { stroke-linecap: round; }
+.lab-opensim-interval { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin: 8px 0 12px; }
+.lab-opensim-interval input { width: 100px; }
+.lab-opensim-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.lab-id-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 16px; margin: 10px 0; }
+.lab-id-metrics div { border-top: 1px solid var(--color-line-2); padding-top: 4px; }
+.lab-id-metrics dt { font-size: 11px; opacity: .75; }
+.lab-id-metrics dd { margin: 0; font-variant-numeric: tabular-nums; }
+.lab-id-limitations { margin: 8px 0 0; padding-left: 18px; font-size: 12px; }
 .lab-compact-table { font-size: 12px; margin-top: 8px; }
 .lab-compact-table small { display: block; opacity: .7; }

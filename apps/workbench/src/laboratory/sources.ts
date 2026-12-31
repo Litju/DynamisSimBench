@@ -16,6 +16,7 @@ import type { LaboratoryIndexResponse, LaboratoryRecordingEntry } from "../api/l
 import type { RunEntry, RunListResponse, RunStatus } from "../api/run-types";
 import { OPEN_SIM_INVERSE_DYNAMICS_REALIZATION_ID } from "./inverse-dynamics";
 import { OPEN_SIM_REALIZATION_ID } from "./kinematics";
+import { OPEN_SIM_MUSCULOSKELETAL_REALIZATION_ID } from "./musculoskeletal";
 
 export type RecordingSource = "dataset" | "run";
 
@@ -95,7 +96,8 @@ export function buildCatalogue(
   for (const run of runs?.runs ?? []) {
     if (
       run.realization_id === OPEN_SIM_REALIZATION_ID ||
-      run.realization_id === OPEN_SIM_INVERSE_DYNAMICS_REALIZATION_ID
+      run.realization_id === OPEN_SIM_INVERSE_DYNAMICS_REALIZATION_ID ||
+      run.realization_id === OPEN_SIM_MUSCULOSKELETAL_REALIZATION_ID
     ) {
       continue;
     }

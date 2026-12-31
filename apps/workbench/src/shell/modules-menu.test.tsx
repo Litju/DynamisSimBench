@@ -58,7 +58,7 @@ describe("the Modules disclosure", () => {
     const { panel } = await openMenu("/");
     const links = within(panel).getAllByRole("link");
 
-    expect(links.map((link) => link.textContent?.split("Reference")[0])).toHaveLength(8);
+    expect(links.map((link) => link.textContent?.split("Reference")[0])).toHaveLength(9);
     expect(within(panel).getByRole("link", { name: /Open workspace/ })).toHaveAttribute(
       "href",
       "/#open-workspace",
@@ -74,6 +74,10 @@ describe("the Modules disclosure", () => {
     expect(within(panel).getByRole("link", { name: /^Inverse Dynamics/ })).toHaveAttribute(
       "href",
       "/laboratory?folio=inverse-dynamics",
+    );
+    expect(within(panel).getByRole("link", { name: /^Musculoskeletal/ })).toHaveAttribute(
+      "href",
+      "/laboratory?folio=musculoskeletal",
     );
 
     for (const name of ["Diagnostics", "Extensions", "Benchmark packages", "Model Studio"]) {

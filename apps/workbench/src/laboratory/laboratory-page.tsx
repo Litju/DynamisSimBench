@@ -30,6 +30,7 @@ import { AnalysisFolio } from "./folio-analysis";
 import { AtlasFolio } from "./folio-atlas";
 import { InverseDynamicsFolio } from "./folio-inverse-dynamics";
 import { OpenSimFolio } from "./folio-kinematics";
+import { MusculoskeletalFolio } from "./folio-musculoskeletal";
 import { RecordFolio } from "./folio-record";
 import { StudyFolio } from "./folio-study";
 import { Inspector } from "./inspector";
@@ -209,6 +210,7 @@ function LaboratoryWorkbench({ pending }: { pending: LoadState }) {
     folio !== "study" &&
     folio !== "opensim" &&
     folio !== "inverse-dynamics" &&
+    folio !== "musculoskeletal" &&
     evidenceTarget === null;
   const setTimebase = useLaboratoryStore((state) => state.setTimebase);
   const { recording, frames } = data;
@@ -246,6 +248,7 @@ function LaboratoryWorkbench({ pending }: { pending: LoadState }) {
         {folio === "record" && <RecordFolio />}
         {folio === "opensim" && <OpenSimFolio />}
         {folio === "inverse-dynamics" && <InverseDynamicsFolio />}
+        {folio === "musculoskeletal" && <MusculoskeletalFolio />}
       </div>
       {showReplayContext ? <StatusBar /> : evidenceTarget !== null && (
         <footer className="lab-status" aria-label="Evidence context">

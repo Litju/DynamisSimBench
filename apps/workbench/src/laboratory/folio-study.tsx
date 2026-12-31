@@ -52,6 +52,7 @@ import {
 import { useLabData } from "./data";
 import { OPEN_SIM_INVERSE_DYNAMICS_REALIZATION_ID } from "./inverse-dynamics";
 import { OPEN_SIM_REALIZATION_ID } from "./kinematics";
+import { OPEN_SIM_MUSCULOSKELETAL_REALIZATION_ID } from "./musculoskeletal";
 import { formatNumber, shortDigest } from "./series";
 import { sameRef } from "./sources";
 import { useLaboratoryStore, type RunDraft } from "./store";
@@ -641,12 +642,18 @@ function RunProgressView({
   const inspectEvidence = useLaboratoryStore((state) => state.inspectEvidence);
   const openOpenSim = useLaboratoryStore((state) => state.openOpenSim);
   const openInverseDynamics = useLaboratoryStore((state) => state.openInverseDynamics);
+  const openMusculoskeletal = useLaboratoryStore((state) => state.openMusculoskeletal);
   const openSim = study.realization.identifier === OPEN_SIM_REALIZATION_ID;
   const inverseDynamics =
     study.realization.identifier === OPEN_SIM_INVERSE_DYNAMICS_REALIZATION_ID;
+  const musculoskeletal =
+    study.realization.identifier === OPEN_SIM_MUSCULOSKELETAL_REALIZATION_ID;
   const { entries } = useLabData();
   const entry = entries.find((candidate) => sameRef(candidate.ref, { source: "run", id: runId }));
-  const canOpen = openSim || inverseDynamics ? progress?.state === "completed" : entry?.playable === true;
+  const canOpen =
+    openSim || inverseDynamics || musculoskeletal
+      ? progress?.state === "completed"
+      : entry?.playable === true;
   if (progress === undefined) {
     return (
       <div className="lab-progress" aria-live="polite">
@@ -699,7 +706,10 @@ function RunProgressView({
             className="lab-action lab-action-primary"
             disabled={!canOpen}
             onClick={() => {
-              if (inverseDynamics) {
+              if (musculoskeletal) {
+                openMusculoskeletal(runId);
+                setFolio("musculoskeletal");
+              } else if (inverseDynamics) {
                 openInverseDynamics(runId);
                 setFolio("inverse-dynamics");
               } else if (openSim) {
@@ -752,6 +762,7 @@ function RunsRegister({ workspaceId, study }: { workspaceId: string; study: Cata
   const inspectEvidence = useLaboratoryStore((state) => state.inspectEvidence);
   const openOpenSim = useLaboratoryStore((state) => state.openOpenSim);
   const openInverseDynamics = useLaboratoryStore((state) => state.openInverseDynamics);
+  const openMusculoskeletal = useLaboratoryStore((state) => state.openMusculoskeletal);
   const runsQuery = useQuery({
     ...(LIVE_WORKSPACE_RUN_API_AVAILABLE
       ? runListOptions(client, workspaceId)
@@ -809,13 +820,12 @@ function RunsRegister({ workspaceId, study }: { workspaceId: string; study: Cata
               const runRef = { source: "run" as const, id: run.run_id };
               const openSim = run.realization_id === OPEN_SIM_REALIZATION_ID;
               const inverseDynamics = run.realization_id === OPEN_SIM_INVERSE_DYNAMICS_REALIZATION_ID;
-              const canOpen =
-                openSim || inverseDynamics ? run.status === "verified" : entry?.playable === true;
+              const musculoskeletal =
+                run.realization_id === OPEN_SIM_MUSCULOSKELETAL_REALIZATION_ID;
+              const isolatedOpenSim = openSim || inverseDynamics || musculoskeletal;
+              const canOpen = isolatedOpenSim ? run.status === "verified" : entry?.playable === true;
               const canCompare =
-                entry?.playable === true &&
-                !openSim &&
-                !inverseDynamics &&
-                !sameRef(runRef, ref);
+                entry?.playable === true && !isolatedOpenSim && !sameRef(runRef, ref);
               return (
                 <tr key={run.run_id} data-status={run.status} data-selected={sameRef(runRef, ref)}>
                   <th scope="row">
@@ -840,7 +850,10 @@ function RunsRegister({ workspaceId, study }: { workspaceId: string; study: Cata
                       type="button"
                       disabled={!canOpen}
                       onClick={() => {
-                        if (inverseDynamics) {
+                        if (musculoskeletal) {
+                          openMusculoskeletal(run.run_id);
+                          setFolio("musculoskeletal");
+                        } else if (inverseDynamics) {
                           openInverseDynamics(run.run_id);
                           setFolio("inverse-dynamics");
                         } else if (openSim) {
@@ -851,9 +864,9 @@ function RunsRegister({ workspaceId, study }: { workspaceId: string; study: Cata
                           setFolio("laboratory");
                         }
                       }}
-                      aria-label={`${openSim || inverseDynamics ? "Open" : "Play"} ${run.run_id}`}
+                      aria-label={`${isolatedOpenSim ? "Open" : "Play"} ${run.run_id}`}
                     >
-                      {openSim || inverseDynamics ? "Open" : "Play"}
+                      {isolatedOpenSim ? "Open" : "Play"}
                     </button>
                     <button
                       type="button"

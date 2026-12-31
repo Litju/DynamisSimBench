@@ -24,6 +24,7 @@ import type {
 } from "./laboratory-types";
 import type {
   OpenSimInverseDynamicsRunResponse,
+  OpenSimMusculoskeletalRunResponse,
   OpenSimRunResponse,
   PreflightResponse,
   RunConfigurationRequest,
@@ -71,6 +72,8 @@ export const apiQueryKeys = {
     ["api", "workspace", workspaceId, "runs", runId, "opensim"] as const,
   runInverseDynamics: (workspaceId: string, runId: string) =>
     ["api", "workspace", workspaceId, "runs", runId, "inverse-dynamics"] as const,
+  runMusculoskeletal: (workspaceId: string, runId: string) =>
+    ["api", "workspace", workspaceId, "runs", runId, "musculoskeletal"] as const,
   runRecording: (workspaceId: string, runId: string) =>
     ["api", "workspace", workspaceId, "runs", runId, "recording"] as const,
   runModel: (workspaceId: string, runId: string) =>
@@ -244,6 +247,16 @@ export function runInverseDynamicsOptions(client: ApiClient, workspaceId: string
   return queryOptions<OpenSimInverseDynamicsRunResponse>({
     queryKey: apiQueryKeys.runInverseDynamics(workspaceId, runId),
     queryFn: () => client.runInverseDynamics(workspaceId, runId),
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
+}
+
+/** The verified OpenSim musculoskeletal model, methods, canonical channels and samples. */
+export function runMusculoskeletalOptions(client: ApiClient, workspaceId: string, runId: string) {
+  return queryOptions<OpenSimMusculoskeletalRunResponse>({
+    queryKey: apiQueryKeys.runMusculoskeletal(workspaceId, runId),
+    queryFn: () => client.runMusculoskeletal(workspaceId, runId),
     staleTime: 0,
     refetchOnMount: "always",
   });

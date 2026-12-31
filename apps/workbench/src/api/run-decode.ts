@@ -43,6 +43,16 @@ import {
   type OpenSimInverseDynamicsSolverView,
   type OpenSimInverseDynamicsSummaryView,
   type OpenSimMeasurementView,
+  type OpenSimMethodView,
+  type OpenSimMusculoskeletalClaimsView,
+  type OpenSimMusculoskeletalMethodsView,
+  type OpenSimMusculoskeletalModelView,
+  type OpenSimMusculoskeletalMuscleView,
+  type OpenSimMusculoskeletalPathPointView,
+  type OpenSimMusculoskeletalRecruitmentView,
+  type OpenSimMusculoskeletalReserveView,
+  type OpenSimMusculoskeletalRunResponse,
+  type OpenSimMusculoskeletalSummaryView,
   type OpenSimMarkerView,
   type OpenSimModelView,
   type OpenSimRunResponse,
@@ -1630,6 +1640,631 @@ export function decodeOpenSimInverseDynamicsRunResponse(
     differentiation,
     calibration,
     solver,
+    summary,
+    channels,
+    series,
+  };
+}
+
+// --- OpenSim musculoskeletal read model --------------------------------------------------------
+
+const MUSCULOSKELETAL_MUSCLES = [
+  "hip_flexor",
+  "hip_extensor",
+  "knee_extensor",
+  "knee_flexor",
+  "ankle_plantarflexor",
+  "ankle_dorsiflexor",
+  "rectus_femoris",
+  "gastrocnemius",
+] as const;
+
+const MUSCULOSKELETAL_CHANNELS: readonly string[] = [
+  "q.opensim.ms-hip-flexion",
+  "q.opensim.ms-knee-flexion",
+  "q.opensim.ms-ankle-dorsiflexion",
+  "q.opensim.ms-hip-net-moment",
+  "q.opensim.ms-knee-net-moment",
+  "q.opensim.ms-ankle-net-moment",
+  ...MUSCULOSKELETAL_MUSCLES.map((name) => `q.opensim.ms-muscle-${name.replace(/_/g, "-")}-force`),
+  ...MUSCULOSKELETAL_MUSCLES.map(
+    (name) => `q.opensim.ms-muscle-${name.replace(/_/g, "-")}-activation`,
+  ),
+  ...["hip", "knee", "ankle"].flatMap((joint) => [
+    `q.opensim.ms-${joint}-joint-reaction-fx`,
+    `q.opensim.ms-${joint}-joint-reaction-fy`,
+    `q.opensim.ms-${joint}-joint-reaction-moment-z`,
+  ]),
+  "q.opensim.ms-hip-reserve-generalized-force",
+  "q.opensim.ms-knee-reserve-generalized-force",
+  "q.opensim.ms-ankle-reserve-generalized-force",
+  "q.opensim.ms-moment-balance-residual-max",
+  "q.opensim.ms-kkt-optimality-residual-max",
+  "q.opensim.ms-muscle-force-consistency-residual-max",
+  "q.opensim.ms-muscle-geometry-residual-max",
+  "q.opensim.ms-joint-reaction-force-residual-max",
+  "q.opensim.ms-joint-reaction-moment-residual-max",
+  "q.opensim.ms-reserve-fraction-max",
+];
+
+const MUSCULOSKELETAL_COORDINATES = [
+  "hip_flexion",
+  "knee_flexion",
+  "ankle_dorsiflexion",
+] as const;
+const MUSCULOSKELETAL_BODIES = ["thigh", "shank", "foot"] as const;
+const MUSCULOSKELETAL_MARKERS = [
+  "hip",
+  "knee_prox",
+  "thigh_mid",
+  "knee_dist",
+  "ankle",
+  "shank_mid",
+  "toe",
+  "heel",
+] as const;
+const MUSCULOSKELETAL_RESERVES = [
+  { name: "reserve_hip_flexion", coordinate: "hip_flexion" },
+  { name: "reserve_knee_flexion", coordinate: "knee_flexion" },
+  { name: "reserve_ankle_dorsiflexion", coordinate: "ankle_dorsiflexion" },
+] as const;
+const MUSCULOSKELETAL_JOINTS = [
+  { joint: "thigh_joint", coordinate: "hip_flexion" },
+  { joint: "shank_joint", coordinate: "knee_flexion" },
+  { joint: "foot_joint", coordinate: "ankle_dorsiflexion" },
+] as const;
+
+function musculoskeletalSeriesNames(): readonly string[] {
+  const names: string[] = [];
+  for (const name of MUSCULOSKELETAL_COORDINATES) {
+    names.push(
+      `coordinate.${name}.angle`,
+      `coordinate.${name}.speed`,
+      `coordinate.${name}.acceleration`,
+      `joint.${name}.net_moment`,
+      `joint.${name}.analytic_net_moment`,
+      `joint.${name}.moment_balance_residual`,
+    );
+  }
+  names.push(
+    "kinetic.total",
+    "external_force.x",
+    "external_force.y",
+    "external_force.z",
+    "external_cop.x",
+    "external_cop.y",
+    "external_cop.z",
+    "external_moment.x",
+    "external_moment.y",
+    "external_moment.z",
+  );
+  for (const body of MUSCULOSKELETAL_BODIES) {
+    for (const axis of ["x", "y", "z"]) names.push(`body.${body}.origin.${axis}`);
+  }
+  for (const marker of MUSCULOSKELETAL_MARKERS) {
+    for (const axis of ["x", "y", "z"]) names.push(`marker.${marker}.model.${axis}`);
+  }
+  for (const muscle of MUSCULOSKELETAL_MUSCLES) {
+    names.push(
+      `muscle.${muscle}.activation`,
+      `muscle.${muscle}.force`,
+      `muscle.${muscle}.force_oracle`,
+      `muscle.${muscle}.force_model_residual`,
+      `muscle.${muscle}.length`,
+      `muscle.${muscle}.length_oracle`,
+      `muscle.${muscle}.fiber_length`,
+      `muscle.${muscle}.normalized_fiber_length`,
+      `muscle.${muscle}.fiber_velocity`,
+      `muscle.${muscle}.pennation_angle`,
+      `muscle.${muscle}.fiber_force`,
+      `muscle.${muscle}.active_fiber_force`,
+      `muscle.${muscle}.passive_fiber_force`,
+    );
+    for (const coordinate of MUSCULOSKELETAL_COORDINATES) {
+      names.push(`muscle.${muscle}.moment_arm.${coordinate}`);
+    }
+    for (const point of ["p1", "p2"]) {
+      for (const axis of ["x", "y", "z"]) names.push(`muscle.${muscle}.path.${point}.${axis}`);
+    }
+  }
+  for (const reserve of MUSCULOSKELETAL_RESERVES) {
+    names.push(
+      `reserve.${reserve.name}.control`,
+      `reserve.${reserve.name}.generalized_force`,
+      `reserve.${reserve.name}.fraction`,
+    );
+  }
+  for (const joint of MUSCULOSKELETAL_JOINTS) {
+    names.push(
+      `joint.${joint.joint}.reaction.fx`,
+      `joint.${joint.joint}.reaction.fy`,
+      `joint.${joint.joint}.reaction.fz`,
+      `joint.${joint.joint}.reaction.mx`,
+      `joint.${joint.joint}.reaction.my`,
+      `joint.${joint.joint}.reaction.mz`,
+      `joint.${joint.joint}.reaction.px`,
+      `joint.${joint.joint}.reaction.py`,
+      `joint.${joint.joint}.reaction.pz`,
+      `joint.${joint.joint}.reaction_oracle.fx`,
+      `joint.${joint.joint}.reaction_oracle.fy`,
+      `joint.${joint.joint}.reaction_oracle.mz`,
+      `joint.${joint.joint}.reaction_residual.fx`,
+      `joint.${joint.joint}.reaction_residual.fy`,
+      `joint.${joint.joint}.reaction_residual.mz`,
+    );
+  }
+  names.push(
+    "diagnostics.moment_balance_residual",
+    "diagnostics.kkt_residual",
+    "diagnostics.muscle_force_consistency_residual",
+    "diagnostics.muscle_geometry_residual",
+    "diagnostics.joint_reaction_force_residual",
+    "diagnostics.joint_reaction_moment_residual",
+    "diagnostics.control_bound_violation",
+    "diagnostics.moment_arm_rank",
+    "diagnostics.moment_arm_condition_number",
+    "diagnostics.reserve_fraction_max",
+  );
+  return names;
+}
+
+const MUSCULOSKELETAL_SERIES = musculoskeletalSeriesNames();
+const EXPONENT_FACTOR_ID = "f.opensim.ms-activation-exponent";
+const RESERVE_FACTOR_ID = "f.opensim.ms-reserve-optimal-force";
+const ACTIVATION_EXPONENT_LOWER = 1.5;
+const ACTIVATION_EXPONENT_UPPER = 3;
+const RESERVE_OPTIMAL_FORCE_LOWER = 5;
+const RESERVE_OPTIMAL_FORCE_UPPER = 35;
+
+function decodeMusculoskeletalPathPoint(
+  value: unknown,
+): OpenSimMusculoskeletalPathPointView | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const name = identifier(object.name);
+  const body = identifier(object.body);
+  const location = finiteArray(object.location_m, 3);
+  const role = object.role === undefined ? undefined : identifier(object.role);
+  if (name === null || body === null || location === null || role === null) {
+    return null;
+  }
+  return role === undefined
+    ? { name, body, location_m: location }
+    : { name, body, location_m: location, role };
+}
+
+function decodeMusculoskeletalMuscle(value: unknown): OpenSimMusculoskeletalMuscleView | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const name = identifier(object.name);
+  const modelType = identifier(object.model_type);
+  const pathPoints = list(object.path_points, decodeMusculoskeletalPathPoint);
+  const fmax = finite(object.max_isometric_force_n);
+  const lopt = finite(object.optimal_fiber_length_m);
+  const slack = finite(object.tendon_slack_length_m);
+  const pennation = finite(object.pennation_angle_at_optimal_rad);
+  const vmax = finite(object.max_contraction_velocity_per_s);
+  const minControl = finite(object.min_control);
+  const maxControl = finite(object.max_control);
+  const crosses = textArray(object.crosses_coordinates);
+  if (
+    name === null ||
+    modelType === null ||
+    pathPoints === null ||
+    pathPoints.length !== 2 ||
+    fmax === null ||
+    fmax <= 0 ||
+    lopt === null ||
+    lopt <= 0 ||
+    slack === null ||
+    slack < 0 ||
+    pennation === null ||
+    vmax === null ||
+    vmax <= 0 ||
+    minControl === null ||
+    maxControl === null ||
+    maxControl <= minControl ||
+    crosses === null
+  ) {
+    return null;
+  }
+  return {
+    name,
+    model_type: modelType,
+    path_points: pathPoints,
+    max_isometric_force_n: fmax,
+    optimal_fiber_length_m: lopt,
+    tendon_slack_length_m: slack,
+    pennation_angle_at_optimal_rad: pennation,
+    max_contraction_velocity_per_s: vmax,
+    min_control: minControl,
+    max_control: maxControl,
+    crosses_coordinates: crosses,
+  };
+}
+
+function decodeMusculoskeletalReserve(value: unknown): OpenSimMusculoskeletalReserveView | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const name = identifier(object.name);
+  const modelType = identifier(object.model_type);
+  const coordinate = identifier(object.coordinate);
+  const nominal = finite(object.declared_nominal_optimal_force_nm);
+  const minControl = finite(object.min_control);
+  const maxControl = finite(object.max_control);
+  const meaning = text(object.meaning);
+  if (
+    name === null ||
+    modelType === null ||
+    coordinate === null ||
+    nominal === null ||
+    nominal <= 0 ||
+    minControl === null ||
+    maxControl === null ||
+    maxControl <= minControl ||
+    meaning === null
+  ) {
+    return null;
+  }
+  return {
+    name,
+    model_type: modelType,
+    coordinate,
+    declared_nominal_optimal_force_nm: nominal,
+    min_control: minControl,
+    max_control: maxControl,
+    meaning,
+  };
+}
+
+function decodeMethodView(value: unknown): OpenSimMethodView | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const methodId = identifier(object.method_id);
+  const methodVersion = text(object.method_version);
+  const engineMethod = object.engine_method === undefined ? undefined : text(object.engine_method);
+  if (methodId === null || methodVersion === null || engineMethod === null) {
+    return null;
+  }
+  return engineMethod === undefined
+    ? { method_id: methodId, method_version: methodVersion }
+    : { method_id: methodId, method_version: methodVersion, engine_method: engineMethod };
+}
+
+function decodeMethodsView(value: unknown): OpenSimMusculoskeletalMethodsView | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const force = decodeMethodView(object.muscle_force_estimation);
+  const activation = decodeMethodView(object.muscle_activation_analysis);
+  const reaction = decodeMethodView(object.joint_reaction_analysis);
+  if (force === null || activation === null || reaction === null) {
+    return null;
+  }
+  return {
+    ...object,
+    muscle_force_estimation: force,
+    muscle_activation_analysis: activation,
+    joint_reaction_analysis: reaction,
+  };
+}
+
+function decodeMusculoskeletalClaims(value: unknown): OpenSimMusculoskeletalClaimsView | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const executionClaim = text(object.execution_claim);
+  const claimLimit = text(object.claim_limit);
+  const estimatedVsMeasured = text(object.estimated_vs_measured);
+  const limitations = textArray(object.limitations);
+  if (
+    executionClaim === null ||
+    claimLimit === null ||
+    estimatedVsMeasured === null ||
+    limitations === null
+  ) {
+    return null;
+  }
+  return {
+    execution_claim: executionClaim,
+    claim_limit: claimLimit,
+    estimated_vs_measured: estimatedVsMeasured,
+    limitations,
+  };
+}
+
+function decodeMusculoskeletalModel(value: unknown): OpenSimMusculoskeletalModelView | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const schema = text(object.schema);
+  const modelSha = digest(object.model_sha256);
+  const engine = identifier(object.engine);
+  const engineVersion = text(object.engine_version);
+  const modelName = identifier(object.model_name);
+  const units = record(object.units, identifier, text);
+  const frames = record(object.frames, identifier, text);
+  const bodies = list(object.bodies, decodeOpenSimInverseDynamicsBody);
+  const coordinates = list(object.coordinates, decodeOpenSimInverseDynamicsCoordinate);
+  const markers = list(object.markers, decodeOpenSimInverseDynamicsMarker);
+  const muscles = list(object.muscles, decodeMusculoskeletalMuscle);
+  const reserves = list(object.reserves, decodeMusculoskeletalReserve);
+  const methods = decodeMethodsView(object.methods);
+  const claims = decodeMusculoskeletalClaims(object.claims);
+  const metadata = digest(object.metadata_sha256);
+  const claim = text(object.claim);
+  if (
+    schema === null ||
+    modelSha === null ||
+    engine === null ||
+    engineVersion === null ||
+    modelName === null ||
+    units === null ||
+    frames === null ||
+    bodies === null ||
+    coordinates === null ||
+    markers === null ||
+    muscles === null ||
+    reserves === null ||
+    methods === null ||
+    claims === null ||
+    metadata === null ||
+    claim === null ||
+    bodies.length !== MUSCULOSKELETAL_BODIES.length ||
+    coordinates.length !== MUSCULOSKELETAL_COORDINATES.length ||
+    markers.length !== MUSCULOSKELETAL_MARKERS.length ||
+    muscles.length !== MUSCULOSKELETAL_MUSCLES.length ||
+    reserves.length !== MUSCULOSKELETAL_RESERVES.length ||
+    muscles.some((muscle, index) => muscle.name !== MUSCULOSKELETAL_MUSCLES[index]) ||
+    reserves.some(
+      (reserve, index) =>
+        reserve.name !== MUSCULOSKELETAL_RESERVES[index]?.name ||
+        reserve.coordinate !== MUSCULOSKELETAL_RESERVES[index]?.coordinate,
+    ) ||
+    bodies.some((body, index) => body.name !== MUSCULOSKELETAL_BODIES[index]) ||
+    coordinates.some(
+      (coordinate, index) => coordinate.name !== MUSCULOSKELETAL_COORDINATES[index],
+    ) ||
+    markers.some((marker, index) => marker.name !== MUSCULOSKELETAL_MARKERS[index])
+  ) {
+    return null;
+  }
+  return {
+    schema,
+    model_sha256: modelSha,
+    engine,
+    engine_version: engineVersion,
+    model_name: modelName,
+    units,
+    frames,
+    bodies,
+    coordinates,
+    markers,
+    muscles,
+    reserves,
+    methods,
+    claims,
+    metadata_sha256: metadata,
+    claim,
+  };
+}
+
+function decodeMusculoskeletalRecruitment(
+  value: unknown,
+): OpenSimMusculoskeletalRecruitmentView | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const method = decodeMethodView(object.method);
+  const exponent = finite(object.activation_exponent);
+  const reserveForce = finite(object.reserve_optimal_force_nm);
+  const objective = text(object.objective);
+  const constraints = text(object.constraints);
+  const optimizer = text(object.optimizer);
+  const convergence = finite(object.convergence_criterion);
+  const maxIterations = count(object.max_iterations);
+  const muscleMin = finite(object.muscle_min_control);
+  const muscleMax = finite(object.muscle_max_control);
+  const reserveMin = finite(object.reserve_min_control);
+  const reserveMax = finite(object.reserve_max_control);
+  const muscleCount = count(object.muscle_count);
+  const jointConstraints = count(object.joint_moment_constraints);
+  const rank = count(object.moment_arm_rank);
+  const nullspace = count(object.nullspace_dimension);
+  const identifiability = text(object.identifiability);
+  if (
+    method === null ||
+    exponent === null ||
+    exponent < ACTIVATION_EXPONENT_LOWER ||
+    exponent > ACTIVATION_EXPONENT_UPPER ||
+    reserveForce === null ||
+    reserveForce < RESERVE_OPTIMAL_FORCE_LOWER ||
+    reserveForce > RESERVE_OPTIMAL_FORCE_UPPER ||
+    objective === null ||
+    constraints === null ||
+    optimizer === null ||
+    convergence === null ||
+    maxIterations === null ||
+    maxIterations <= 0 ||
+    muscleMin === null ||
+    muscleMax === null ||
+    reserveMin === null ||
+    reserveMax === null ||
+    muscleCount === null ||
+    muscleCount <= 0 ||
+    jointConstraints === null ||
+    jointConstraints <= 0 ||
+    rank === null ||
+    nullspace === null ||
+    rank + nullspace !== muscleCount ||
+    identifiability === null
+  ) {
+    return null;
+  }
+  return {
+    method,
+    activation_exponent: exponent,
+    reserve_optimal_force_nm: reserveForce,
+    objective,
+    constraints,
+    optimizer,
+    convergence_criterion: convergence,
+    max_iterations: maxIterations,
+    muscle_min_control: muscleMin,
+    muscle_max_control: muscleMax,
+    reserve_min_control: reserveMin,
+    reserve_max_control: reserveMax,
+    muscle_count: muscleCount,
+    joint_moment_constraints: jointConstraints,
+    moment_arm_rank: rank,
+    nullspace_dimension: nullspace,
+    identifiability,
+  };
+}
+
+function decodeMusculoskeletalSummary(value: unknown): OpenSimMusculoskeletalSummaryView | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const keys = [
+    "moment_balance_residual_max_nm",
+    "kkt_optimality_residual_max",
+    "muscle_force_consistency_residual_max_n",
+    "muscle_geometry_residual_max_m",
+    "net_moment_oracle_residual_max_nm",
+    "joint_reaction_force_residual_max_n",
+    "joint_reaction_moment_residual_max_nm",
+    "control_bound_violation_max",
+    "reserve_fraction_max",
+    "synchronization_time_error_max_s",
+    "moment_arm_rank",
+    "moment_arm_condition_number_min",
+    "moment_arm_condition_number_max",
+    "peak_muscle_force_n",
+    "peak_activation",
+    "peak_reserve_generalized_force_nm",
+    "peak_hip_reaction_force_n",
+    "peak_knee_reaction_force_n",
+    "peak_ankle_reaction_force_n",
+    "peak_hip_reaction_moment_nm",
+    "peak_knee_reaction_moment_nm",
+    "peak_ankle_reaction_moment_nm",
+    "peak_kinetic_energy_j",
+  ] as const;
+  const decoded: Partial<Record<(typeof keys)[number], number>> = {};
+  for (const key of keys) {
+    const number = finite(object[key]);
+    if (number === null) {
+      return null;
+    }
+    decoded[key] = number;
+  }
+  return decoded as OpenSimMusculoskeletalSummaryView;
+}
+
+/** `GET /workspaces/{id}/runs/{run}/musculoskeletal` */
+export function decodeOpenSimMusculoskeletalRunResponse(
+  value: unknown,
+): OpenSimMusculoskeletalRunResponse | null {
+  const object = asObject(value);
+  if (object === null) {
+    return null;
+  }
+  const id = runId(object.run_id);
+  const status = oneOf(["verified"] as const, object.status);
+  const rows = count(object.rows);
+  const period = finite(object.sample_period_s);
+  const duration = finite(object.duration_s);
+  const claim = text(object.claim);
+  const limitations = textArray(object.limitations);
+  const execution = nullable(object.execution_evidence_digest, digest);
+  const derived = nullable(object.derived_evidence_digest, digest);
+  const trajectory = digest(object.trajectory_sha256);
+  const configuration = numbers(object.configuration);
+  const model = decodeMusculoskeletalModel(object.model);
+  const kinematics = decodeOpenSimInverseDynamicsKinematics(object.kinematics);
+  const externalLoads = decodeOpenSimInverseDynamicsExternalLoads(object.external_loads);
+  const differentiation = decodeOpenSimInverseDynamicsDifferentiation(object.differentiation);
+  const calibration = decodeOpenSimInverseDynamicsCalibration(object.calibration);
+  const methods = decodeMethodsView(object.methods);
+  const recruitment = decodeMusculoskeletalRecruitment(object.recruitment);
+  const summary = decodeMusculoskeletalSummary(object.summary);
+  const channels = list(object.channels, decodeOpenSimChannel);
+  const series = list(object.series, decodeOpenSimSeries);
+  if (
+    id === null ||
+    status === null ||
+    rows === null ||
+    rows <= 0 ||
+    period === null ||
+    period <= 0 ||
+    duration === null ||
+    duration <= 0 ||
+    claim === null ||
+    limitations === null ||
+    execution === undefined ||
+    derived === undefined ||
+    trajectory === null ||
+    configuration === null ||
+    model === null ||
+    kinematics === null ||
+    externalLoads === null ||
+    differentiation === null ||
+    calibration === null ||
+    methods === null ||
+    recruitment === null ||
+    summary === null ||
+    channels === null ||
+    series === null ||
+    channels.length !== MUSCULOSKELETAL_CHANNELS.length ||
+    channels.some((channel) => channel.values.length !== rows) ||
+    series.length !== MUSCULOSKELETAL_SERIES.length ||
+    series.some((entry) => entry.values.length !== rows) ||
+    new Set(series.map((entry) => entry.name)).size !== series.length ||
+    MUSCULOSKELETAL_SERIES.some((name) => !series.some((entry) => entry.name === name)) ||
+    Object.keys(configuration).length !== 2 ||
+    configuration[EXPONENT_FACTOR_ID] !== recruitment.activation_exponent ||
+    configuration[RESERVE_FACTOR_ID] !== recruitment.reserve_optimal_force_nm ||
+    MUSCULOSKELETAL_CHANNELS.some(
+      (quantityId) => !channels.some((channel) => channel.quantity_id === quantityId),
+    ) ||
+    kinematics.rows !== rows ||
+    Math.abs(kinematics.sample_rate_hz * period - 1) > 1e-6
+  ) {
+    return null;
+  }
+  return {
+    run_id: id,
+    status,
+    rows,
+    sample_period_s: period,
+    duration_s: duration,
+    claim,
+    limitations,
+    execution_evidence_digest: execution,
+    derived_evidence_digest: derived,
+    trajectory_sha256: trajectory,
+    configuration,
+    model,
+    kinematics,
+    external_loads: externalLoads,
+    differentiation,
+    calibration,
+    methods,
+    recruitment,
     summary,
     channels,
     series,

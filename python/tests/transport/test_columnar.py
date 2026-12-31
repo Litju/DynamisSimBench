@@ -43,6 +43,7 @@ WORKER_ONLY = {
     "adapters/mujoco/squat/worker.py",
     "adapters/opensim/worker.py",
     "adapters/opensim/inverse_dynamics/worker.py",
+    "adapters/opensim/musculoskeletal/worker.py",
 }
 
 
