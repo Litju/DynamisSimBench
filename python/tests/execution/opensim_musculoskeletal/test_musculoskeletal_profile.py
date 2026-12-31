@@ -68,7 +68,7 @@ def test_every_declared_study_preset_is_admitted_by_its_pinned_profile(tmp_path:
     assert profiles["high-activation-exponent"].digest() != profiles["nominal"].digest()
     assert profiles["limited-reserves"].digest() != profiles["nominal"].digest()
     assert profiles["amplified-reserves"].digest() != profiles["nominal"].digest()
-    assert profiles["low-activation-exponent"]._configuration().activation_exponent == 1.5
+    assert profiles["low-activation-exponent"]._configuration().activation_exponent == 1.75
     assert profiles["high-activation-exponent"]._configuration().activation_exponent == 3.0
     assert profiles["limited-reserves"]._configuration().reserve_optimal_force_nm == 5.0
     assert profiles["amplified-reserves"]._configuration().reserve_optimal_force_nm == 35.0

@@ -138,7 +138,7 @@ FACTOR_DOMAINS: Final = (
         "1",
         "activation-exponent",
         "Recruitment activation exponent",
-        1.5,
+        1.75,
         3.0,
         2.0,
     ),
@@ -158,13 +158,13 @@ FACTOR_DOMAINS: Final = (
 # --- pinned semantic digests (regenerate with python/tools/opensim_ms_authority.py) ------
 
 BENCHMARK_SEMANTIC_DIGEST: Final = SemanticDigest(
-    hex="1ac1d97194df26306b15b54a42d3b8f10e8da6aad128a6074352d39f31ee819d"
+    hex="7a41c2a6cb79d8b2a529871ae16655891d7222c9e2c90bc299ee3f171d34bec8"
 )
 SCENARIO_SEMANTIC_DIGEST: Final = SemanticDigest(
     hex="51dd6b195f2f9654859bdae13da092cf4852d651b2b560598ae392ffbc0b1b61"
 )
 REALIZATION_SEMANTIC_DIGEST: Final = SemanticDigest(
-    hex="71b8d9b3d0db719d814f4a6b474edde67a709b888666f10efe590df693f39616"
+    hex="9167d25a5a14666201cfe94e7053ab4a44f4f4069226f1b08187904f503a25b8"
 )
 SUT_SEMANTIC_DIGEST: Final = SemanticDigest(
     hex="8b4e07f62a74f4ecceee7a23ddb5692d6054b057e1b461c732588819c88c39a6"

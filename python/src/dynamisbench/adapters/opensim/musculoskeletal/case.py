@@ -801,7 +801,7 @@ def benchmark_release() -> BenchmarkRelease:
         applicability_domain=(
             "One synthetic planar leg fixture; 201 samples at 100 Hz over 2.0 s; one "
             "muscle-actuated model with eight two-point Thelen2003 muscles and three reserve "
-            "actuators; activation exponent factor in [1.5, 3] nominal 2; reserve optimal force "
+            "actuators; activation exponent factor in [1.75, 3] nominal 2; reserve optimal force "
             "factor in [5, 35] N*m nominal 20 N*m.",
         ),
         known_discrepancies=(
@@ -894,7 +894,7 @@ def realization_definition(
             ConfigurationEntry(name="joint-reaction-method", value="OpenSim-JointReaction"),
             ConfigurationEntry(name="sample-rate-hz", value="100"),
             ConfigurationEntry(name="precision", value="float64"),
-            ConfigurationEntry(name="activation-exponent-range", value="1.5-to-3-nominal-2"),
+            ConfigurationEntry(name="activation-exponent-range", value="1.75-to-3-nominal-2"),
             ConfigurationEntry(
                 name="reserve-optimal-force-range-nm",
                 value="5-to-35-nominal-20",

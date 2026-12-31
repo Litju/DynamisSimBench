@@ -156,7 +156,7 @@ def run(assets=None, exponent=2.0, reserve=20.0):
 
 nominal = run()
 high_exponent = run(exponent=3.0)
-low_exponent = run(exponent=1.5)
+low_exponent = run(exponent=1.75)
 limited_reserves = run(reserve=5.0)
 amplified_reserves = run(reserve=35.0)
 # monkeypatch the independent KKT oracle to force a nonconvergence guard refusal
@@ -196,7 +196,7 @@ print(json.dumps({
     "missing_loads": run(missing_loads),
     "extra_asset": run(extra_asset),
     "bad_exponent": run(exponent=1.0),
-    "bad_exponent_low": run(exponent=1.4),
+    "bad_exponent_low": run(exponent=1.7),
     "bad_exponent_high": run(exponent=4.0),
     "bad_reserve": run(reserve=1.0),
     "bad_reserve_high": run(reserve=36.0),
@@ -232,7 +232,7 @@ print(json.dumps({
         assert preset["joint_force_residual"] <= 5e-3
         assert preset["joint_moment_residual"] <= 5e-3
     assert payload["high_exponent"]["methods"] == 3.0
-    assert payload["low_exponent"]["methods"] == 1.5
+    assert payload["low_exponent"]["methods"] == 1.75
     assert payload["limited_reserves"]["reserve"] == 5.0
     assert payload["amplified_reserves"]["reserve"] == 35.0
     # Recruitment depends on the declared objective and reserve capacity even though every

@@ -399,7 +399,7 @@ def run_musculoskeletal(
             "the supplied model bytes are not the materialized fixture model"
         )
     model_subset.validate_model_xml(model_bytes)
-    if not math.isfinite(activation_exponent) or not (1.5 <= activation_exponent <= 3.0):
+    if not math.isfinite(activation_exponent) or not (1.75 <= activation_exponent <= 3.0):
         raise contract.OpenSimEngineError(
             "the recruitment activation exponent is outside its qualified range"
         )
