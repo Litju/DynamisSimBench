@@ -17,7 +17,7 @@ import math
 import os
 import threading
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
@@ -52,12 +52,18 @@ from dynamisbench.execution.protected_squat_profile import (
     build_protected_squat_profile,
     pin_experiment_configuration,
 )
+from dynamisbench.execution.solver_progress import (
+    SolverOutcome,
+    SolverProgress,
+    parse_solver_line,
+)
 from dynamisbench.identity import semantic_sha256
 from dynamisbench.materialization import MaterializationError
 from dynamisbench.pipeline import (
     opensim,
     opensim_inverse_dynamics,
     opensim_musculoskeletal,
+    opensim_optimal_control,
     squat,
 )
 from dynamisbench.pipeline.authority import WorkspaceAuthority, load_workspace_authority
@@ -93,6 +99,7 @@ class RunProgress:
     study_id: str
     case_id: str
     configuration: dict[str, float]
+    realization_id: str | None = None
     state: str = "planning"
     lifecycle: list[str] = field(default_factory=list)
     refusals: list[dict[str, str]] = field(default_factory=list)
@@ -100,6 +107,8 @@ class RunProgress:
     execution_digest: str | None = None
     derived_digest: str | None = None
     derived_outcome: str | None = None
+    solver: SolverProgress | None = None
+    solver_outcome: SolverOutcome | None = None
     started: float = field(default_factory=time.monotonic)
     finished: float | None = None
     cancel: threading.Event = field(default_factory=threading.Event)
@@ -114,6 +123,7 @@ class RunProgress:
             "study_id": self.study_id,
             "case_id": self.case_id,
             "configuration": dict(self.configuration),
+            "realization_id": self.realization_id,
             "state": state,
             "active": state in _ACTIVE,
             "lifecycle": list(self.lifecycle),
@@ -122,8 +132,35 @@ class RunProgress:
             "execution_evidence_digest": self.execution_digest,
             "derived_evidence_digest": self.derived_digest,
             "derived_outcome": self.derived_outcome,
+            "solver": None if self.solver is None else self.solver.as_json_object(),
+            "solver_outcome": (
+                None if self.solver_outcome is None else self.solver_outcome.as_json_object()
+            ),
             "elapsed_s": round(max(0.0, end - self.started), 3),
         }
+
+
+def _solver_progress_observer(progress: RunProgress) -> Callable[[bytes], None]:
+    """Map each valid solver line to the latest progress or the outcome on the run."""
+
+    def observe(line: bytes) -> None:
+        parsed = parse_solver_line(line)
+        if isinstance(parsed, SolverProgress):
+            progress.solver = parsed
+        elif isinstance(parsed, SolverOutcome):
+            progress.solver_outcome = parsed
+
+    return observe
+
+
+def _failed_execution_message(progress: RunProgress) -> str:
+    outcome = progress.solver_outcome
+    if outcome is not None:
+        return (
+            f"optimization unsuccessful: {outcome.outcome}; "
+            "sealed as evidence of a failed execution"
+        )
+    return "sealed as evidence of a failed execution"
 
 
 @dataclass(frozen=True, slots=True)
@@ -157,6 +194,12 @@ def _find(items: Any, attribute: str, identifier: str, version: str) -> Any:
     return None
 
 
+ROUTE_PREPARATION_MESSAGE: Final = (
+    "preparing and measuring the isolated runtime for this configuration; this can take "
+    "several minutes, and a cancellation takes effect when it ends"
+)
+
+
 def _scratch_root() -> Path | None:
     for name in (
         "DYNAMISBENCH_PROTECTED_SCRATCH_ROOT",
@@ -178,6 +221,8 @@ def _adapter_for(identifier: str, version: str) -> Any | None:
         return opensim_inverse_dynamics
     if opensim_musculoskeletal.supports_realization(identifier, version):
         return opensim_musculoskeletal
+    if opensim_optimal_control.supports_realization(identifier, version):
+        return opensim_optimal_control
     return None
 
 
@@ -186,6 +231,7 @@ def _is_opensim_adapter(adapter: Any) -> bool:
         adapter is opensim
         or adapter is opensim_inverse_dynamics
         or adapter is opensim_musculoskeletal
+        or adapter is opensim_optimal_control
     )
 
 
@@ -315,6 +361,11 @@ class RunCoordinator:
                         if supported
                         else {},
                         "limitations": list(adapter.LIMITATIONS) if supported else [],
+                        "problem": (
+                            opensim_optimal_control.pinned_problem_statement()
+                            if adapter is opensim_optimal_control
+                            else None
+                        ),
                     }
                 )
         return {"studies": studies, "invalid_documents": authority.invalid}
@@ -574,6 +625,7 @@ class RunCoordinator:
                             study_id=str(prepared.study.study_id),
                             case_id=prepared.case_id,
                             configuration=dict(prepared.configuration),
+                            realization_id=str(prepared.realization.realization_id),
                         )
                     return candidate
         raise PipelineError("this configuration has been run 999 times in this workspace")
@@ -692,7 +744,11 @@ class RunCoordinator:
                 progress.refusals = [{"code": error.code.value, "message": error.message[:240]}]
                 progress.message = "the run inputs could not be materialized; nothing was started"
                 return
+            # Copying and measuring the isolated runtime can take minutes on a busy host, and a
+            # cancellation is honored only after it. Say so instead of appearing to hang.
+            progress.message = ROUTE_PREPARATION_MESSAGE
             route = self._route_for(prepared)
+            progress.message = ""
             if progress.cancel.is_set():
                 progress.state = "canceled"
                 progress.message = "canceled before the worker started"
@@ -714,16 +770,24 @@ class RunCoordinator:
             )
             if adapter is None:
                 raise PipelineError("no reviewed adapter executes this study's realization")
-            if _is_opensim_adapter(adapter):
+            if adapter is opensim_optimal_control:
+                policy = adapter.native_policy()
+                descriptor = adapter.native_descriptor(prepared.configuration)
+            elif _is_opensim_adapter(adapter):
                 policy = adapter.native_policy()
                 descriptor = adapter.native_descriptor()
             else:
                 policy = SQUAT_POLICY
                 descriptor = SQUAT_DESCRIPTOR
+            reports_solver_progress = bool(getattr(adapter, "REPORTS_SOLVER_PROGRESS", False))
+            stderr_observer = (
+                _solver_progress_observer(progress) if reports_solver_progress else None
+            )
             supervised = execute_preflighted(
                 admission,
                 cancel_event=progress.cancel,
                 observer=observe,
+                stderr_line_observer=stderr_observer,
                 protected=ProtectedRun(route=route, prepared=materialized),
                 native_output=NativeHarvestRequest(
                     policy=policy,
@@ -749,7 +813,7 @@ class RunCoordinator:
                     progress.message = "timed out; sealed as evidence of the timeout"
                 else:
                     progress.state = "failed"
-                    progress.message = "sealed as evidence of a failed execution"
+                    progress.message = _failed_execution_message(progress)
                 return
             progress.state = "deriving"
             study = {
@@ -776,9 +840,19 @@ class RunCoordinator:
             read = read_run(workspace, progress.run_id, with_series=False)
             if read.status != "verified":
                 progress.state = "failed"
-                progress.message = (
-                    "the derived bundle did not verify: " + "; ".join(read.reasons[:2])[:180]
-                )
+                failed_checks = [
+                    str(item.get("check_id", "unknown"))
+                    for item in read.verification
+                    if item.get("status") != "pass"
+                ]
+                if failed_checks:
+                    progress.message = (
+                        "derived verification failed checks: " + ", ".join(failed_checks)
+                    )[:180]
+                else:
+                    progress.message = (
+                        "the derived bundle did not verify: " + "; ".join(read.reasons[:2])[:180]
+                    )
                 return
             progress.state = "completed"
             progress.message = "executed, sealed, normalized, verified and assessed"

@@ -56,6 +56,10 @@ class RunService(Protocol):
 
     def musculoskeletal_view(self, workspace: object, run_id: str) -> dict[str, Any]: ...
 
+    def optimal_control_view(self, workspace: object, run_id: str) -> dict[str, Any]: ...
+
+    def solver_outcome(self, workspace: object, run_id: str) -> dict[str, Any]: ...
+
     def recording(self, workspace: object, run_id: str) -> dict[str, Any]: ...
 
     def model(self, workspace: object, run_id: str) -> dict[str, Any]: ...
@@ -149,6 +153,7 @@ class CatalogueStudy(ApiModel):
     factors: tuple[CatalogueFactor, ...]
     presets: dict[str, dict[str, float]]
     limitations: tuple[str, ...]
+    problem: dict[str, Any] | None = None
 
 
 class StudyCatalogueResponse(ApiModel):
@@ -190,11 +195,36 @@ class PreflightResponse(ApiModel):
     timeout_seconds: float
 
 
+class SolverProgressView(ApiModel):
+    level: int
+    levels: int
+    mesh_intervals: int
+    max_iterations: int
+    iteration: int
+    objective: float | None
+    inf_pr: float | None
+    inf_du: float | None
+
+
+class SolverOutcomeView(ApiModel):
+    outcome: Literal["infeasible", "iteration_limit", "not_converged", "gate_failed"]
+    solver_status: str
+    level: int
+    levels: int
+    mesh_intervals: int
+    max_iterations: int
+    iterations: int
+    constraint_violation: float | None
+    rejected_objective: float | None
+    reason: str
+
+
 class RunProgressResponse(ApiModel):
     run_id: str
     study_id: str
     case_id: str
     configuration: dict[str, float]
+    realization_id: str | None = None
     state: str
     active: bool
     lifecycle: tuple[str, ...]
@@ -203,6 +233,8 @@ class RunProgressResponse(ApiModel):
     execution_evidence_digest: str | None = None
     derived_evidence_digest: str | None = None
     derived_outcome: str | None = None
+    solver: SolverProgressView | None = None
+    solver_outcome: SolverOutcomeView | None = None
     elapsed_s: float = 0.0
 
 
@@ -286,6 +318,7 @@ class RunEntry(ApiModel):
     run_id: str
     status: str
     reasons: tuple[str, ...]
+    study_id: str | None = None
     case_id: str | None
     configuration: dict[str, float]
     realization_id: str | None = None
@@ -388,6 +421,53 @@ class OpenSimMusculoskeletalRunResponse(ApiModel):
     summary: dict[str, float]
     channels: tuple[OpenSimChannel, ...]
     series: tuple[OpenSimSeries, ...]
+
+
+class OpenSimOptimalControlRunResponse(ApiModel):
+    run_id: str
+    status: Literal["verified"]
+    rows: int
+    sample_period_s: float
+    duration_s: float
+    finest_mesh_intervals: int
+    task: str
+    task_statement: str
+    problem: dict[str, Any]
+    claim: str
+    limitations: tuple[str, ...]
+    execution_evidence_digest: str | None
+    derived_evidence_digest: str | None
+    trajectory_sha256: str
+    configuration: dict[str, float]
+    model: dict[str, Any]
+    methods: dict[str, Any]
+    solver: dict[str, Any]
+    initial_guess: dict[str, Any]
+    levels: tuple[dict[str, Any], ...]
+    oracle: dict[str, Any]
+    control_comparison: tuple[dict[str, Any], ...]
+    gates: tuple[dict[str, Any], ...]
+    progress_mode: str
+    summary: dict[str, float]
+    channels: tuple[OpenSimChannel, ...]
+    series: tuple[OpenSimSeries, ...]
+    verification: tuple[VerificationCheckView, ...]
+
+
+class SolverOutcomeResponse(ApiModel):
+    run_id: str
+    status: Literal["failed"]
+    execution_evidence_digest: str | None
+    outcome: Literal["infeasible", "iteration_limit", "not_converged", "gate_failed"]
+    solver_status: str
+    level: int
+    levels: int
+    mesh_intervals: int
+    max_iterations: int
+    iterations: int
+    constraint_violation: float | None
+    rejected_objective: float | None
+    reason: str
 
 
 def _service(request: Request) -> RunService:
@@ -669,6 +749,46 @@ def run_musculoskeletal_route(
     return OpenSimMusculoskeletalRunResponse(
         **_call(service.musculoskeletal_view, workspace, run_id)
     )
+
+
+@run_router.get(
+    "/workspaces/{workspace_id}/runs/{run_id}/optimal-control",
+    response_model=OpenSimOptimalControlRunResponse,
+    responses=_RESPONSES,
+)
+def run_optimal_control_route(
+    workspace_id: str,
+    run_id: str,
+    registry: RegisteredWorkspace,
+    request: Request,
+    response: Response,
+) -> OpenSimOptimalControlRunResponse:
+    """The verified OpenSim Moco optimal-control problem, gates, channels and samples."""
+    response.headers["Cache-Control"] = "no-store"
+    workspace = _workspace(registry, workspace_id)
+    service = _service(request)
+    return OpenSimOptimalControlRunResponse(
+        **_call(service.optimal_control_view, workspace, run_id)
+    )
+
+
+@run_router.get(
+    "/workspaces/{workspace_id}/runs/{run_id}/solver-outcome",
+    response_model=SolverOutcomeResponse,
+    responses=_RESPONSES,
+)
+def run_solver_outcome_route(
+    workspace_id: str,
+    run_id: str,
+    registry: RegisteredWorkspace,
+    request: Request,
+    response: Response,
+) -> SolverOutcomeResponse:
+    """The sealed structured solver outcome of a failed run."""
+    response.headers["Cache-Control"] = "no-store"
+    workspace = _workspace(registry, workspace_id)
+    service = _service(request)
+    return SolverOutcomeResponse(**_call(service.solver_outcome, workspace, run_id))
 
 
 @run_router.get(

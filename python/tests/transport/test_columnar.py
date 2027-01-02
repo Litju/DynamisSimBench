@@ -44,6 +44,7 @@ WORKER_ONLY = {
     "adapters/opensim/worker.py",
     "adapters/opensim/inverse_dynamics/worker.py",
     "adapters/opensim/musculoskeletal/worker.py",
+    "adapters/opensim/optimal_control/worker.py",
 }
 
 

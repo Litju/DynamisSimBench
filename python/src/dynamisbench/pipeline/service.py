@@ -8,6 +8,8 @@ the read; nothing is cached between requests.
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
 from collections.abc import Mapping
 from pathlib import Path
@@ -20,7 +22,17 @@ from dynamisbench.adapters.opensim.inverse_dynamics import (
 from dynamisbench.adapters.opensim.musculoskeletal import (
     native_descriptors as opensim_ms_native,
 )
-from dynamisbench.evidence import VerificationResult
+from dynamisbench.adapters.opensim.optimal_control import (
+    native_descriptors as opensim_oc_native,
+)
+from dynamisbench.adapters.opensim.optimal_control import (
+    pins as opensim_oc_pins,
+)
+from dynamisbench.evidence import RunOutcome, VerificationResult
+from dynamisbench.execution.solver_progress import (
+    OUTCOME_PREFIX_BYTES,
+    parse_solver_outcome_line,
+)
 from dynamisbench.normalization.canonical import NormalizationError, read_native_columns
 from dynamisbench.pipeline.coordinator import PipelineError, RunCoordinator
 from dynamisbench.pipeline.environments import WorkerEnvironments
@@ -49,6 +61,39 @@ def _as_workspace(value: object) -> Workspace:
     if not isinstance(value, Workspace):
         raise RunServiceError("invalid", "not a workspace")
     return value
+
+
+def _sealed_problem_statement(read: RunRead, record: Mapping[str, Any]) -> dict[str, Any]:
+    """Parse the problem asset sealed with this run and bind it to the native record."""
+    record_digest = record.get("problem_sha256")
+    source_assets = record.get("source_asset_sha256")
+    source_digest = source_assets.get("problem") if isinstance(source_assets, Mapping) else None
+    if (
+        not isinstance(record_digest, str)
+        or not isinstance(source_digest, str)
+        or record_digest != source_digest
+    ):
+        raise RunServiceError(
+            "rejected", "the native record does not bind one sealed problem digest"
+        )
+    relative = f"inputs/assets/{opensim_oc_pins.PROBLEM_SOURCE_PATH}"
+    try:
+        content = execution_bytes(read, relative)
+    except NormalizationError as error:
+        raise RunServiceError("rejected", str(error)[:240]) from error
+    digest = hashlib.sha256(content).hexdigest()
+    if digest != record_digest:
+        raise RunServiceError(
+            "rejected",
+            "the sealed problem asset digest is not the one the native record binds",
+        )
+    try:
+        parsed = json.loads(content)
+    except (ValueError, UnicodeDecodeError) as error:
+        raise RunServiceError("rejected", "the sealed problem asset is not JSON") from error
+    if not isinstance(parsed, dict):
+        raise RunServiceError("rejected", "the sealed problem asset is not a JSON object")
+    return parsed
 
 
 def _bundle_view(result: VerificationResult | None) -> dict[str, Any]:
@@ -484,8 +529,10 @@ class LocalRunService:
                     "run_id": progress["run_id"],
                     "status": progress["state"],
                     "reasons": [progress["message"]] if progress["message"] else [],
+                    "study_id": progress.get("study_id"),
                     "case_id": progress["case_id"],
                     "configuration": progress["configuration"],
+                    "realization_id": progress.get("realization_id"),
                     "progress": progress,
                     "execution_evidence_digest": None,
                     "derived_evidence_digest": None,
@@ -557,10 +604,25 @@ class LocalRunService:
                     realization_def.get("identifier"), str
                 ):
                     realization_id = str(realization_def["identifier"])
+        if realization_id is None:
+            realization_id = read.realization_id
+        if realization_id is None and progress is not None:
+            raw_realization = progress.get("realization_id")
+            if isinstance(raw_realization, str) and raw_realization:
+                realization_id = raw_realization
+        study_id: str | None = None
+        run_study = read.run_record.get("study")
+        if isinstance(run_study, Mapping) and isinstance(run_study.get("identifier"), str):
+            study_id = str(run_study["identifier"])
+        if study_id is None and progress is not None:
+            raw_study = progress.get("study_id")
+            if isinstance(raw_study, str) and raw_study:
+                study_id = raw_study
         return {
             "run_id": read.run_id,
             "status": status,
             "reasons": list(read.reasons),
+            "study_id": study_id,
             "case_id": case_id,
             "configuration": configuration,
             "realization_id": realization_id,
@@ -1036,6 +1098,195 @@ class LocalRunService:
             "summary": summary,
             "channels": channels,
             "series": series,
+        }
+
+    def optimal_control_view(self, workspace: object, run_id: str) -> dict[str, Any]:
+        """The verified OpenSim Moco optimal-control problem, gates, channels and samples."""
+        read = self._verified(workspace, run_id)
+        if read.record.get("schema") != opensim_oc_native.RECORD_SCHEMA:
+            raise RunServiceError(
+                "invalid",
+                "the verified run is not the OpenSim optimal-control realization",
+            )
+        record = read.record
+        catalogue = read.catalogue
+        problem = _sealed_problem_statement(read, record)
+        samples = execution_bytes(read, "native/samples.parquet")
+        try:
+            native = read_native_columns(
+                samples, columns=opensim_oc_native.OPENSIM_OC_SAMPLE_COLUMNS
+            )
+        except NormalizationError as error:
+            raise RunServiceError("rejected", str(error)[:240]) from error
+        quantities = {
+            str(item["quantity_id"]): item
+            for item in catalogue.get("quantities", [])
+            if isinstance(item, Mapping) and isinstance(item.get("quantity_id"), str)
+        }
+        channels: list[dict[str, Any]] = []
+        for column in read.series.columns if read.series is not None else ():
+            quantity = quantities.get(column.quantity_id, {})
+            channels.append(
+                {
+                    "quantity_id": column.quantity_id,
+                    "quantity_version": column.quantity_version,
+                    "label": str(quantity.get("label", "")),
+                    "description": str(quantity.get("description", "")),
+                    "unit": column.unit,
+                    "frame_id": column.frame_id,
+                    "sign_convention": column.sign_convention,
+                    "transform": column.transform,
+                    "source": column.source,
+                    "values": list(column.values),
+                }
+            )
+        series = tuple(
+            {
+                "name": name,
+                "values": list(native.columns[name]),
+            }
+            for name in opensim_oc_native.OPENSIM_OC_SAMPLE_COLUMNS
+            if name != "t"
+        )
+        _, configuration = _configuration(read.run_record)
+        if not configuration:
+            raw_configuration = record.get("configuration")
+            if isinstance(raw_configuration, Mapping):
+                configuration = {
+                    str(key): float(value)
+                    for key, value in raw_configuration.items()
+                    if isinstance(value, (int, float)) and not isinstance(value, bool)
+                }
+        execution_digest = (
+            read.execution.bundle.evidence_digest.hex
+            if read.execution is not None and read.execution.bundle is not None
+            else None
+        )
+        derived_digest = (
+            read.derived.bundle.evidence_digest.hex
+            if read.derived is not None and read.derived.bundle is not None
+            else None
+        )
+        trajectory = read.provenance.get("trajectory_sha256") or record.get("trajectory_sha256")
+        limitations = catalogue.get("limitations")
+        claim = read.claim or str(catalogue.get("claim", ""))
+        model = read.model
+        if not isinstance(model, Mapping):
+            raise RunServiceError("rejected", "the verified execution carries no model descriptor")
+        summary_raw = record.get("summary")
+        summary = (
+            {
+                str(key): float(value)
+                for key, value in summary_raw.items()
+                if isinstance(value, (int, float)) and not isinstance(value, bool)
+            }
+            if isinstance(summary_raw, Mapping)
+            else {}
+        )
+
+        def _mapping(value: Any) -> dict[str, Any]:
+            return dict(value) if isinstance(value, Mapping) else {}
+
+        def _list(value: Any) -> list[Any]:
+            return list(value) if isinstance(value, list) else []
+
+        return {
+            "run_id": read.run_id,
+            "status": "verified",
+            "rows": len(native.t),
+            "sample_period_s": float(
+                record.get("sample_spacing_s", record.get("sample_period_s", 0.0))
+            ),
+            "duration_s": float(record.get("duration_s", 0.0)),
+            "finest_mesh_intervals": int(record.get("finest_mesh_intervals", 0)),
+            "task": str(record.get("task", "")),
+            "task_statement": str(record.get("task_statement", "")),
+            "problem": problem,
+            "claim": claim,
+            "limitations": [str(item) for item in limitations]
+            if isinstance(limitations, list)
+            else [],
+            "execution_evidence_digest": execution_digest,
+            "derived_evidence_digest": derived_digest,
+            "trajectory_sha256": str(trajectory or ""),
+            "configuration": configuration,
+            "model": dict(model),
+            "methods": _mapping(record.get("methods")),
+            "solver": _mapping(record.get("solver")),
+            "initial_guess": _mapping(record.get("initial_guess")),
+            "levels": _list(record.get("levels")),
+            "oracle": _mapping(record.get("oracle")),
+            "control_comparison": _list(record.get("control_comparison")),
+            "gates": _list(record.get("gates")),
+            "progress_mode": str(record.get("progress_mode", "")),
+            "summary": summary,
+            "channels": channels,
+            "series": series,
+            "verification": _verification_views(read),
+        }
+
+    def solver_outcome(self, workspace: object, run_id: str) -> dict[str, Any]:
+        """Read the single sealed structured solver outcome line of a failed run."""
+        read = read_run(_as_workspace(workspace), run_id, with_series=False)
+        execution = read.execution
+        if execution is None or not execution.is_valid or execution.bundle is None:
+            reasons = "; ".join(read.reasons)[:240] or "the execution bundle does not verify"
+            kind = "not_found" if read.status == "incomplete" else "rejected"
+            raise RunServiceError(kind, reasons)
+        if execution.bundle.manifest.outcome is not RunOutcome.FAILED:
+            raise RunServiceError(
+                "not_found",
+                "the sealed run did not end as a failure and has no solver outcome",
+            )
+        try:
+            diagnostic_bytes = execution_bytes(read, "diagnostics.json")
+            diagnostic = json.loads(diagnostic_bytes)
+        except (NormalizationError, ValueError, UnicodeDecodeError) as error:
+            raise RunServiceError(
+                "rejected", "the sealed execution has no readable lifecycle diagnostic"
+            ) from error
+        if not isinstance(diagnostic, Mapping):
+            raise RunServiceError(
+                "rejected", "the sealed execution lifecycle diagnostic is not an object"
+            )
+        lifecycle_state = str(diagnostic.get("state", ""))
+        if lifecycle_state in {"canceled", "timed_out"}:
+            raise RunServiceError(
+                "not_found",
+                f"the sealed run ended as {lifecycle_state} and has no solver outcome",
+            )
+        if lifecycle_state != "failed":
+            raise RunServiceError(
+                "rejected",
+                f"the sealed run lifecycle state {lifecycle_state!r} is not a failed solve",
+            )
+        try:
+            log_bytes = execution_bytes(read, "logs/worker.stderr.txt")
+        except NormalizationError as error:
+            raise RunServiceError(
+                "not_found", "the sealed execution has no worker stderr log"
+            ) from error
+        outcome_lines = [
+            line for line in log_bytes.splitlines() if line.startswith(OUTCOME_PREFIX_BYTES)
+        ]
+        if not outcome_lines:
+            raise RunServiceError(
+                "not_found", "the sealed execution has no structured solver outcome line"
+            )
+        if len(outcome_lines) != 1:
+            raise RunServiceError(
+                "rejected", "the sealed execution has more than one solver outcome line"
+            )
+        parsed = parse_solver_outcome_line(outcome_lines[0])
+        if parsed is None:
+            raise RunServiceError(
+                "rejected", "the sealed solver outcome line is not a valid protocol-v1 line"
+            )
+        return {
+            "run_id": read.run_id,
+            "status": "failed",
+            "execution_evidence_digest": execution.bundle.evidence_digest.hex,
+            **parsed.as_json_object(),
         }
 
     def evidence(self, workspace: object, run_id: str) -> dict[str, Any]:

@@ -203,6 +203,7 @@ def test_only_the_opensim_adapter_engine_module_imports_the_engine() -> None:
         "engine.py": {"opensim"},
         "inverse_dynamics/engine.py": {"opensim"},
         "musculoskeletal/engine.py": {"opensim"},
+        "optimal_control/engine.py": {"opensim"},
     }
 
 

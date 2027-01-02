@@ -137,12 +137,19 @@ from dynamisbench.execution.preflight import (
     PreflightRefusedError,
     admission_refusals,
 )
+from dynamisbench.execution.solver_progress import (
+    MAX_OUTCOME_LINE_BYTES,
+    MAX_PROGRESS_LINE_BYTES,
+    OUTCOME_PREFIX_BYTES,
+    PROGRESS_PREFIX_BYTES,
+)
 from dynamisbench.identity import canonical_semantic_bytes
 from dynamisbench.workspace import PersistenceClass, Workspace
 
 __all__ = [
     "ExecutionSealError",
     "LifecycleObserver",
+    "StderrLineObserver",
     "SupervisedExecution",
     "execute_preflighted",
 ]
@@ -156,12 +163,26 @@ daemon thread, so a callback that blocks or never returns cannot delay the deadl
 cancellation, process-tree termination, reaping or cleanup.
 """
 
+StderrLineObserver = Callable[[bytes], None]
+"""A caller's view of complete solver-prefixed stderr lines while a worker runs.
+
+The observer receives one newline-terminated ASCII line at a time. Only complete lines
+with one of the solver protocol prefixes and within the protocol byte bound are delivered.
+Delivery happens on a dedicated daemon thread through a bounded queue that drops the oldest
+line when full, so a callback that blocks or raises cannot delay the worker reader, the
+deadline, cancellation, process-tree cleanup or the supervisor's return. With no observer
+the stderr reader does no line scanning at all and behaves exactly as before.
+"""
+
 _READ_CHUNK_BYTES: Final = 64 * 1024
 _POLL_INTERVAL_SECONDS: Final = 0.02
 _TERMINATION_GRACE_SECONDS: Final = 5.0
 _JOIN_SECONDS: Final = 5.0
 _OBSERVER_CLOSE_SECONDS: Final = 1.0
 _OBSERVER_STOP: Final = object()
+_STDERR_OBSERVER_STOP: Final = object()
+_STDERR_LINE_QUEUE_DEPTH: Final = 64
+_MAX_OBSERVED_LINE_BYTES: Final = max(MAX_PROGRESS_LINE_BYTES, MAX_OUTCOME_LINE_BYTES)
 _DIAGNOSTIC_PAYLOAD: Final = "diagnostics.json"
 _WORKER_LOG_PAYLOAD: Final = "logs/worker.stderr.txt"
 
@@ -218,6 +239,91 @@ class _LifecycleObserverDispatcher:
             except Exception:
                 # A view of the lifecycle is not allowed to break the lifecycle.
                 continue
+
+
+class _StderrLineDispatcher:
+    """Deliver solver stderr lines off the reader thread through a bounded queue.
+
+    The reader thread only filters and submits. It never waits for the observer, so a
+    callback that blocks or raises cannot pause reading, hold up the deadline or
+    cancellation check, or extend process-tree cleanup. The queue is bounded and drops its
+    oldest entry when full; memory therefore stays bounded even under a worker that floods
+    stderr with well-formed lines. Closing uses a bounded join and leaves a blocked
+    observer on its daemon thread, never on the supervisor's return path.
+    """
+
+    __slots__ = ("_callback", "_queue", "_thread")
+
+    def __init__(self, callback: StderrLineObserver) -> None:
+        self._callback = callback
+        self._queue: queue.Queue[bytes | object] = queue.Queue(maxsize=_STDERR_LINE_QUEUE_DEPTH)
+        self._thread: threading.Thread | None = threading.Thread(
+            target=self._deliver,
+            name="dynamisbench-stderr-line-observer",
+            daemon=True,
+        )
+        self._thread.start()
+
+    def submit(self, line: bytes) -> None:
+        """Queue one line without waiting; drop the oldest queued line if full."""
+        if self._thread is None:
+            return
+        self._enqueue(line)
+
+    def _enqueue(self, item: bytes | object) -> None:
+        try:
+            self._queue.put_nowait(item)
+            return
+        except queue.Full:
+            pass
+        try:
+            self._queue.get_nowait()
+        except queue.Empty:
+            pass
+        try:
+            self._queue.put_nowait(item)
+        except queue.Full:
+            pass
+
+    def close(self, timeout: float) -> None:
+        thread, self._thread = self._thread, None
+        if thread is None:
+            return
+        self._enqueue(_STDERR_OBSERVER_STOP)
+        thread.join(timeout)
+
+    def _deliver(self) -> None:
+        callback = self._callback
+        while True:
+            item = self._queue.get()
+            if item is _STDERR_OBSERVER_STOP:
+                return
+            assert isinstance(item, bytes)
+            try:
+                callback(item)
+            except Exception:
+                # A display callback is not allowed to break the dispatcher.
+                continue
+
+
+def _stderr_line_sink(dispatcher: _StderrLineDispatcher) -> Callable[[bytes], None]:
+    """Return the reader-thread filter that submits only bounded, sanitized lines."""
+
+    def submit(line: bytes) -> None:
+        body = line[:-1] if line.endswith(b"\n") else line
+        if body.startswith(PROGRESS_PREFIX_BYTES):
+            if len(line) > MAX_PROGRESS_LINE_BYTES:
+                return
+        elif body.startswith(OUTCOME_PREFIX_BYTES):
+            if len(line) > MAX_OUTCOME_LINE_BYTES:
+                return
+        else:
+            return
+        if any(byte < 0x20 or byte > 0x7E for byte in body):
+            return
+        dispatcher.submit(line)
+
+    return submit
 
 
 class ExecutionSealError(ExecutionError):
@@ -620,8 +726,29 @@ def _supervised_execution(
     return handle
 
 
+def _read_stream_chunk(stream: IO[bytes], size: int) -> bytes:
+    """Read available bytes without waiting for ``size`` bytes to accumulate.
+
+    ``subprocess`` opens the pipes with ``bufsize=0`` here, but ``read1`` is used when the
+    stream is buffered anyway: a buffered ``read(size)`` would block until the whole chunk
+    filled, delaying a complete stderr line until the worker exited. ``read1`` and a raw
+    stream's ``read`` each return after one read, with whatever is available up to ``size``.
+    """
+    read1 = getattr(stream, "read1", None)
+    if callable(read1):
+        return read1(size)  # type: ignore[no-any-return]
+    return stream.read(size)
+
+
 class _BoundedStreamReader(threading.Thread):
-    """Read a pipe into a bounded buffer, reporting truncation instead of growing."""
+    """Read a pipe into a bounded buffer, reporting truncation instead of growing.
+
+    When ``line_observer`` is supplied, complete newline-terminated lines are also framed
+    into it while the worker is still running. The partial-line buffer is bounded to the
+    largest protected line size; an oversized line is discarded through its newline and
+    never reaches the observer. Retained bytes and truncation are identical with and
+    without an observer.
+    """
 
     def __init__(
         self,
@@ -629,11 +756,15 @@ class _BoundedStreamReader(threading.Thread):
         *,
         limit: int,
         fail_on_overflow: bool,
+        line_observer: Callable[[bytes], None] | None = None,
     ) -> None:
         super().__init__(daemon=True)
         self._stream = stream
         self._limit = limit
         self._fail_on_overflow = fail_on_overflow
+        self._line_observer = line_observer
+        self._line_buffer = bytearray()
+        self._discarding_line = False
         self.buffer = bytearray()
         self.truncated = False
         self.overflow = threading.Event()
@@ -641,7 +772,7 @@ class _BoundedStreamReader(threading.Thread):
     def run(self) -> None:
         try:
             while True:
-                chunk = self._stream.read(_READ_CHUNK_BYTES)
+                chunk = _read_stream_chunk(self._stream, _READ_CHUNK_BYTES)
                 if not chunk:
                     return
                 room = self._limit - len(self.buffer)
@@ -651,6 +782,8 @@ class _BoundedStreamReader(threading.Thread):
                     self.truncated = True
                     if self._fail_on_overflow:
                         self.overflow.set()
+                if self._line_observer is not None:
+                    self._scan_lines(chunk)
         except (OSError, ValueError):
             # A read failure on stdout means no trustworthy response; a read failure on
             # stderr means the log excerpt is incomplete. Neither is silence to be ignored.
@@ -658,6 +791,38 @@ class _BoundedStreamReader(threading.Thread):
                 self.overflow.set()
             else:
                 self.truncated = True
+
+    def _scan_lines(self, chunk: bytes) -> None:
+        observer = self._line_observer
+        if observer is None:
+            return
+        start = 0
+        while True:
+            newline = chunk.find(b"\n", start)
+            if newline < 0:
+                self._append_partial(chunk[start:])
+                return
+            self._append_partial(chunk[start:newline])
+            if not self._discarding_line:
+                line = bytes(self._line_buffer) + b"\n"
+                if len(line) <= _MAX_OBSERVED_LINE_BYTES:
+                    try:
+                        observer(line)
+                    except Exception:
+                        # The observer path is diagnostic and must never stop reading.
+                        pass
+            self._line_buffer.clear()
+            self._discarding_line = False
+            start = newline + 1
+
+    def _append_partial(self, data: bytes) -> None:
+        if not data or self._discarding_line:
+            return
+        if len(self._line_buffer) + len(data) + 1 > _MAX_OBSERVED_LINE_BYTES:
+            self._line_buffer.clear()
+            self._discarding_line = True
+            return
+        self._line_buffer.extend(data)
 
 
 class _StdinWriter(threading.Thread):
@@ -1081,6 +1246,7 @@ def execute_preflighted(
     *,
     cancel_event: threading.Event | None = None,
     observer: LifecycleObserver | None = None,
+    stderr_line_observer: StderrLineObserver | None = None,
     protected: ProtectedRun | None = None,
     native_output: NativeHarvestRequest | None = None,
 ) -> SupervisedExecution:
@@ -1094,6 +1260,11 @@ def execute_preflighted(
     a bounded join, so no observer can extend the worker's deadline, cancellation, cleanup
     or return path.
 
+    :param stderr_line_observer: off by default. When supplied, complete solver-prefixed
+        stderr lines are dispatched to it from a daemon thread through a bounded queue that
+        drops the oldest line when full. A callback that blocks or raises cannot delay the
+        stderr reader, the deadline, cancellation, cleanup or this function's return, and
+        with the default ``None`` stderr bytes and truncation behaviour are unchanged.
     :param protected: an explicitly opened protected route and its prepared inputs. It is
         ``None`` by default, and the default is the existing diagnostic worker. Passing one
         is an internal activation decision made by a trusted caller: this function is not
@@ -1112,16 +1283,22 @@ def execute_preflighted(
         defeat the admission gate.
     """
     dispatcher = _LifecycleObserverDispatcher(observer)
+    line_dispatcher = (
+        _StderrLineDispatcher(stderr_line_observer) if stderr_line_observer is not None else None
+    )
     try:
         return _execute_preflighted(
             preflighted,
             cancel_event=cancel_event,
             observer=dispatcher,
+            stderr_dispatcher=line_dispatcher,
             protected=protected,
             native_output=native_output,
         )
     finally:
         dispatcher.close(_OBSERVER_CLOSE_SECONDS)
+        if line_dispatcher is not None:
+            line_dispatcher.close(_OBSERVER_CLOSE_SECONDS)
 
 
 def _execute_preflighted(
@@ -1129,6 +1306,7 @@ def _execute_preflighted(
     *,
     cancel_event: threading.Event | None,
     observer: _LifecycleObserverDispatcher | None,
+    stderr_dispatcher: _StderrLineDispatcher | None = None,
     protected: ProtectedRun | None = None,
     native_output: NativeHarvestRequest | None = None,
 ) -> SupervisedExecution:
@@ -1516,7 +1694,12 @@ def _execute_preflighted(
             process.stdout, limit=stdout_limit, fail_on_overflow=True
         )
         stderr_reader = _BoundedStreamReader(
-            process.stderr, limit=stderr_limit, fail_on_overflow=False
+            process.stderr,
+            limit=stderr_limit,
+            fail_on_overflow=False,
+            line_observer=_stderr_line_sink(stderr_dispatcher)
+            if stderr_dispatcher is not None
+            else None,
         )
         stdin_writer = _StdinWriter(process.stdin, request_bytes)
         stdout_reader.start()
@@ -1662,8 +1845,10 @@ def _execute_preflighted(
             # Correlate the finished attempt with the supervisor's own measurements. The
             # worker receipt is untrusted input; the checks and refusals are the supervisor's.
             # Any failure here is a terminal refusal, never an escaping exception.
+            from dynamisbench.adapters.mujoco.protected_contracts import ProbePolicyError
             from dynamisbench.execution.protected_launch import ProtectedLaunchError
 
+            input_view_attempted = False
             try:
                 correlation = protected_attempt.observe(
                     exit_code=exit_code,
@@ -1739,16 +1924,53 @@ def _execute_preflighted(
                             "the producer record is not this profile's authority: "
                             + ", ".join(mismatches)
                         )
+                    input_view_attempted = True
                     protected_attempt.persist_input_view(bundle)
                     protected_attempt.record_native_verification(native_verification)
-                except (NativeEvidenceError, ProtectedLaunchError) as error:
+                except (
+                    NativeEvidenceError,
+                    ProtectedLaunchError,
+                    ProbePolicyError,
+                    EvidenceError,
+                    OSError,
+                ) as error:
                     if isinstance(error, NativeEvidenceError):
                         refusals.append(error.as_refusal())
-                    else:
+                    elif isinstance(error, ProtectedLaunchError):
                         refusals.append(refusal(error.code, error.message))
+                    else:
+                        refusals.append(
+                            refusal(
+                                RefusalCode.EVIDENCE_WRITE_FAILED,
+                                "the protected input view or native verification could not be "
+                                "persisted into staging",
+                            )
+                        )
                     state = RunLifecycleState.FAILED
                     native_verification = None
                     shutil.rmtree(bundle.path / NATIVE_DIRECTORY, ignore_errors=True)
+                    shutil.rmtree(bundle.path / "inputs", ignore_errors=True)
+            if (
+                bundle is not None
+                and state is not RunLifecycleState.COMPLETED
+                and not input_view_attempted
+                and protected_attempt.view_after is not None
+                and not (bundle.path / "inputs" / "manifest.json").exists()
+            ):
+                input_view_attempted = True
+                try:
+                    protected_attempt.persist_input_view(bundle)
+                except (ProtectedLaunchError, ProbePolicyError, EvidenceError, OSError) as error:
+                    if isinstance(error, ProtectedLaunchError):
+                        refusals.append(refusal(error.code, error.message))
+                    else:
+                        refusals.append(
+                            refusal(
+                                RefusalCode.EVIDENCE_WRITE_FAILED,
+                                "the protected input view could not be persisted into staging",
+                            )
+                        )
+                    shutil.rmtree(bundle.path / "inputs", ignore_errors=True)
             if bundle is not None and protected_attempt.record is not None:
                 try:
                     protected_attempt.persist(
