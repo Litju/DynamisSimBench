@@ -194,6 +194,12 @@ def _find(items: Any, attribute: str, identifier: str, version: str) -> Any:
     return None
 
 
+ROUTE_PREPARATION_MESSAGE: Final = (
+    "preparing and measuring the isolated runtime for this configuration; this can take "
+    "several minutes, and a cancellation takes effect when it ends"
+)
+
+
 def _scratch_root() -> Path | None:
     for name in (
         "DYNAMISBENCH_PROTECTED_SCRATCH_ROOT",
@@ -738,7 +744,11 @@ class RunCoordinator:
                 progress.refusals = [{"code": error.code.value, "message": error.message[:240]}]
                 progress.message = "the run inputs could not be materialized; nothing was started"
                 return
+            # Copying and measuring the isolated runtime can take minutes on a busy host, and a
+            # cancellation is honored only after it. Say so instead of appearing to hang.
+            progress.message = ROUTE_PREPARATION_MESSAGE
             route = self._route_for(prepared)
+            progress.message = ""
             if progress.cancel.is_set():
                 progress.state = "canceled"
                 progress.message = "canceled before the worker started"

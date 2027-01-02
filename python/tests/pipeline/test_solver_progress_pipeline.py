@@ -21,6 +21,7 @@ from dynamisbench.execution.solver_progress import (
     parse_solver_line,
 )
 from dynamisbench.pipeline.coordinator import (
+    ROUTE_PREPARATION_MESSAGE,
     RunCoordinator,
     RunProgress,
     _failed_execution_message,
@@ -203,8 +204,13 @@ def _run_execute(
         ),
     )
     coordinator = RunCoordinator()
-    monkeypatch.setattr(coordinator, "_route_for", lambda prepared: object())
     progress = RunProgress("run-0000000000-001", "ws", "st.test", "case", {})
+
+    def route_for(_prepared: object) -> object:
+        captured["preparing"] = (progress.state, progress.message)
+        return object()
+
+    monkeypatch.setattr(coordinator, "_route_for", route_for)
     coordinator._execute(object(), prepared, progress)  # pyright: ignore[reportArgumentType, reportPrivateUsage]
     return progress, captured
 
@@ -260,6 +266,7 @@ def test_a_solver_outcome_line_never_changes_a_completed_state(
     )
 
     assert captured["stderr_line_observer"] is not None
+    assert captured["preparing"] == ("preflight", ROUTE_PREPARATION_MESSAGE)
     assert progress.state == "completed", progress.message
     assert progress.message == "executed, sealed, normalized, verified and assessed"
     assert isinstance(progress.solver_outcome, SolverOutcome)

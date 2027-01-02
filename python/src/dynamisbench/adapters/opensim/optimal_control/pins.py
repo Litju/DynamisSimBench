@@ -181,13 +181,13 @@ legitimately end unsuccessfully (for example 0.2 at N=20 fails mesh convergence)
 # --- pinned semantic digests (regenerate with python/tools/opensim_oc_authority.py) -----
 
 BENCHMARK_SEMANTIC_DIGEST: Final = SemanticDigest(
-    hex="e3fc1f83e4f3f526d3bad8a855b972fff56a11b61a3c20c6655aaa25c1218e03"
+    hex="16044a5412a5990e0ac5e7123645bcf86e650776deb51ba1dc5244f8769ac785"
 )
 SCENARIO_SEMANTIC_DIGEST: Final = SemanticDigest(
     hex="a51947506f6132b7881532a06afc3f4afb12bd1362868a022f451c1d2dd045db"
 )
 REALIZATION_SEMANTIC_DIGEST: Final = SemanticDigest(
-    hex="d8c0dee126c81e9bca381ce36a223f841114cee2870bf03e5a5bd7a26f9da402"
+    hex="e3b0587677dd6dbb39d53aacae06ab11b418463eb1f68b445f22bac6ac0ee5ec"
 )
 SUT_SEMANTIC_DIGEST: Final = SemanticDigest(
     hex="d6666e81da1d74802049514a898b686bd8f38333172da2e5cdd2fdc582d4bcc4"

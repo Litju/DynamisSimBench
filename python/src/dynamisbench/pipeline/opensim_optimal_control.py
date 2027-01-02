@@ -1685,7 +1685,7 @@ def verify_oracles(
             "summary",
             "Sealed summary fields against independent recomputation",
             "recompute every non-worker-reported summary field from sealed samples, the "
-            "independent oracle and sealed level objectives with predeclared tolerances",
+            "independent oracle and sealed level objectives with declared tolerances",
             1.0,
             _UNIT_ONE,
             summary_value,
@@ -1862,7 +1862,7 @@ def normalize_and_verify(
 
 
 def adapter_checks(record: Mapping[str, Any]) -> tuple[dict[str, Any], ...]:
-    """Shape the worker's predeclared gates as bounded producer annotations."""
+    """Shape the worker's declared gates as bounded producer annotations."""
     raw = record.get("gates")
     if not isinstance(raw, list):
         raise NormalizationError("the native record gates are not a list")

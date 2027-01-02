@@ -513,7 +513,7 @@ def _quantities() -> tuple[QuantityDefinition, ...]:
             "q.opensim.oc-control-error-max",
             "Maximum control error against the oracle away from switches",
             "Largest absolute normalized control difference from the independent oracle "
-            "on samples away from bound switches as predeclared.",
+            "on samples away from bound switches as declared.",
             "1",
             sampling=_SINGLE,
         ),
@@ -626,7 +626,7 @@ _METRICS: Final = (
     (
         "m.opensim.oc-control-error.maximum",
         "Maximum control error against the independent oracle away from switches",
-        "Predeclared verification criterion: maximum normalized control error <= 1e-2 "
+        "Declared verification criterion: maximum normalized control error <= 1e-2 "
         "away from bound switches.",
         "q.opensim.oc-control-error-max",
         AggregationMethod.MAXIMUM,
@@ -805,7 +805,7 @@ def benchmark_release() -> BenchmarkRelease:
             "actuators, rest-to-rest endpoint constraints, real OpenSim Moco "
             "MocoCasADiSolver/IPOPT Hermite-Simpson mesh ladder, named prediction and "
             "tracking problems, independent multiple-shooting Pontryagin oracle, "
-            "independent RK4 re-integration and predeclared scientific gates."
+            "independent RK4 re-integration and declared scientific gates."
         ),
         intended_use=(
             "Numerical and process qualification of real OpenSim 4.6 Moco constrained "
@@ -827,7 +827,7 @@ def benchmark_release() -> BenchmarkRelease:
         ),
         claim_ceiling=(
             "Numerical qualification of OpenSim Moco constrained optimal control in the "
-            "declared synthetic fixture within predeclared gates. No human motion, "
+            "declared synthetic fixture within declared gates. No human motion, "
             "controller, clinical, subject-specific or empirical validity claim."
         ),
         quantities=_quantities(),
@@ -961,7 +961,7 @@ def realization_definition(
                 description=(
                     "Complete canonical problem statement for both named tasks: objective "
                     "terms, dynamics, bounds, endpoint constraints, mesh ladder, solver "
-                    "settings, guess, budgets, predeclared gates, assumptions, "
+                    "settings, guess, budgets, declared gates, assumptions, "
                     "limitations and claim ceiling."
                 ),
                 sha256=problem_sha256,
@@ -1076,7 +1076,7 @@ def study_definition() -> StudyDefinition:
         research_question=(
             "Do real OpenSim 4.6 Moco constrained optimal-control solutions for the "
             "declared synthetic planar swing-leg prediction and tracking problems satisfy "
-            "predeclared solver-status, independent-oracle objective/state/control, "
+            "declared solver-status, independent-oracle objective/state/control, "
             "bound, independent RK4 feasibility, mesh-convergence and independent "
             "quadrature gates, and do honest infeasible and iteration-capped cases fail "
             "closed without exposing a trajectory as a result?"
@@ -1087,7 +1087,7 @@ def study_definition() -> StudyDefinition:
             "with fresh cold-start MocoCasADiSolver/IPOPT per level, parses live IPOPT "
             "progress, computes the independent pure-Python multiple-shooting Pontryagin "
             "oracle with shooting-residual and step-halving self-convergence, evaluates "
-            "all predeclared gates at the finest mesh, writes the synchronized native "
+            "all declared gates at the finest mesh, writes the synchronized native "
             "trajectory and record only after every gate passes, and maps unsuccessful "
             "solver outcomes to the closed vocabulary with one bounded structured stderr "
             "outcome line."

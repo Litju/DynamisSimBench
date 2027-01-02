@@ -8,7 +8,7 @@ It validates the materialized swing-leg model XML, tracking reference table and 
 statement; solves the declared N/4, N/2, N Hermite-Simpson mesh ladder with real
 MocoStudy/MocoCasADiSolver/IPOPT using a fresh cold start at every level; redirects the
 native stdout fd during solves and parses IPOPT progress; maps unsuccessful IPOPT
-outcomes to the closed vocabulary; evaluates the predeclared gates against the
+outcomes to the closed vocabulary; evaluates the declared gates against the
 independent pure-Python multiple-shooting Pontryagin oracle, independent RK4
 re-integration and independent objective quadrature; and returns the complete native
 trajectory only after every gate passes.
@@ -1387,7 +1387,7 @@ def run_optimal_control(
     scratch: Path,
     progress: Callable[[dict[str, Any], bool], None] | None = None,
 ) -> EngineResult:
-    """Run real OpenSim Moco optimal control and verify every predeclared gate."""
+    """Run real OpenSim Moco optimal control and verify every declared gate."""
     _require_casadi_ipopt()
     _validate_configuration(
         task=task,
@@ -1689,7 +1689,7 @@ def run_optimal_control(
     if failing:
         first = failing[0]
         reason = (
-            f"predeclared gate {first['criterion_id']} failed: value {first['value']:.6g} "
+            f"declared gate {first['criterion_id']} failed: value {first['value']:.6g} "
             f"threshold {first['threshold']:.6g}"
         )
         raise SolverFailure(

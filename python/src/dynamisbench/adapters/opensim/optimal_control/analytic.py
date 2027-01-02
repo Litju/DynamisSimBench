@@ -611,7 +611,7 @@ def control_comparison_masks(
     control_bound: float,
     saturation_tolerance: float | None = None,
 ) -> tuple[tuple[bool, ...], tuple[bool, ...]]:
-    """Per-actuator sample masks for the predeclared control comparison.
+    """Per-actuator sample masks for the declared control comparison.
 
     Per actuator, classify each oracle sample as saturated when
     ``abs(abs(u) - control_bound) <= saturation_tolerance`` and interior otherwise. A
@@ -649,7 +649,7 @@ def control_gate_result(
     max_error: float | None = None,
     min_compared_fraction: float | None = None,
 ) -> dict[str, Any]:
-    """Evaluate the predeclared per-actuator control comparison gate."""
+    """Evaluate the declared per-actuator control comparison gate."""
     if len(moco_controls) != len(oracle_controls):
         raise OracleError("the Moco and oracle control sequences disagree in size")
     error_limit = (

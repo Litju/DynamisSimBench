@@ -2,7 +2,7 @@
 
 Pure Python; no engine import. The planar two-degree-of-freedom swing-leg model, the
 rest-to-rest boundary conditions, both named optimal-control problem statements
-(prediction and tracking), the mesh ladder, solver settings, future predeclared gates,
+(prediction and tracking), the mesh ladder, solver settings, declared gates,
 resource budgets, assumptions, limitations and claim ceiling are stated once here. The
 deterministic asset renderer, the isolated OpenSim Moco worker, the independent
 multiple-shooting Pontryagin oracle and the tests all derive from this declaration.
@@ -1011,7 +1011,7 @@ def problem_object() -> dict[str, Any]:
         "claim_ceiling": (
             "Numerical qualification of real OpenSim 4.6 Moco (MocoCasADiSolver with IPOPT) "
             "constrained optimal control on one declared authored synthetic planar swing-leg "
-            "fixture, with predeclared feasibility, objective, mesh, oracle and quadrature "
+            "fixture, with declared feasibility, objective, mesh, oracle and quadrature "
             "gates. Not human motion, not a controller, not subject-specific, not "
             "clinically or empirically validated."
         ),

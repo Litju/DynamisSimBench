@@ -8,7 +8,7 @@ and the pinned optimal-control authority, reads the configuration factor values,
 the running engine and installed implementation are the request's identity, validates the
 swing-leg model XML, tracking reference and problem statement, executes real OpenSim Moco
 Hermite-Simpson optimal control over the declared mesh ladder, writes native output only
-when every predeclared gate passes, emits bounded structured solver progress and outcome
+when every declared gate passes, emits bounded structured solver progress and outcome
 lines on stderr, and emits one valid v1 response on stdout.
 
 ``--identity`` prints the implementation identity; no other argument is accepted.
