@@ -536,8 +536,10 @@ def test_the_openapi_document_publishes_exactly_the_versioned_routes() -> None:
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/model",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/musculoskeletal",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/opensim",
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/optimal-control",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/progress",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/recording",
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/solver-outcome",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/studies",
     ]
     command_paths = {
@@ -612,6 +614,12 @@ def test_the_openapi_document_types_every_success_response() -> None:
     )["content"]["application/json"]["schema"]["$ref"].endswith(
         "/OpenSimMusculoskeletalRunResponse"
     )
+    assert response_of(
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/optimal-control", "get"
+    )["content"]["application/json"]["schema"]["$ref"].endswith("/OpenSimOptimalControlRunResponse")
+    assert response_of(
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/solver-outcome", "get"
+    )["content"]["application/json"]["schema"]["$ref"].endswith("/SolverOutcomeResponse")
     assert response_of(f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/artifacts", "get")["content"][
         "application/json"
     ]["schema"]["$ref"].endswith("/WorkspaceDiscoveryResponse")
@@ -631,6 +639,8 @@ def test_the_openapi_document_types_every_success_response() -> None:
         "OpenSimRunResponse",
         "OpenSimInverseDynamicsRunResponse",
         "OpenSimMusculoskeletalRunResponse",
+        "OpenSimOptimalControlRunResponse",
+        "SolverOutcomeResponse",
         "ErrorResponse",
     } <= set(schemas)
 

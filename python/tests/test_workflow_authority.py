@@ -52,6 +52,7 @@ ADDITIONAL_NON_GATE_JOBS = (
     "res1006-opensim-native",
     "res1007-opensim-id-native",
     "res1009-opensim-ms-native",
+    "res1010-opensim-moco-native",
 )
 
 # Pinned images, deliberately never ``-latest``: a qualification result has to be
@@ -331,6 +332,44 @@ def test_the_protected_opensim_musculoskeletal_run_is_an_additional_non_gate_job
     assert not execution.get("continue-on-error")
 
 
+def test_the_protected_opensim_optimal_control_run_is_an_additional_non_gate_job() -> None:
+    """The real protected OpenSim Moco optimal-control execution is Linux evidence, not a gate."""
+    job = _gates()["res1010-opensim-moco-native"]
+    assert job["name"] == "res1010-opensim-moco-native"
+    assert set(_resolved_images(job)) == {"ubuntu-24.04"}
+    assert "res1010-opensim-moco-native" in ADDITIONAL_NON_GATE_JOBS
+    assert "res1010-opensim-moco-native" not in REQUIRED_ADR025_GATES
+
+    steps = {str(step.get("name", "")): step for step in job["steps"]}
+    execution = steps.get("Run the protected RES-1010 OpenSim optimal-control qualification")
+    assert execution is not None, "the job must execute the protected optimal-control test"
+    run = str(execution.get("run", ""))
+    assert "tests/execution/opensim_optimal_control/test_protected_optimal_control_native.py" in run
+    env = execution.get("env") or {}
+    assert env.get("DYNAMISBENCH_PROTECTED_ROUTE") == "1"
+    assert env.get("DYNAMISBENCH_REQUIRE_PROTECTED_ROUTE") == "1"
+    assert env.get("DYNAMISBENCH_REQUIRE_OPENSIM") == "1"
+    assert env.get("DYNAMISBENCH_PROTECTED_OPENSIM_OC_EVIDENCE_DIR") == (
+        "evidence/res1010-opensim-moco-native"
+    )
+    assert not execution.get("continue-on-error")
+
+    # The existing python windows/linux matrix runs the adapter tests through the same
+    # provisioned worker-opensim environment and full pytest invocation as RES-1009.
+    python_job = _gates()["python"]
+    assert {"windows-2025", "ubuntu-24.04"} <= set(_resolved_images(python_job))
+    provision = [
+        str(step.get("run", ""))
+        for step in python_job["steps"]
+        if "worker-opensim" in str(step.get("run", ""))
+    ]
+    assert provision and "DYNAMISBENCH_REQUIRE_OPENSIM=1" in "\n".join(provision)
+    assert any(
+        "uv run" in str(step.get("run", "")) and "pytest" in str(step.get("run", ""))
+        for step in python_job["steps"]
+    )
+
+
 PYTHON_VERSION_FILE = REPO_ROOT / "python" / ".python-version"
 SETUP_UV = "astral-sh/setup-uv"
 # The inputs a setup action would have to be given to name a Python, none of which belongs here:
@@ -537,6 +576,14 @@ EXPECTED_ARTIFACTS: dict[str, tuple[dict[str, object], ...]] = {
         {
             "name": "res1009-opensim-ms-native-linux-x64",
             "path": "python/evidence/res1009-opensim-ms-native/",
+            "if-no-files-found": "error",
+            "retention-days": 90,
+        },
+    ),
+    "res1010-opensim-moco-native": (
+        {
+            "name": "res1010-opensim-moco-native-linux-x64",
+            "path": "python/evidence/res1010-opensim-moco-native/",
             "if-no-files-found": "error",
             "retention-days": 90,
         },

@@ -230,8 +230,10 @@ def test_the_published_paths_are_the_versioned_routes() -> None:
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/model",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/musculoskeletal",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/opensim",
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/optimal-control",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/progress",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/recording",
+        f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/runs/{{run_id}}/solver-outcome",
         f"{API_V1_PREFIX}/workspaces/{{workspace_id}}/studies",
     }, sorted(paths)
 

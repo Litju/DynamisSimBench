@@ -19,6 +19,10 @@ from dynamisbench.adapters.opensim.musculoskeletal import (
     native_descriptors as opensim_ms_native,
 )
 from dynamisbench.adapters.opensim.musculoskeletal import pins as opensim_ms_pins
+from dynamisbench.adapters.opensim.optimal_control import (
+    native_descriptors as opensim_oc_native,
+)
+from dynamisbench.adapters.opensim.optimal_control import pins as opensim_oc_pins
 from dynamisbench.evaluation.records import (
     ASSESSMENT_SCHEMA,
     VERIFICATION_SCHEMA,
@@ -40,6 +44,7 @@ from dynamisbench.pipeline import (
     opensim,
     opensim_inverse_dynamics,
     opensim_musculoskeletal,
+    opensim_optimal_control,
     squat,
 )
 from dynamisbench.workspace import Workspace
@@ -65,6 +70,7 @@ _DERIVATION_SOURCES: Final = (
     ("dynamisbench.pipeline", "opensim.py"),
     ("dynamisbench.pipeline", "opensim_inverse_dynamics.py"),
     ("dynamisbench.pipeline", "opensim_musculoskeletal.py"),
+    ("dynamisbench.pipeline", "opensim_optimal_control.py"),
     ("dynamisbench.pipeline", "derivation.py"),
     ("dynamisbench.pipeline", "reading.py"),
     ("dynamisbench.adapters.opensim", "case.py"),
@@ -79,6 +85,10 @@ _DERIVATION_SOURCES: Final = (
     ("dynamisbench.adapters.opensim.musculoskeletal", "fixture.py"),
     ("dynamisbench.adapters.opensim.musculoskeletal", "motion.py"),
     ("dynamisbench.adapters.opensim.musculoskeletal", "native_descriptors.py"),
+    ("dynamisbench.adapters.opensim.optimal_control", "analytic.py"),
+    ("dynamisbench.adapters.opensim.optimal_control", "case.py"),
+    ("dynamisbench.adapters.opensim.optimal_control", "fixture.py"),
+    ("dynamisbench.adapters.opensim.optimal_control", "native_descriptors.py"),
 )
 
 
@@ -287,6 +297,8 @@ def derive_run(
         adapter = opensim_inverse_dynamics
     elif record_schema == opensim_ms_native.RECORD_SCHEMA:
         adapter = opensim_musculoskeletal
+    elif record_schema == opensim_oc_native.RECORD_SCHEMA:
+        adapter = opensim_optimal_control
     else:
         raise DerivationError(
             "the sealed native record declares an adapter schema this derivation does not know"
@@ -311,6 +323,26 @@ def derive_run(
         ):
             raise DerivationError(
                 "the musculoskeletal native record does not bind the sealed input assets"
+            )
+    if adapter is opensim_optimal_control:
+        sealed_assets = {
+            asset.logical_path: asset.observed_sha256 for asset in parsed_inputs["manifest"].assets
+        }
+        asset_paths = {
+            "model": opensim_oc_pins.MODEL_SOURCE_PATH,
+            "reference": opensim_oc_pins.REFERENCE_SOURCE_PATH,
+            "problem": opensim_oc_pins.PROBLEM_SOURCE_PATH,
+        }
+        expected_assets = {key: sealed_assets.get(path) for key, path in asset_paths.items()}
+        if (
+            any(value is None for value in expected_assets.values())
+            or record.get("source_asset_sha256") != expected_assets
+            or str(record.get("model_sha256")) != expected_assets["model"]
+            or str(record.get("reference_sha256")) != expected_assets["reference"]
+            or str(record.get("problem_sha256")) != expected_assets["problem"]
+        ):
+            raise DerivationError(
+                "the optimal-control native record does not bind the sealed input assets"
             )
     if adapter is opensim_inverse_dynamics:
         sealed_assets = {
@@ -380,6 +412,14 @@ def derive_run(
         environment = str(
             opensim_musculoskeletal.environment_id_for(opensim_musculoskeletal.platform_tag())
         )
+    elif adapter is opensim_optimal_control:
+        adapter_id = opensim_optimal_control.ADAPTER_ID
+        adapter_version = opensim_optimal_control.ADAPTER_VERSION
+        realization_identifier = opensim_optimal_control.REALIZATION_ID
+        realization_version = opensim_optimal_control.REALIZATION_VERSION
+        environment = str(
+            opensim_optimal_control.environment_id_for(opensim_optimal_control.platform_tag())
+        )
     else:
         adapter_id = squat_pins.ADAPTER_ID
         adapter_version = squat_pins.ADAPTER_VERSION
@@ -426,9 +466,16 @@ def derive_run(
                 "canonical": True,
                 "failure": None,
                 "completed": True,
-                "timestep_s": float(record.get("timestep_s", record["sample_period_s"])),
+                "timestep_s": float(
+                    record.get(
+                        "timestep_s",
+                        record.get("sample_period_s", record.get("sample_spacing_s")),
+                    )
+                ),
                 "duration_s": float(record["duration_s"]),
-                "sample_period_s": float(record["sample_period_s"]),
+                "sample_period_s": float(
+                    record.get("sample_period_s", record.get("sample_spacing_s"))
+                ),
                 "frame_count": len(series.t),
                 "factor_case": {
                     "case_id": case_id,

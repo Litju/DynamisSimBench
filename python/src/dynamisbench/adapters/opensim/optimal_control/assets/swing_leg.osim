@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<OpenSimDocument Version="40600">
+	<Model name="swing_leg">
+		<!--RES-1010 swing-leg optimal-control fixture; authored synthetic planar two-link swing leg; not human motion.-->
+		<Ground name="ground">
+			<FrameGeometry name="frame_geometry">
+				<socket_frame>..</socket_frame>
+				<scale_factors>0.2 0.2 0.2</scale_factors>
+			</FrameGeometry>
+		</Ground>
+		<gravity>0 -9.80665 0</gravity>
+		<BodySet name="bodyset">
+			<objects>
+				<Body name="thigh">
+					<FrameGeometry name="frame_geometry">
+						<socket_frame>..</socket_frame>
+						<scale_factors>0.2 0.2 0.2</scale_factors>
+					</FrameGeometry>
+					<mass>8</mass>
+					<mass_center>0 -0.18 0</mass_center>
+					<inertia>0.12 0.12 0.12 0 0 0</inertia>
+				</Body>
+				<Body name="shank">
+					<FrameGeometry name="frame_geometry">
+						<socket_frame>..</socket_frame>
+						<scale_factors>0.2 0.2 0.2</scale_factors>
+					</FrameGeometry>
+					<mass>5</mass>
+					<mass_center>0 -0.2 0</mass_center>
+					<inertia>0.09 0.09 0.09 0 0 0</inertia>
+				</Body>
+			</objects>
+			<groups />
+		</BodySet>
+		<JointSet name="jointset">
+			<objects>
+				<PinJoint name="hip">
+					<socket_parent_frame>ground_offset</socket_parent_frame>
+					<socket_child_frame>thigh_offset</socket_child_frame>
+					<coordinates>
+						<Coordinate name="hip_angle" />
+					</coordinates>
+					<frames>
+						<PhysicalOffsetFrame name="ground_offset">
+							<FrameGeometry name="frame_geometry">
+								<socket_frame>..</socket_frame>
+								<scale_factors>0.2 0.2 0.2</scale_factors>
+							</FrameGeometry>
+							<socket_parent>/ground</socket_parent>
+							<translation>0 1 0</translation>
+							<orientation>0 0 0</orientation>
+						</PhysicalOffsetFrame>
+						<PhysicalOffsetFrame name="thigh_offset">
+							<FrameGeometry name="frame_geometry">
+								<socket_frame>..</socket_frame>
+								<scale_factors>0.2 0.2 0.2</scale_factors>
+							</FrameGeometry>
+							<socket_parent>/bodyset/thigh</socket_parent>
+							<translation>0 0 0</translation>
+							<orientation>0 0 0</orientation>
+						</PhysicalOffsetFrame>
+					</frames>
+				</PinJoint>
+				<PinJoint name="knee">
+					<socket_parent_frame>thigh_offset</socket_parent_frame>
+					<socket_child_frame>shank_offset</socket_child_frame>
+					<coordinates>
+						<Coordinate name="knee_angle" />
+					</coordinates>
+					<frames>
+						<PhysicalOffsetFrame name="thigh_offset">
+							<FrameGeometry name="frame_geometry">
+								<socket_frame>..</socket_frame>
+								<scale_factors>0.2 0.2 0.2</scale_factors>
+							</FrameGeometry>
+							<socket_parent>/bodyset/thigh</socket_parent>
+							<translation>0 -0.42 0</translation>
+							<orientation>0 0 0</orientation>
+						</PhysicalOffsetFrame>
+						<PhysicalOffsetFrame name="shank_offset">
+							<FrameGeometry name="frame_geometry">
+								<socket_frame>..</socket_frame>
+								<scale_factors>0.2 0.2 0.2</scale_factors>
+							</FrameGeometry>
+							<socket_parent>/bodyset/shank</socket_parent>
+							<translation>0 0 0</translation>
+							<orientation>0 0 0</orientation>
+						</PhysicalOffsetFrame>
+					</frames>
+				</PinJoint>
+			</objects>
+			<groups />
+		</JointSet>
+		<ControllerSet name="controllerset">
+			<objects />
+			<groups />
+		</ControllerSet>
+		<ForceSet name="forceset">
+			<objects>
+				<CoordinateActuator name="tau_hip">
+					<min_control>-1</min_control>
+					<max_control>1</max_control>
+					<coordinate>hip_angle</coordinate>
+					<optimal_force>40</optimal_force>
+				</CoordinateActuator>
+				<CoordinateActuator name="tau_knee">
+					<min_control>-1</min_control>
+					<max_control>1</max_control>
+					<coordinate>knee_angle</coordinate>
+					<optimal_force>20</optimal_force>
+				</CoordinateActuator>
+			</objects>
+			<groups />
+		</ForceSet>
+	</Model>
+</OpenSimDocument>
