@@ -52,10 +52,11 @@ from tests.execution.opensim_optimal_control import support
 _NOMINAL = {domain.factor_id: domain.nominal for domain in pins.FACTOR_DOMAINS}
 
 
-def _values(case_id: str) -> dict[str, float]:
+def _values(case_id: str, **overrides: float) -> dict[str, float]:
     return {
         **_NOMINAL,
         **{str(key): float(value) for key, value in fixture.TASK_PRESETS[case_id].items()},
+        **{str(key): float(value) for key, value in overrides.items()},
     }
 
 
@@ -237,6 +238,11 @@ def test_tracking_real_worker_succeeds_with_verified_native_and_protocol_lines(
             "opensim.oc.objective-quadrature",
         }
         assert all(gate["status"] == "pass" for gate in record["gates"])
+        assert record["solver"]["ipopt_version"] == fixture.IPOPT_VERSION
+        assert record["solver"]["mumps_version"] == fixture.MUMPS_VERSION
+        assert record["solver"]["optimizer"] == (
+            f"IPOPT {fixture.IPOPT_VERSION} + MUMPS {fixture.MUMPS_VERSION}"
+        )
         assert record["progress_mode"] == "live-subinterpreter"
         assert record["summary"]["objective"] == pytest.approx(0.1152855, abs=2e-5)
         assert record["summary"]["objective_tracking"] > 0.0
@@ -259,6 +265,10 @@ def test_tracking_real_worker_succeeds_with_verified_native_and_protocol_lines(
         model = json.loads((native / "model.json").read_bytes())
         assert model["schema"] == native_descriptors.MODEL_SCHEMA
         assert model["model_sha256"] == contract.MODEL_SHA256
+        assert model["units"]["objective"].startswith("s (")
+        assert "J" not in model["units"]["objective"]
+        assert model["units"]["tracking_weight"] == "1/rad^2"
+        assert "1/rad^2/s" not in json.dumps(model)
         assert not list(scratch.rglob("delete_this_to_stop_optimization__*"))
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
@@ -412,6 +422,116 @@ print(json.dumps({
     assert payload["first_objective"] is None
 
 
+def test_live_reader_early_death_and_failed_start_clean_descriptors() -> None:
+    payload = support.run_worker_code(
+        """
+import json, tempfile, time
+from pathlib import Path
+from dynamisbench.adapters.opensim.optimal_control import engine
+
+scratch = Path(tempfile.mkdtemp())
+pipe = engine._LiveProgressPipe(
+    capture_path=scratch / "capture.log",
+    level=1,
+    levels=3,
+    mesh_intervals=10,
+    max_iterations=10,
+)
+engine._LIVE_PROGRESS_CODE = "raise RuntimeError('early child death')"
+started = pipe.start()
+
+original_import = engine.importlib.import_module
+class BadInterpreters:
+    def create(self):
+        raise RuntimeError("subinterpreter create failed")
+def patched_import(name):
+    if name == "_xxsubinterpreters":
+        return BadInterpreters()
+    return original_import(name)
+engine.importlib.import_module = patched_import
+failed_start_pipe = engine._LiveProgressPipe(
+    capture_path=scratch / "failed-start.log",
+    level=1,
+    levels=3,
+    mesh_intervals=10,
+    max_iterations=10,
+)
+failed_started = failed_start_pipe.start()
+engine.importlib.import_module = original_import
+print(json.dumps({
+    "started": started,
+    "live": pipe.live,
+    "errors": list(pipe.errors),
+    "read_fd": pipe._read_fd,
+    "write_fd": pipe._write_fd,
+    "failed_started": failed_started,
+    "failed_start_read_fd": failed_start_pipe._read_fd,
+    "failed_start_write_fd": failed_start_pipe._write_fd,
+    "failed_start_live": failed_start_pipe.live,
+}))
+""",
+        timeout_s=240,
+    )
+    assert payload["started"] is False
+    assert payload["live"] is False
+    assert payload["errors"] == ["RunFailedError"]
+    assert payload["read_fd"] is None
+    assert payload["write_fd"] is None
+    assert payload["failed_started"] is False
+    assert payload["failed_start_read_fd"] is None
+    assert payload["failed_start_write_fd"] is None
+    assert payload["failed_start_live"] is False
+
+
+def test_live_reader_mid_solve_death_drains_pipe_without_epipe_or_block() -> None:
+    payload = support.run_worker_code(
+        """
+import json, os, tempfile, time
+from pathlib import Path
+from dynamisbench.adapters.opensim.optimal_control import engine
+
+scratch = Path(tempfile.mkdtemp())
+capture_path = scratch / "capture.log"
+pipe = engine._LiveProgressPipe(
+    capture_path=capture_path,
+    level=1,
+    levels=3,
+    mesh_intervals=10,
+    max_iterations=10,
+)
+engine._LIVE_PROGRESS_CODE = (
+    "import os, time\\n"
+    "os.write(__READY_FD__, b'1')\\n"
+    "time.sleep(0.05)\\n"
+    "raise RuntimeError('mid-solve child death')\\n"
+)
+started = pipe.start()
+time.sleep(0.2)
+errors_before_write = list(pipe.errors)
+started_write = time.perf_counter()
+for _ in range(256):
+    os.write(1, b"x" * 4096)
+elapsed = time.perf_counter() - started_write
+pipe.finish()
+print(json.dumps({
+    "started": started,
+    "errors": list(pipe.errors),
+    "errors_before_write": errors_before_write,
+    "elapsed": elapsed,
+    "capture_size": capture_path.stat().st_size if capture_path.exists() else 0,
+    "live": pipe.live,
+}))
+""",
+        timeout_s=240,
+    )
+    assert payload["started"] is True
+    assert payload["errors"] == ["RunFailedError"]
+    assert payload["errors_before_write"] == ["RunFailedError"]
+    assert payload["elapsed"] < 5.0
+    assert payload["capture_size"] >= 1
+    assert payload["live"] is False
+
+
 def _assert_successful_native(scratch: Path, task_name: str) -> dict[str, Any]:
     record = _load_record(scratch)
     assert record["task"] == task_name
@@ -461,10 +581,14 @@ def test_prediction_bounded_real_worker_succeeds_with_active_bound(tmp_path: Pat
         shutil.rmtree(scratch, ignore_errors=True)
 
 
+@pytest.mark.parametrize("mesh", [20, 40])
 def test_infeasible_bound_real_worker_fails_with_typed_outcome_and_no_native(
-    tmp_path: Path,
+    tmp_path: Path, mesh: int
 ) -> None:
-    request_bytes = _request_bytes(tmp_path, _values("prediction-infeasible"))
+    request_bytes = _request_bytes(
+        tmp_path,
+        _values("prediction-infeasible", **{"f.opensim.oc-mesh-intervals": float(mesh)}),
+    )
     completed, scratch = support.execute_worker_request(request_bytes, timeout_s=600)
     try:
         assert completed.returncode == 0
@@ -479,16 +603,107 @@ def test_infeasible_bound_real_worker_fails_with_typed_outcome_and_no_native(
         assert parse_solver_line(outcome_lines[0]) == outcome
         assert outcome.outcome == "infeasible"
         assert outcome.solver_status == "Infeasible_Problem_Detected"
-        assert outcome.level == 1 and outcome.levels == 3
-        assert outcome.mesh_intervals == 10
+        assert outcome.level == 3 and outcome.levels == 3
+        assert outcome.mesh_intervals == mesh
         assert outcome.max_iterations == 1000
         assert 0 <= outcome.iterations <= 1000
         assert outcome.constraint_violation is None or outcome.constraint_violation >= 0.0
         assert outcome.rejected_objective is not None
+        assert "local infeasibility of the transcription" in outcome.reason
+        assert "not a proof that the continuous problem is infeasible" in outcome.reason
         _assert_progress_lines(completed.stderr)
         _assert_no_native_outputs(scratch)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
+
+
+def test_coarse_local_infeasibility_with_finest_solved_is_not_converged(
+    tmp_path: Path,
+) -> None:
+    values = _values(
+        "prediction",
+        **{
+            "f.opensim.oc-control-bound": 0.19,
+            "f.opensim.oc-mesh-intervals": 20.0,
+        },
+    )
+    request_bytes = _request_bytes(tmp_path, values)
+    completed, scratch = support.execute_worker_request(request_bytes, timeout_s=600)
+    try:
+        assert completed.returncode == 0
+        response = parse_worker_response(completed.stdout)
+        assert response.status is WorkerStatus.FAILED
+        outcome_lines = _lines(completed.stderr, OUTCOME_PREFIX)
+        assert len(outcome_lines) == 1
+        outcome = parse_solver_outcome_line(outcome_lines[0])
+        assert isinstance(outcome, SolverOutcome)
+        assert outcome.outcome == "not_converged"
+        assert outcome.outcome != "infeasible"
+        assert outcome.solver_status == "Infeasible_Problem_Detected"
+        assert outcome.level == 1 and outcome.levels == 3
+        assert outcome.mesh_intervals == 5
+        assert "local infeasibility of the transcription" in outcome.reason
+        assert "mesh ladder incomplete" in outcome.reason
+        assert "not proof the continuous problem is infeasible" in outcome.reason
+        assert "rejected iterate is not a result" in outcome.reason
+        progress = _assert_progress_lines(completed.stderr)
+        assert any(item.level == 3 and item.mesh_intervals == 20 for item in progress)
+        _assert_no_native_outputs(scratch)
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+def test_real_solver_banner_versions_are_parsed_and_mismatch_or_absence_refused() -> None:
+    payload = support.run_worker_code(
+        """
+import json, tempfile
+from pathlib import Path
+from dynamisbench.adapters.opensim.optimal_control import contract, engine, fixture
+
+scratch = Path(tempfile.mkdtemp())
+capture_path = scratch / "capture.txt"
+capture_path.write_text(
+    "This is Ipopt version 3.14.16, running with linear solver MUMPS 5.6.2.\\n"
+)
+capture = engine._NativeStdoutCapture(
+    capture_path=capture_path,
+    level=1,
+    levels=3,
+    mesh_intervals=10,
+    max_iterations=10,
+    on_progress=None,
+)
+capture._parse_file()
+results = {
+    "ipopt": capture.result.ipopt_version,
+    "mumps": capture.result.mumps_version,
+    "validated": list(
+        engine._validated_solver_versions(
+            capture.result.ipopt_version, capture.result.mumps_version
+        )
+    ),
+    "pins": [fixture.IPOPT_VERSION, fixture.MUMPS_VERSION],
+}
+for name, versions in (
+    ("missing", (None, "5.6.2")),
+    ("mismatch", ("3.14.17", "5.6.2")),
+):
+    try:
+        engine._validated_solver_versions(*versions)
+    except contract.OpenSimEngineError as error:
+        results[name] = str(error)
+    else:
+        results[name] = None
+print(json.dumps(results, sort_keys=True))
+""",
+        timeout_s=240,
+    )
+    assert payload["ipopt"] == "3.14.16"
+    assert payload["mumps"] == "5.6.2"
+    assert payload["validated"] == ["3.14.16", "5.6.2"]
+    assert payload["pins"] == [fixture.IPOPT_VERSION, fixture.MUMPS_VERSION]
+    assert "did not report both IPOPT and MUMPS versions" in payload["missing"]
+    assert "not the pinned IPOPT" in payload["mismatch"]
 
 
 def test_iteration_capped_real_worker_fails_with_typed_outcome_and_no_native(

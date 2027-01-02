@@ -111,6 +111,9 @@ __all__ = [
 ]
 
 _IPOPT_ROW: Final = re.compile(r"^\s*(\d+)r?\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\s+([-+0-9.eE]+)\s")
+_SOLVER_BANNER: Final = re.compile(
+    r"^This is Ipopt version ([^\s,]+), running with linear solver MUMPS ([^\s]+)\.$"
+)
 _MAX_CAPTURE_LINES: Final = 20000
 _MAX_CAPTURE_BYTES: Final = 4 * 1024 * 1024
 _PROGRESS_KEYS: Final = (
@@ -287,6 +290,8 @@ class _CaptureResult:
     iterations: list[dict[str, Any]]
     summary: dict[str, float | str | None]
     lines: list[str]
+    ipopt_version: str | None = None
+    mumps_version: str | None = None
 
 
 def _flush_c_stdout() -> None:
@@ -420,7 +425,11 @@ class _NativeStdoutCapture:
                 return
             if stripped.startswith("Number of Iterations"):
                 self._in_table = False
-        if stripped.startswith("Objective..."):
+        banner = _SOLVER_BANNER.match(stripped)
+        if banner is not None:
+            self.result.ipopt_version = banner.group(1)
+            self.result.mumps_version = banner.group(2)
+        elif stripped.startswith("Objective..."):
             self.result.summary["objective"] = _last_number(stripped)
         elif stripped.startswith("Dual infeasibility"):
             self.result.summary["dual_infeasibility"] = _last_number(stripped)
@@ -580,20 +589,31 @@ def consume(line):
 
 raw_written = 0
 buf = b""
-try:
-    try:
-        emit(row_obj(0, None, None, None), True)
-        os.write(ready_fd, b"1")
-    except BaseException:
+ready_sent = False
+
+def drain_remaining():
+    global raw_written, buf
+    while True:
         try:
-            os.write(ready_fd, b"0")
-        except BaseException:
-            pass
-        raise
-    try:
-        os.close(ready_fd)
-    except OSError:
-        pass
+            chunk = os.read(read_fd, 4096)
+        except OSError:
+            break
+        if not chunk:
+            break
+        if raw_written < capture_limit:
+            piece = chunk[: capture_limit - raw_written]
+            if piece:
+                raw_written += len(piece)
+                try:
+                    os.write(capture_fd, piece)
+                except OSError:
+                    pass
+        buf += chunk
+
+try:
+    emit(row_obj(0, None, None, None), True)
+    os.write(ready_fd, b"1")
+    ready_sent = True
     while True:
         try:
             chunk = os.read(read_fd, 4096)
@@ -626,13 +646,18 @@ try:
             emit(last_row, True)
         except BaseException:
             pass
+except BaseException:
+    if ready_sent:
+        drain_remaining()
+        if buf:
+            try:
+                consume(buf.decode("utf-8", errors="replace"))
+            except BaseException:
+                pass
+    raise
 finally:
     try:
         os.close(capture_fd)
-    except OSError:
-        pass
-    try:
-        os.close(read_fd)
     except OSError:
         pass
 """
@@ -668,6 +693,49 @@ class _LiveProgressPipe:
         self._write_fd: int | None = None
         self._saved_fd: int | None = None
         self._errors: list[str] = []
+        self._ready_lock = threading.Lock()
+        self._ready_resolved = threading.Event()
+        self._ready_signaled = False
+        self._ready_write_owned = False
+
+    def _drain_remaining_pipe(self, read_fd: int, capture_path: Path) -> None:
+        """Drain stdout after a reader death so the solver can never block or get EPIPE."""
+        written = 0
+        try:
+            written = capture_path.stat().st_size
+        except OSError:
+            pass
+        capture_fd: int | None = None
+        try:
+            capture_fd = os.open(
+                capture_path,
+                os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_BINARY", 0),
+                0o600,
+            )
+        except OSError:
+            capture_fd = None
+        try:
+            while True:
+                try:
+                    chunk = os.read(read_fd, 4096)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                if capture_fd is not None and written < _MAX_CAPTURE_BYTES:
+                    piece = chunk[: _MAX_CAPTURE_BYTES - written]
+                    if piece:
+                        written += len(piece)
+                        try:
+                            os.write(capture_fd, piece)
+                        except OSError:
+                            pass
+        finally:
+            if capture_fd is not None:
+                try:
+                    os.close(capture_fd)
+                except OSError:
+                    pass
 
     def start(self) -> bool:
         try:
@@ -679,15 +747,23 @@ class _LiveProgressPipe:
         write_fd: int | None = None
         ready_read: int | None = None
         ready_write: int | None = None
+        thread: threading.Thread | None = None
+        thread_started = False
         try:
             interpreter = subinterpreters.create()
             read_fd, write_fd = os.pipe()
             ready_read, ready_write = os.pipe()
             ready_write_fd = ready_write
+            runner_read_fd = read_fd
+            capture_path = self.capture_path
+            self._ready_lock = threading.Lock()
+            self._ready_resolved = threading.Event()
+            self._ready_signaled = False
+            self._ready_write_owned = True
             code = (
-                _LIVE_PROGRESS_CODE.replace("__READ_FD__", str(read_fd))
+                _LIVE_PROGRESS_CODE.replace("__READ_FD__", str(runner_read_fd))
                 .replace("__READY_FD__", str(ready_write))
-                .replace("__CAPTURE_PATH__", repr(str(self.capture_path)))
+                .replace("__CAPTURE_PATH__", repr(str(capture_path)))
                 .replace("__LEVEL__", str(self.level))
                 .replace("__LEVELS__", str(self.levels))
                 .replace("__MESH__", str(self.mesh_intervals))
@@ -702,47 +778,82 @@ class _LiveProgressPipe:
                     subinterpreters.run_string(interpreter, code)
                 except BaseException as error:  # noqa: BLE001 - reader must not kill worker
                     errors.append(type(error).__name__)
-                    try:
-                        os.write(ready_write_fd, b"0")
-                    except OSError:
-                        pass
+                    with self._ready_lock:
+                        should_write = not self._ready_signaled and self._ready_write_owned
+                        if should_write:
+                            try:
+                                os.write(ready_write_fd, b"0")
+                            except OSError:
+                                pass
+                    self._ready_resolved.wait(timeout=2.0)
+                    if self._ready_signaled:
+                        self._drain_remaining_pipe(runner_read_fd, capture_path)
 
             thread = threading.Thread(
                 target=runner, name="dynamisbench-oc-progress-reader", daemon=True
             )
             thread.start()
+            thread_started = True
             ready = os.read(ready_read, 1)
-            os.close(ready_read)
-            ready_read = None
+            with self._ready_lock:
+                self._ready_signaled = ready == b"1"
+                try:
+                    os.close(ready_write)
+                except OSError:
+                    pass
+                ready_write = None
+                self._ready_write_owned = False
             try:
-                os.close(ready_write)
+                os.close(ready_read)
             except OSError:
                 pass
-            ready_write = None
+            ready_read = None
+            self._ready_resolved.set()
             if ready != b"1":
-                os.close(read_fd)
-                os.close(write_fd)
                 thread.join(timeout=2.0)
-                try:
-                    subinterpreters.destroy(interpreter)
-                except Exception:  # noqa: BLE001
-                    pass
+                for fd in (read_fd, write_fd):
+                    if fd is not None:
+                        try:
+                            os.close(fd)
+                        except OSError:
+                            pass
+                read_fd = None
+                write_fd = None
+                if interpreter is not None:
+                    try:
+                        subinterpreters.destroy(interpreter)
+                    except Exception:  # noqa: BLE001
+                        pass
                 return False
+            saved_fd = os.dup(1)
+            try:
+                os.dup2(write_fd, 1)
+            except BaseException:
+                try:
+                    os.close(saved_fd)
+                except OSError:
+                    pass
+                raise
             self._interpreter = interpreter
             self._thread = thread
             self._read_fd = read_fd
             self._write_fd = write_fd
-            self._saved_fd = os.dup(1)
-            os.dup2(write_fd, 1)
+            self._saved_fd = saved_fd
+            read_fd = None
+            write_fd = None
+            interpreter = None
             self.live = True
             return True
         except Exception:  # noqa: BLE001 - any setup failure falls back cleanly
+            self._ready_resolved.set()
             for fd in (ready_read, ready_write, read_fd, write_fd):
                 if fd is not None:
                     try:
                         os.close(fd)
                     except OSError:
                         pass
+            if thread is not None and thread_started:
+                thread.join(timeout=2.0)
             if interpreter is not None:
                 try:
                     subinterpreters.destroy(interpreter)
@@ -798,7 +909,7 @@ def _validate_configuration(
         raise contract.OpenSimEngineError("the task choice is not 0 or 1")
     if not (math.isfinite(control_bound) and 0.05 <= control_bound <= 1.0):
         raise contract.OpenSimEngineError(
-            "the normalized control bound is outside its qualified range [0.05, 1.0]"
+            "the normalized control bound is outside its admitted range [0.05, 1.0]"
         )
     if mesh_intervals not in fixture.MESH_CHOICES:
         raise contract.OpenSimEngineError("the finest mesh interval count is not 20 or 40")
@@ -875,10 +986,11 @@ def _build_study(
         )
     for actuator in fixture.ACTUATOR_NAMES:
         problem.setControlInfo(f"/forceset/{actuator}", [-control_bound, control_bound])
-    effort = osim.MocoControlGoal("effort", 1.0)
+    term_names = fixture.objective_term_names(task)
+    effort = osim.MocoControlGoal(term_names[0], 1.0)
     problem.addGoal(effort)
     if task == 1:
-        tracking = osim.MocoStateTrackingGoal("tracking")
+        tracking = osim.MocoStateTrackingGoal(term_names[1])
         tracking.setWeight(float(fixture.TRACKING_WEIGHT))
         tracking.setReference(osim.TableProcessor(str(reference_path)))
         for coordinate in fixture.COORDINATE_NAMES:
@@ -977,7 +1089,7 @@ def _solve_level(
     level_mesh: int,
     work_directory: Path,
     on_progress: Callable[[dict[str, Any], bool], None] | None,
-) -> tuple[dict[str, Any], tuple[Any, ...], str]:
+) -> tuple[dict[str, Any], tuple[Any, ...], str, tuple[str, str]]:
     max_iterations = int(configuration["max_iterations"])
     study = _build_study(
         model_path,
@@ -1088,6 +1200,9 @@ def _solve_level(
             constraint_violation=None,
             reason="OpenSim Moco returned no solution",
         )
+    solver_versions = _validated_solver_versions(
+        capture.result.ipopt_version, capture.result.mumps_version
+    )
     success = False
     try:
         success = bool(solution.success())
@@ -1147,10 +1262,17 @@ def _solve_level(
                 },
                 True,
             )
-        reason = (
-            f"level {level} mesh {level_mesh} IPOPT status {status} after {iterations} "
-            "iterations; rejected iterate is not a result"
-        )
+        if status == "Infeasible_Problem_Detected":
+            reason = (
+                f"level {level} mesh {level_mesh} IPOPT Infeasible_Problem_Detected: "
+                "local infeasibility of the transcription (not a proof that the "
+                "continuous problem is infeasible); rejected iterate is not a result"
+            )
+        else:
+            reason = (
+                f"level {level} mesh {level_mesh} IPOPT status {status} after {iterations} "
+                "iterations; rejected iterate is not a result"
+            )
         raise SolverFailure(
             outcome=outcome,
             level=level,
@@ -1201,23 +1323,23 @@ def _solve_level(
     if not math.isfinite(level_record["objective"]):
         raise contract.OpenSimEngineError("a successful Moco level objective is not finite")
     trajectory = _extract_trajectory(solution)
-    return level_record, trajectory, progress_mode
+    return level_record, trajectory, progress_mode, solver_versions
 
 
 def _gate(
     criterion_id: str,
-    group: str,
-    label: str,
     value: float,
-    threshold: float,
-    unit: str,
     passed: bool,
     *,
     detail: str = "",
 ) -> dict[str, Any]:
+    declaration = fixture.GATE_DECLARATIONS[criterion_id]
+    group = str(declaration["group"])
+    label = str(declaration["label"])
+    unit = str(declaration["unit"])
+    threshold = float(declaration["threshold"])
     number = float(value)
-    bound = float(threshold)
-    if not (math.isfinite(number) and math.isfinite(bound)):
+    if not (math.isfinite(number) and math.isfinite(threshold)):
         raise contract.OpenSimEngineError("a gate value is not finite")
     return {
         "criterion_id": criterion_id,
@@ -1225,10 +1347,27 @@ def _gate(
         "label": label,
         "unit": unit,
         "value": number,
-        "threshold": bound,
+        "threshold": threshold,
         "status": "pass" if passed else "fail",
         "detail": detail[:240],
     }
+
+
+def _validated_solver_versions(
+    ipopt_version: str | None, mumps_version: str | None
+) -> tuple[str, str]:
+    """Require the real solver banner versions to equal the fixture pins."""
+    if ipopt_version is None or mumps_version is None:
+        raise contract.OpenSimEngineError(
+            "the real solver banner did not report both IPOPT and MUMPS versions"
+        )
+    if ipopt_version != fixture.IPOPT_VERSION or mumps_version != fixture.MUMPS_VERSION:
+        raise contract.OpenSimEngineError(
+            "the real solver banner reports IPOPT "
+            f"{ipopt_version} and MUMPS {mumps_version}, not the pinned IPOPT "
+            f"{fixture.IPOPT_VERSION} and MUMPS {fixture.MUMPS_VERSION}"
+        )
+    return (ipopt_version, mumps_version)
 
 
 def _bounded_reason(text: str) -> str:
@@ -1277,23 +1416,84 @@ def run_optimal_control(
     level_records: list[dict[str, Any]] = []
     trajectories: list[tuple[Any, ...]] = []
     progress_modes: list[str] = []
+    solver_versions: tuple[str, str] | None = None
     _make_c_stdout_unbuffered()
     try:
         os.chdir(work)
         for level_index, level_mesh in enumerate(level_meshes, start=1):
-            record, trajectory, mode = _solve_level(
-                model_path=model_path,
-                reference_path=reference_path,
-                configuration=configuration,
-                level=level_index,
-                levels=levels_total,
-                level_mesh=level_mesh,
-                work_directory=work,
-                on_progress=progress,
-            )
+            try:
+                record, trajectory, mode, versions = _solve_level(
+                    model_path=model_path,
+                    reference_path=reference_path,
+                    configuration=configuration,
+                    level=level_index,
+                    levels=levels_total,
+                    level_mesh=level_mesh,
+                    work_directory=work,
+                    on_progress=progress,
+                )
+            except SolverFailure as failure:
+                if failure.outcome != "infeasible" or level_index == levels_total:
+                    raise
+                finest_mesh = level_meshes[-1]
+                try:
+                    _finest_record, _finest_trajectory, _finest_mode, _finest_versions = (
+                        _solve_level(
+                            model_path=model_path,
+                            reference_path=reference_path,
+                            configuration=configuration,
+                            level=levels_total,
+                            levels=levels_total,
+                            level_mesh=finest_mesh,
+                            work_directory=work,
+                            on_progress=progress,
+                        )
+                    )
+                except SolverFailure as finest_failure:
+                    if finest_failure.outcome == "infeasible":
+                        raise finest_failure from None
+                    reason = _bounded_reason(
+                        f"level {failure.level} mesh {failure.mesh_intervals} local "
+                        "infeasibility of the transcription at that mesh (not proof the "
+                        f"continuous problem is infeasible); finest level {levels_total} "
+                        f"mesh {finest_mesh} failed with {finest_failure.solver_status}; "
+                        "mesh ladder incomplete; rejected iterate is not a result"
+                    )
+                    raise SolverFailure(
+                        outcome="not_converged",
+                        level=failure.level,
+                        levels=levels_total,
+                        mesh_intervals=failure.mesh_intervals,
+                        max_iterations=failure.max_iterations,
+                        solver_status=failure.solver_status,
+                        iterations=failure.iterations,
+                        rejected_objective=failure.rejected_objective,
+                        constraint_violation=failure.constraint_violation,
+                        reason=reason,
+                    ) from finest_failure
+                reason = _bounded_reason(
+                    f"level {failure.level} mesh {failure.mesh_intervals} local "
+                    "infeasibility of the transcription at that mesh (not proof the "
+                    f"continuous problem is infeasible); finest level {levels_total} "
+                    f"mesh {finest_mesh} solved but mesh ladder incomplete; rejected "
+                    "iterate is not a result"
+                )
+                raise SolverFailure(
+                    outcome="not_converged",
+                    level=failure.level,
+                    levels=levels_total,
+                    mesh_intervals=failure.mesh_intervals,
+                    max_iterations=failure.max_iterations,
+                    solver_status=failure.solver_status,
+                    iterations=failure.iterations,
+                    rejected_objective=failure.rejected_objective,
+                    constraint_violation=failure.constraint_violation,
+                    reason=reason,
+                ) from failure
             level_records.append(record)
             trajectories.append(trajectory)
             progress_modes.append(mode)
+            solver_versions = versions
         for leftover in work.glob("delete_this_to_stop_optimization__*"):
             try:
                 leftover.unlink()
@@ -1406,66 +1606,37 @@ def run_optimal_control(
     )
     solver_status_gate = _gate(
         "opensim.oc.solver-status",
-        "solver",
-        "Every mesh level solved successfully with IPOPT status Solve_Succeeded.",
         float(levels_total),
-        float(levels_total),
-        "levels",
         all(record["status"] == fixture.GATES["solver_status"] for record in level_records),
     )
     oracle_residual_gate = _gate(
         "opensim.oc.oracle-shooting-residual",
-        "oracle",
-        "Independent multiple-shooting oracle maximum shooting residual bound.",
         oracle.shooting_residual_max,
-        fixture.GATES["oracle_shooting_residual_max"],
-        "1",
         oracle.shooting_residual_max <= fixture.GATES["oracle_shooting_residual_max"],
     )
     oracle_halving_gate = _gate(
         "opensim.oc.oracle-step-halving",
-        "oracle",
-        "Independent oracle RK4 step-halving relative objective change bound.",
         oracle.step_halving_relative_change,
-        fixture.GATES["oracle_step_halving_relative_max"],
-        "1",
         oracle.step_halving_relative_change <= fixture.GATES["oracle_step_halving_relative_max"],
     )
     objective_gate = _gate(
         "opensim.oc.objective-error-relative",
-        "objective",
-        "Relative objective error against the independent oracle at the finest mesh.",
         objective_relative_error,
-        fixture.GATES["objective_error_relative_max"],
-        "1",
         objective_relative_error <= fixture.GATES["objective_error_relative_max"],
     )
     state_value_gate = _gate(
         "opensim.oc.state-value-error",
-        "oracle",
-        "Maximum absolute hip or knee angle error against the independent oracle.",
         state_value_error,
-        fixture.GATES["state_value_error_max_rad"],
-        "rad",
         state_value_error <= fixture.GATES["state_value_error_max_rad"],
     )
     state_speed_gate = _gate(
         "opensim.oc.state-speed-error",
-        "oracle",
-        "Maximum absolute hip or knee speed error against the independent oracle.",
         state_speed_error,
-        fixture.GATES["state_speed_error_max_rad_s"],
-        "rad/s",
         state_speed_error <= fixture.GATES["state_speed_error_max_rad_s"],
     )
     control_gate = _gate(
         "opensim.oc.control-error",
-        "oracle",
-        "Maximum control error against the independent oracle away from bound switches, "
-        "with at least the declared compared fraction per actuator.",
         control_error_max,
-        fixture.GATES["control_error_max"],
-        "1",
         control_error_max <= fixture.GATES["control_error_max"] and control_fractions_ok,
         detail=(
             "compared fractions: "
@@ -1477,44 +1648,28 @@ def run_optimal_control(
     )
     bound_gate = _gate(
         "opensim.oc.bound-violation",
-        "bounds",
-        "Maximum endpoint, state-bound and normalized-control-bound violation (mixed units: "
-        "angle endpoint/state bounds in rad, speed bounds in rad/s, normalized controls in 1).",
         bound_violation_value,
-        fixture.GATES["bound_violation_max"],
-        "mixed (rad, rad/s, 1)",
         bound_violation_value <= fixture.GATES["bound_violation_max"],
     )
     rk4_gate = _gate(
         "opensim.oc.rk4-endpoint",
-        "feasibility",
-        "Normalized endpoint error of independent RK4 re-integration of the returned "
-        "controls under the hand-derived dynamics.",
         rk4_normalized,
-        1.0,
-        "1",
         rk4_value_error <= fixture.GATES["rk4_endpoint_value_max_rad"]
         and rk4_speed_error <= fixture.GATES["rk4_endpoint_speed_max_rad_s"],
         detail=(f"value_error={rk4_value_error:.6g} rad, speed_error={rk4_speed_error:.6g} rad/s"),
     )
     mesh_gate = _gate(
         "opensim.oc.mesh-convergence",
-        "mesh",
-        "Finest-mesh objective relative change bound and coarse-change ordering.",
         mesh_change_fine,
-        fixture.GATES["mesh_objective_change_relative_max"],
-        "1",
         mesh_pass,
-        detail=f"coarse_change={mesh_change_coarse:.6g}",
+        detail=(
+            f"coarse_change={mesh_change_coarse:.6g} "
+            "(coarse objectives worker-reported; coarse trajectories not sealed)"
+        ),
     )
     quadrature_gate = _gate(
         "opensim.oc.objective-quadrature",
-        "objective",
-        "Relative difference between independent composite Simpson objective quadrature "
-        "and Moco's finest-mesh objective.",
         quadrature_relative_error,
-        fixture.GATES["quadrature_objective_relative_max"],
-        "1",
         quadrature_relative_error <= fixture.GATES["quadrature_objective_relative_max"],
     )
     gates = (
@@ -1647,48 +1802,21 @@ def run_optimal_control(
         if len(values) != len(finest_times) or any(not math.isfinite(value) for value in values):
             raise contract.OpenSimEngineError(f"native column {name!r} is incomplete or not finite")
         ordered_columns[name] = tuple(values)
-    methods = {
-        "optimal_control": {
-            "method_id": "opensim.moco.casadisolver.hermite-simpson",
-            "method_version": "1.0.0",
-            "engine_method": "OpenSim MocoStudy + MocoCasADiSolver/IPOPT",
-            "transcription_scheme": fixture.TRANSCRIPTION_SCHEME,
-        },
-        "task": {
-            "task": fixture.TASK_NAMES[int(task)],
-            "task_value": int(task),
-            "statement": fixture.TASK_STATEMENTS[int(task)],
-        },
-        "independent_oracle": {
-            "method_id": "pure-python.multiple-shooting.pontryagin",
-            "method_version": "1.0.0",
-            "engine_method": "hand-derived planar dynamics with RK4 multiple shooting",
-            "segments": oracle.segments,
-            "steps_per_segment": oracle.steps_per_segment,
-            "coarse_steps_per_segment": oracle.coarse_steps_per_segment,
-            "tracking_weight": oracle.tracking_weight,
-            "control_clipping": "normalized control clipped to [-bound, +bound]",
-        },
-        "rk4_reintegration": {
-            "method_id": "pure-python.rk4.reintegration",
-            "method_version": "1.0.0",
-            "substeps_per_interval": fixture.GATES["rk4_substeps_per_interval"],
-            "controls": "piecewise linear interpolation between returned samples",
-        },
-        "objective_quadrature": {
-            "method_id": "pure-python.composite-simpson.quadrature",
-            "method_version": "1.0.0",
-            "rule": "composite Simpson on uniform output grid else trapezoid",
-        },
-        "dynamics_defect": {
-            "method_id": "pure-python.one-interval-rk4.defect",
-            "method_version": "1.0.0",
-            "evaluated_with": "hand-derived independent dynamics",
-        },
-    }
+    methods = fixture.methods_declaration(
+        task=int(task),
+        segments=oracle.segments,
+        steps_per_segment=oracle.steps_per_segment,
+        coarse_steps_per_segment=oracle.coarse_steps_per_segment,
+        tracking_weight=oracle.tracking_weight,
+    )
+    if solver_versions is None:
+        raise contract.OpenSimEngineError("no real solver banner was observed")
+    ipopt_version, mumps_version = solver_versions
     solver = {
         "solver_class": "MocoCasADiSolver",
-        "optimizer": "IPOPT 3.14.16 + MUMPS 5.6.2",
+        "optimizer": f"IPOPT {ipopt_version} + MUMPS {mumps_version}",
+        "ipopt_version": ipopt_version,
+        "mumps_version": mumps_version,
         "transcription_scheme": fixture.TRANSCRIPTION_SCHEME,
         "optim_convergence_tolerance": fixture.OPTIM_CONVERGENCE_TOLERANCE,
         "optim_constraint_tolerance": fixture.OPTIM_CONSTRAINT_TOLERANCE,
@@ -1697,14 +1825,9 @@ def run_optimal_control(
         "parallel": 0,
         "max_iterations": int(max_iterations),
     }
-    initial_guess = {
-        "policy": "MocoCasADiSolver default bounds guess, cold start with a fresh MocoStudy "
-        "at every mesh level",
-        "random_seed": None,
-        "randomness": "no random process exists in this deterministic problem",
-    }
+    initial_guess = fixture.initial_guess_declaration()
     oracle_info = {
-        "method": "multiple-shooting Pontryagin with RK4 integration and control clipping",
+        "method": fixture.ORACLE_METHOD,
         "segments": oracle.segments,
         "steps_per_segment": oracle.steps_per_segment,
         "coarse_steps_per_segment": oracle.coarse_steps_per_segment,

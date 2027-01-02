@@ -54,21 +54,7 @@ PROTECTED_NATIVE_BOOTSTRAP_RELATIVE_PATH: Final = (
     "dynamisbench/execution/protected_native_bootstrap.py"
 )
 
-_EXPECTED_CHECK_IDS: Final = frozenset(
-    {
-        "opensim.oc.solver-status",
-        "opensim.oc.oracle-shooting-residual",
-        "opensim.oc.oracle-step-halving",
-        "opensim.oc.objective-error-relative",
-        "opensim.oc.state-value-error",
-        "opensim.oc.state-speed-error",
-        "opensim.oc.control-error",
-        "opensim.oc.bound-violation",
-        "opensim.oc.rk4-endpoint",
-        "opensim.oc.mesh-convergence",
-        "opensim.oc.objective-quadrature",
-    }
-)
+_EXPECTED_CHECK_IDS: Final = frozenset(fixture.GATE_CRITERION_IDS)
 _EXPECTED_ASSET_SHA256: Final = {
     "model": contract.MODEL_SHA256,
     "reference": contract.REFERENCE_SHA256,
@@ -409,17 +395,36 @@ class PinnedOpenSimOptimalControlProfile(PinnedReferenceProfile):
         gates = record.get("gates")
         if (
             not isinstance(gates, list)
+            or len(gates) != len(_EXPECTED_CHECK_IDS)
             or {item.get("criterion_id") for item in gates if isinstance(item, dict)}
             != _EXPECTED_CHECK_IDS
         ):
             refusals.append("gates")
         elif any(
             not isinstance(item, dict)
-            or item.get("status") not in {"pass", "fail"}
+            or item.get("status") != "pass"
             or not _finite_number(item.get("value"))
             for item in gates
         ):
             refusals.append("gates")
+        expected_solver = {
+            "solver_class": "MocoCasADiSolver",
+            "optimizer": f"IPOPT {fixture.IPOPT_VERSION} + MUMPS {fixture.MUMPS_VERSION}",
+            "ipopt_version": fixture.IPOPT_VERSION,
+            "mumps_version": fixture.MUMPS_VERSION,
+            "transcription_scheme": fixture.TRANSCRIPTION_SCHEME,
+            "optim_convergence_tolerance": fixture.OPTIM_CONVERGENCE_TOLERANCE,
+            "optim_constraint_tolerance": fixture.OPTIM_CONSTRAINT_TOLERANCE,
+            "optim_hessian_approximation": fixture.HESSIAN_APPROXIMATION,
+            "multibody_dynamics_mode": fixture.DYNAMICS_MODE,
+            "parallel": 0,
+            "max_iterations": config.max_iterations,
+        }
+        solver = record.get("solver")
+        if not isinstance(solver, dict) or any(
+            solver.get(key) != expected for key, expected in expected_solver.items()
+        ):
+            refusals.append("solver")
         summary = record.get("summary")
         if not isinstance(summary, dict):
             refusals.append("summary")
@@ -427,7 +432,7 @@ class PinnedOpenSimOptimalControlProfile(PinnedReferenceProfile):
             for label in fixture.SUMMARY_FIELDS:
                 if not _finite_number(summary.get(label)):
                     refusals.append(f"summary {label}")
-        for key in ("methods", "solver", "initial_guess"):
+        for key in ("methods", "initial_guess"):
             if not isinstance(record.get(key), dict) or not record.get(key):
                 refusals.append(key)
         for key in ("assumptions", "limitations"):

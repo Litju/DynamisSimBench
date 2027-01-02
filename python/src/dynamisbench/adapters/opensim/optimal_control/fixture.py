@@ -26,16 +26,22 @@ __all__ = [
     "COORDINATES",
     "DURATION_S",
     "GATES",
+    "GATE_CRITERION_IDS",
+    "GATE_DECLARATIONS",
     "GRAVITY_M_S2",
     "HIP_OFFSET_M",
+    "INITIAL_GUESS_DECLARATION",
     "INITIAL_STATE",
     "KNEE_OFFSET_M",
     "MAX_ITERATIONS_RANGE",
     "MAX_ITERATIONS_NOMINAL",
+    "IPOPT_VERSION",
+    "MUMPS_VERSION",
     "MESH_CHOICES",
     "MESH_INTERVALS_NOMINAL",
     "MODEL_FILE",
     "MODEL_NAME",
+    "ORACLE_METHOD",
     "PROBLEM_FILE",
     "PROBLEM_SCHEMA",
     "REFERENCE_FILE",
@@ -50,9 +56,13 @@ __all__ = [
     "TASK_STATEMENTS",
     "TERMINAL_STATE",
     "TRACKING_WEIGHT",
+    "VERIFICATION_CHECK_IDS",
     "ActuatorSpec",
     "BodySpec",
     "TaskStatement",
+    "initial_guess_declaration",
+    "methods_declaration",
+    "objective_term_names",
     "problem_object",
     "reference_angles",
 ]
@@ -88,6 +98,8 @@ INITIAL_STATE: Final = (-0.35, -0.3, 0.0, 0.0)
 TERMINAL_STATE: Final = (0.5, -0.3, 0.0, 0.0)
 
 TRACKING_WEIGHT: Final = 20.0
+IPOPT_VERSION: Final = "3.14.16"
+MUMPS_VERSION: Final = "5.6.2"
 TASK_NAMES: Final = {0: "prediction", 1: "tracking"}
 TASK_STATEMENTS: Final = {
     0: "swing-leg prediction: minimize normalized torque effort with zero tracking cost",
@@ -115,7 +127,25 @@ OPTIM_CONSTRAINT_TOLERANCE: Final = 1e-7
 HESSIAN_APPROXIMATION: Final = "limited-memory"
 DYNAMICS_MODE: Final = "explicit"
 
-# Predeclared gates. They are fixed here before any evaluation and are never tuned.
+# Gate limits and definitions. Not every gate was frozen before the first solve results
+# existed: the control comparison rule was changed after initial results from a 0.02 switch
+# margin to excluding only real bound switches with an 80% minimum, and the dynamics-defect
+# magnitude gate (safety factor 4) was added after initial results existed. Both are
+# disclosed per gate in problem_object(); the limits are derived from the independent oracle
+# and the declared problem, never from Moco output. No numeric gate limit was relaxed.
+GATE_CRITERION_IDS: Final = (
+    "opensim.oc.solver-status",
+    "opensim.oc.oracle-shooting-residual",
+    "opensim.oc.oracle-step-halving",
+    "opensim.oc.objective-error-relative",
+    "opensim.oc.state-value-error",
+    "opensim.oc.state-speed-error",
+    "opensim.oc.control-error",
+    "opensim.oc.bound-violation",
+    "opensim.oc.rk4-endpoint",
+    "opensim.oc.mesh-convergence",
+    "opensim.oc.objective-quadrature",
+)
 GATES: Final = {
     "solver_status": "Solve_Succeeded",
     "objective_error_relative_max": 1e-3,
@@ -138,15 +168,144 @@ GATES: Final = {
     "oracle_steps_per_segment_ladder": (10, 20, 40),
 }
 
-# Resource budgets. Re-measured on this laptop with the final 1e-7 tolerance and 1000
-# iteration cap across all five presets at mesh N=20 and N=40 (including the independent
-# oracle): the slowest unprotected ladder is nominal prediction N=40 at 31.68-31.82 s wall
-# (31.23 s CPU); the protected execute_preflighted pytest call is 71.86 s (including
-# sandbox startup/staging and seal verification); peak unprotected worker memory is
-# 140,034,048 bytes working set / 366,497,792 bytes pagefile. The 200 s wall budget is a
-# ~2.8x margin over the measured protected execution and ~6.3x the slowest unprotected
-# ladder; 150 s CPU is ~4.8x the measured unprotected CPU; the 1 GiB memory budget is
-# ~2.93x measured pagefile peak and ~7.7x measured working set peak.
+# Shared gate declaration used by both the worker and the independent verifier.
+GATE_DECLARATIONS: Final = {
+    "opensim.oc.solver-status": {
+        "group": "solver",
+        "label": "Every mesh level solved successfully with IPOPT status Solve_Succeeded.",
+        "threshold": float(len(LEVEL_DIVISORS)),
+        "unit": "levels",
+    },
+    "opensim.oc.oracle-shooting-residual": {
+        "group": "oracle",
+        "label": "Independent multiple-shooting oracle maximum shooting residual bound.",
+        "threshold": GATES["oracle_shooting_residual_max"],
+        "unit": "1",
+    },
+    "opensim.oc.oracle-step-halving": {
+        "group": "oracle",
+        "label": "Independent oracle RK4 step-halving relative objective change bound.",
+        "threshold": GATES["oracle_step_halving_relative_max"],
+        "unit": "1",
+    },
+    "opensim.oc.objective-error-relative": {
+        "group": "objective",
+        "label": "Relative objective error against the independent oracle at the finest mesh.",
+        "threshold": GATES["objective_error_relative_max"],
+        "unit": "1",
+    },
+    "opensim.oc.state-value-error": {
+        "group": "oracle",
+        "label": "Maximum absolute hip or knee angle error against the independent oracle.",
+        "threshold": GATES["state_value_error_max_rad"],
+        "unit": "rad",
+    },
+    "opensim.oc.state-speed-error": {
+        "group": "oracle",
+        "label": "Maximum absolute hip or knee speed error against the independent oracle.",
+        "threshold": GATES["state_speed_error_max_rad_s"],
+        "unit": "rad/s",
+    },
+    "opensim.oc.control-error": {
+        "group": "oracle",
+        "label": (
+            "Maximum control error against the independent oracle away from bound switches, "
+            "with at least the declared compared fraction per actuator."
+        ),
+        "threshold": GATES["control_error_max"],
+        "unit": "1",
+    },
+    "opensim.oc.bound-violation": {
+        "group": "bounds",
+        "label": (
+            "Maximum endpoint, state-bound and normalized-control-bound violation (mixed units: "
+            "angle endpoint/state bounds in rad, speed bounds in rad/s, normalized controls in 1)."
+        ),
+        "threshold": GATES["bound_violation_max"],
+        "unit": "mixed (rad, rad/s, 1)",
+    },
+    "opensim.oc.rk4-endpoint": {
+        "group": "feasibility",
+        "label": (
+            "Normalized endpoint error of independent RK4 re-integration of the returned "
+            "controls under the hand-derived dynamics."
+        ),
+        "threshold": 1.0,
+        "unit": "1",
+    },
+    "opensim.oc.mesh-convergence": {
+        "group": "mesh",
+        "label": (
+            "Finest-mesh objective relative change bound and coarse-change ordering from "
+            "worker-reported coarse-level objectives (coarse trajectories are not sealed)."
+        ),
+        "threshold": GATES["mesh_objective_change_relative_max"],
+        "unit": "1",
+    },
+    "opensim.oc.objective-quadrature": {
+        "group": "objective",
+        "label": (
+            "Relative difference between independent composite Simpson objective quadrature "
+            "and Moco's finest-mesh objective."
+        ),
+        "threshold": GATES["quadrature_objective_relative_max"],
+        "unit": "1",
+    },
+}
+
+VERIFICATION_CHECK_IDS: Final = (
+    "time-grid",
+    "canonical-roundtrip",
+    "canonical-sign-oracle",
+    "objective-oracle",
+    "state-value-oracle",
+    "state-speed-oracle",
+    "control-oracle",
+    "oracle-columns",
+    "bounds",
+    "rk4-reintegration",
+    "objective-quadrature",
+    "dynamics-defect",
+    "dynamics-defect-magnitude",
+    "mesh-convergence",
+    "summary-fields",
+    "derived-native-columns",
+    "levels-status",
+    "solver-settings",
+    "worker-gates",
+    "oracle-record",
+    "control-comparison",
+    "worker-reported-fields",
+    "synchronization-oracle",
+)
+
+ORACLE_METHOD: Final = "multiple-shooting Pontryagin with RK4 integration and control clipping"
+
+INITIAL_GUESS_DECLARATION: Final = {
+    "policy": (
+        "MocoCasADiSolver default bounds guess, cold start with a fresh MocoStudy "
+        "at every mesh level"
+    ),
+    "random_seed": None,
+    "randomness": "no random process exists in this deterministic problem",
+}
+
+
+def initial_guess_declaration() -> dict[str, Any]:
+    """Return the shared declared initial-guess record."""
+    return dict(INITIAL_GUESS_DECLARATION)
+
+
+# Resource budgets. Re-measured on this laptop with the final 1e-7 tolerance, 1000
+# iteration cap and local-infeasibility escalation across all five presets at mesh N=20
+# and N=40 (including the independent oracle): the slowest unprotected full ladder is
+# nominal prediction N=40 at 33.81-36.02 s wall (34.30 s CPU); the slowest N=20 ladder is
+# prediction at 23.12 s wall (20.42 s CPU); the protected execute_preflighted measurement
+# is 71.86 s (including sandbox startup/staging and seal verification); peak unprotected
+# worker memory is 140,034,048 bytes working set / 366,497,792 bytes pagefile. The 200 s
+# wall budget is a ~2.8x margin over the measured protected execution and ~5.6x the
+# slowest unprotected ladder; 150 s CPU is ~4.4x the measured unprotected CPU; the 1 GiB
+# memory budget is ~2.93x measured pagefile peak and ~7.7x measured working set peak.
 WALL_SECONDS: Final = 200.0
 CPU_SECONDS: Final = 150
 MEMORY_BYTES: Final = 1 * 1024 * 1024 * 1024
@@ -305,8 +464,8 @@ def _task_statement(code: int) -> dict[str, Any]:
                         "knee_angle_speed": 0.0,
                     },
                     "integrand": "20 * ((hip_angle - hip_ref)^2 + (knee_angle - knee_ref)^2)",
-                    "unit": "1/rad^2/s applied to squared radian angle errors; "
-                    "integrated over time",
+                    "unit": "1/rad^2 applied to squared radian angle errors; the integrated "
+                    "objective term has unit s",
                     "applies": "only for the tracking task",
                 },
             ],
@@ -314,6 +473,67 @@ def _task_statement(code: int) -> dict[str, Any]:
         },
     }
     return {"code": code, **naming[code]}
+
+
+def objective_term_names(task: int) -> tuple[str, ...]:
+    """The declared objective term names for one task code."""
+    code = int(task)
+    if code not in TASK_NAMES:
+        raise ValueError("the task code is not declared")
+    return tuple(str(term["term"]) for term in _task_statement(code)["objective_terms"])
+
+
+def methods_declaration(
+    *,
+    task: int,
+    segments: int,
+    steps_per_segment: int,
+    coarse_steps_per_segment: int,
+    tracking_weight: float,
+) -> dict[str, Any]:
+    """The shared declared methods record for one task and oracle configuration."""
+    code = int(task)
+    if code not in TASK_NAMES:
+        raise ValueError("the task code is not declared")
+    return {
+        "optimal_control": {
+            "method_id": "opensim.moco.casadisolver.hermite-simpson",
+            "method_version": "1.0.0",
+            "engine_method": "OpenSim MocoStudy + MocoCasADiSolver/IPOPT",
+            "transcription_scheme": TRANSCRIPTION_SCHEME,
+        },
+        "task": {
+            "task": TASK_NAMES[code],
+            "task_value": code,
+            "statement": TASK_STATEMENTS[code],
+        },
+        "independent_oracle": {
+            "method_id": "pure-python.multiple-shooting.pontryagin",
+            "method_version": "1.0.0",
+            "engine_method": "hand-derived planar dynamics with RK4 multiple shooting",
+            "segments": int(segments),
+            "steps_per_segment": int(steps_per_segment),
+            "coarse_steps_per_segment": int(coarse_steps_per_segment),
+            "tracking_weight": float(tracking_weight),
+            "control_clipping": "normalized control clipped to [-bound, +bound]",
+        },
+        "rk4_reintegration": {
+            "method_id": "pure-python.rk4.reintegration",
+            "method_version": "1.0.0",
+            "substeps_per_interval": int(GATES["rk4_substeps_per_interval"]),
+            "controls": "piecewise linear interpolation between returned samples",
+        },
+        "objective_quadrature": {
+            "method_id": "pure-python.composite-simpson.quadrature",
+            "method_version": "1.0.0",
+            "rule": "composite Simpson on uniform output grid else trapezoid",
+        },
+        "dynamics_defect": {
+            "method_id": "pure-python.one-interval-rk4.defect",
+            "method_version": "1.0.0",
+            "evaluated_with": "hand-derived independent dynamics",
+        },
+    }
 
 
 def problem_object() -> dict[str, Any]:
@@ -418,7 +638,12 @@ def problem_object() -> dict[str, Any]:
                 "unit": "1",
                 "range": list(CONTROL_BOUND_RANGE),
                 "nominal": CONTROL_BOUND_NOMINAL,
-                "meaning": "symmetric normalized control magnitude bound",
+                "meaning": (
+                    "admitted symmetric normalized control magnitude bound; a value in the "
+                    "admitted range is not a guarantee of solver success, and low bounds may "
+                    "legitimately end unsuccessfully (for example bound 0.2 at N=20 fails "
+                    "mesh convergence)"
+                ),
             },
             "f.opensim.oc-mesh-intervals": {
                 "unit": "1",
@@ -434,7 +659,7 @@ def problem_object() -> dict[str, Any]:
             },
             "tracking_weight": {
                 "fixed": TRACKING_WEIGHT,
-                "unit": "1/rad^2/s",
+                "unit": "1/rad^2",
                 "meaning": "fixed in the problem statement, not a factor; applied equally "
                 "to hip and knee angle value errors; speeds untracked",
             },
@@ -444,12 +669,19 @@ def problem_object() -> dict[str, Any]:
             "ladder_rule": "level mesh intervals = [N/4, N/2, N]",
             "levels": 3,
             "transcription_scheme": TRANSCRIPTION_SCHEME,
+            "coarse_objective_source": (
+                "mesh convergence uses the worker-reported coarse-level objectives because "
+                "coarse trajectories are not sealed; only the finest trajectory and its "
+                "objective are independently verified"
+            ),
         },
         "solver": {
             "engine": "OpenSim 4.6",
             "library": "Moco",
             "solver_class": "MocoCasADiSolver",
-            "optimizer": "IPOPT 3.14.16 + MUMPS 5.6.2",
+            "optimizer": f"IPOPT {IPOPT_VERSION} + MUMPS {MUMPS_VERSION}",
+            "ipopt_version": IPOPT_VERSION,
+            "mumps_version": MUMPS_VERSION,
             "transcription_scheme": TRANSCRIPTION_SCHEME,
             "optim_convergence_tolerance": OPTIM_CONVERGENCE_TOLERANCE,
             "optim_convergence_tolerance_history": {
@@ -486,25 +718,47 @@ def problem_object() -> dict[str, Any]:
             ),
         },
         "gates": {
-            "fixed_before_evaluation": True,
             "all_must_pass": True,
+            "timing_policy": (
+                "Timing relative to evaluation is stated on each gate. The control "
+                "comparison rule and the dynamics-defect magnitude gate were changed or "
+                "added after initial solve results existed; both are disclosed on their "
+                "gate entries, with limits derived from the independent oracle and the "
+                "declared problem, never from Moco output."
+            ),
             "solver_status": {
+                "fixed_before_evaluation": True,
                 "required": "Solve_Succeeded",
                 "success_required": True,
                 "at_every_level": True,
             },
             "objective_oracle": {
+                "fixed_before_evaluation": True,
                 "relative_error_max": GATES["objective_error_relative_max"],
                 "evaluated_at": "finest mesh",
                 "reference": "independent multiple-shooting Pontryagin oracle",
             },
             "state_oracle": {
+                "fixed_before_evaluation": True,
                 "value_error_max_rad": GATES["state_value_error_max_rad"],
                 "speed_error_max_rad_s": GATES["state_speed_error_max_rad_s"],
                 "evaluated_at": "finest mesh",
                 "meaning": "max |state - oracle| over samples and both joints",
             },
             "control_oracle": {
+                "fixed_before_evaluation": False,
+                "disclosure": (
+                    "The comparison rule changed after initial solve results existed, "
+                    "before this final qualification run: an earlier 0.02 switch margin "
+                    "was replaced by classifying saturated samples at 1e-9 and excluding "
+                    "only samples adjacent to a saturated/interior classification change "
+                    "(a real bound switch), comparing all remaining samples including "
+                    "saturated arcs, and requiring at least 80% compared per actuator. "
+                    "Why: the 0.02 margin could hide real errors on saturated arcs and "
+                    "blur switch localization. The 1e-2 error limit was not changed; the "
+                    "rule uses only the independent oracle controls and declared bound, "
+                    "never Moco output."
+                ),
                 "error_max": GATES["control_error_max"],
                 "evaluated_at": "finest mesh",
                 "saturation_tolerance": GATES["control_saturation_tolerance"],
@@ -522,11 +776,13 @@ def problem_object() -> dict[str, Any]:
                 ),
             },
             "bounds": {
+                "fixed_before_evaluation": True,
                 "bound_violation_max": GATES["bound_violation_max"],
                 "includes": "initial and terminal endpoint constraints, state value and "
                 "speed bounds, and normalized control bounds",
             },
             "rk4_endpoint": {
+                "fixed_before_evaluation": True,
                 "value_error_max_rad": GATES["rk4_endpoint_value_max_rad"],
                 "speed_error_max_rad_s": GATES["rk4_endpoint_speed_max_rad_s"],
                 "substeps_per_interval": GATES["rk4_substeps_per_interval"],
@@ -535,6 +791,7 @@ def problem_object() -> dict[str, Any]:
                 "feasibility check, never the source of the trajectory",
             },
             "mesh_convergence": {
+                "fixed_before_evaluation": True,
                 "relative_change_max": GATES["mesh_objective_change_relative_max"],
                 "noise_floor_relative": GATES["mesh_noise_floor_relative"],
                 "definition": (
@@ -542,14 +799,29 @@ def problem_object() -> dict[str, Any]:
                     "pass requires d_fine <= relative_change_max and "
                     "d_fine <= max(d_coarse, noise_floor_relative)"
                 ),
+                "coarse_data_source": (
+                    "coarse-level objectives are worker-reported because coarse trajectories "
+                    "are not sealed; the finest trajectory is independently checked"
+                ),
             },
             "objective_quadrature": {
+                "fixed_before_evaluation": True,
                 "relative_error_max": GATES["quadrature_objective_relative_max"],
                 "meaning": "independent composite Simpson quadrature of the returned "
                 "states, controls and reference under the declared objective matches "
                 "Moco's objective at the finest mesh",
             },
             "dynamics_defect_magnitude": {
+                "fixed_before_evaluation": False,
+                "disclosure": (
+                    "This bounded magnitude gate was added after initial solve results "
+                    "existed, before this final qualification run, because the existing "
+                    "dynamics-defect check compared sealed columns with recomputation but "
+                    "did not bound the defect magnitude itself. The safety factor 4 and "
+                    "both limits derive only from the independent multiple-shooting oracle "
+                    "trajectory's Hermite-Simpson midpoint defect and never from Moco "
+                    "output."
+                ),
                 "value_unit": "rad",
                 "speed_unit": "rad/s",
                 "safety_factor": GATES["dynamics_defect_magnitude_safety_factor"],
@@ -604,6 +876,7 @@ def problem_object() -> dict[str, Any]:
                 ),
             },
             "oracle_self_convergence": {
+                "fixed_before_evaluation": True,
                 "shooting_residual_max": GATES["oracle_shooting_residual_max"],
                 "step_halving_relative_max": GATES["oracle_step_halving_relative_max"],
                 "segments": GATES["oracle_segments"],
@@ -621,7 +894,21 @@ def problem_object() -> dict[str, Any]:
                     "iteration_limit",
                     "not_converged",
                     "gate_failed",
-                ]
+                ],
+                "local_infeasibility_meaning": (
+                    "An Infeasible_Problem_Detected status means IPOPT converged to a "
+                    "point of local infeasibility of the transcription at that mesh; "
+                    "this is not a proof that the continuous problem is infeasible."
+                ),
+                "local_infeasibility_escalation": (
+                    "When a coarser level reports Infeasible_Problem_Detected, the finest "
+                    "level is solved cold start with the same settings and budget before "
+                    "classifying. Only if the finest level also reports it is the outcome "
+                    "infeasible, reported at the finest level; otherwise the outcome is "
+                    "not_converged with a reason stating which level was locally "
+                    "infeasible and that the mesh ladder is incomplete. Neither case "
+                    "ever publishes a trajectory."
+                ),
             },
         },
         "presets": {
@@ -653,26 +940,26 @@ def problem_object() -> dict[str, Any]:
             "cpu_seconds": CPU_SECONDS,
             "memory_bytes": MEMORY_BYTES,
             "scope": "whole worker process, including the full mesh ladder and oracle",
-            "measured_unprotected_full_ladder_seconds": [31.68, 31.82],
+            "measured_unprotected_full_ladder_seconds": [33.805, 36.016],
             "measured_protected_execute_preflighted_seconds": 71.86,
             "measured_peak_working_set_bytes": 140034048,
             "measured_peak_pagefile_bytes": 366497792,
             "measured_case_ladders_seconds": {
-                "prediction-n20": 15.59,
-                "prediction-n40": 31.68,
-                "prediction-bounded-n20": 13.2,
-                "prediction-bounded-n40": 26.79,
-                "tracking-n20": 4.98,
-                "tracking-n40": 6.3,
-                "prediction-infeasible-n20": 1.09,
-                "prediction-infeasible-n40": 1.56,
-                "prediction-iteration-capped-n20": 0.17,
-                "prediction-iteration-capped-n40": 0.23,
+                "prediction-n20": 23.122,
+                "prediction-n40": 36.016,
+                "prediction-bounded-n20": 22.446,
+                "prediction-bounded-n40": 30.993,
+                "tracking-n20": 8.08,
+                "tracking-n40": 7.834,
+                "prediction-infeasible-n20": 9.891,
+                "prediction-infeasible-n40": 17.202,
+                "prediction-iteration-capped-n20": 1.848,
+                "prediction-iteration-capped-n40": 1.376,
             },
             "margin": (
                 "200 s wall is ~2.8x the measured protected execution (71.86 s) and "
-                "~6.3x the slowest unprotected full ladder (31.82 s); 150 s CPU is ~4.8x "
-                "the measured unprotected CPU (31.23 s); 1 GiB memory is ~2.93x measured "
+                "~5.6x the slowest unprotected full ladder (36.02 s); 150 s CPU is ~4.4x "
+                "the measured unprotected CPU (34.30 s); 1 GiB memory is ~2.93x measured "
                 "pagefile peak and ~7.7x measured working set peak"
             ),
         },
@@ -684,8 +971,8 @@ def problem_object() -> dict[str, Any]:
             "Ideal joint-space torque actuators with torque linear in normalized control; "
             "control bounds are symmetric factor-controlled normalized bounds.",
             "The prediction and tracking problems are distinct named problem statements; "
-            "tracking applies a fixed weight-20 squared angle tracking cost equally to the "
-            "hip and knee angle values and does not track speeds.",
+            "tracking applies a fixed weight-20 (unit 1/rad^2) squared angle tracking cost "
+            "equally to the hip and knee angle values and does not track speeds.",
             "Rest-to-rest endpoint constraints: initial and terminal angles and speeds are "
             "fixed exactly as declared; no initial-guess trajectory is loaded from data.",
             "Deterministic problem: no random process, no sampling and no stochastic seed "
@@ -704,12 +991,22 @@ def problem_object() -> dict[str, Any]:
             "speed and generalized acceleration at the same state and torque; optimal "
             "controls, objective values and solver residuals are not equivalent across "
             "engines and MuJoCo does not optimize here.",
-            "The optimal solution is one minimizer of the declared objective subject to the "
-            "declared constraints; no uniqueness, physiological optimality or empirical "
-            "validity is claimed.",
+            "The returned solution is a local extremal of the declared discretized "
+            "objective subject to the declared constraints; no uniqueness, global "
+            "optimality, physiological optimality or empirical validity is claimed.",
             "The independent oracle is a multiple-shooting Pontryagin solver with clipped "
             "controls; when it does not converge the run is refused as gate_failed rather "
             "than accepted without an independent reference.",
+            "An IPOPT Infeasible_Problem_Detected status means IPOPT converged to a point "
+            "of local infeasibility of the transcription at that mesh; this is not a proof "
+            "that the continuous problem is infeasible.",
+            "The admitted control-bound range [0.05, 1.0] is not a guarantee of solver "
+            "success; low bounds may legitimately end unsuccessfully (for example bound "
+            "0.2 at N=20 fails mesh convergence).",
+            "Worker-reported values that cannot be independently recomputed from sealed "
+            "data include per-level IPOPT iteration counts, per-level wall times, IPOPT "
+            "final infeasibilities, and the final NLP constraint violation; they are "
+            "labelled worker-reported in verification and never silently skipped.",
         ],
         "claim_ceiling": (
             "Numerical qualification of real OpenSim 4.6 Moco (MocoCasADiSolver with IPOPT) "

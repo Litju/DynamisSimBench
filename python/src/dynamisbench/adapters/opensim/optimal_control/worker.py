@@ -415,7 +415,9 @@ def _model_descriptor() -> dict[str, Any]:
             "angular_speed": "1 (radian per second)",
             "control": "1 (normalized actuator control)",
             "torque": "N*m (generalized torque about z)",
-            "objective": "J",
+            "objective": "s (time integral of dimensionless squared controls and "
+            "1/rad^2-weighted squared angle errors)",
+            "tracking_weight": "1/rad^2",
         },
         "frames": problem["model"]["frames"],
         "bodies": problem["model"]["bodies"],

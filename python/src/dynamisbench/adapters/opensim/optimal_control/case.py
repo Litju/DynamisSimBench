@@ -101,7 +101,6 @@ from dynamisbench.identity import semantic_sha256
 from dynamisbench.planning.factors import FactorAssignment, FactorCase, FactorValue
 
 __all__ = [
-    "CANONICAL_SAMPLE_RATE_HZ",
     "PUBLISHED_QUANTITY_IDS",
     "OpenSimOptimalControlConfiguration",
     "authority_digests",
@@ -117,7 +116,6 @@ __all__ = [
     "system_under_test",
 ]
 
-CANONICAL_SAMPLE_RATE_HZ: Final = 100.0
 DURATION_S: Final = fixture.DURATION_S
 STATE_NAMES: Final = ("hip_angle", "knee_angle", "hip_speed", "knee_speed")
 CONTROL_NAMES: Final = fixture.ACTUATOR_NAMES
@@ -212,13 +210,25 @@ _TORQUE_SIGN: Final = SignConvention(
     )
 )
 _OBJECTIVE_SIGN: Final = SignConvention(
-    positive_direction="a non-negative objective integral in joules (dimensionless effort "
-    "and weighted squared angle error integrated over time)"
+    positive_direction=(
+        "a non-negative objective time integral in seconds (s): dimensionless squared "
+        "controls plus squared angle errors weighted by 1/rad^2 integrated over time"
+    )
 )
 _MAGNITUDE_SIGN: Final = SignConvention(
     positive_direction="a non-negative Euclidean or absolute magnitude"
 )
-_UNIFORM: Final = SamplingSemantics(kind=SamplingKind.UNIFORM, rate_hz=100.0)
+# The output grid depends on the configured finest mesh N: period_s = 0.6 / (2N), giving
+# 0.015 s (66.67 Hz) at N=20 and 0.0075 s (133.33 Hz) at N=40. A single canonical rate would
+# be false across the two meshes, so the quantity declaration carries no fixed rate and the
+# per-run canonical catalogue records the true period from the sealed record.
+_MESH_SAMPLED: Final = SamplingSemantics(
+    kind=SamplingKind.IRREGULAR,
+    notes=(
+        "mesh-dependent uniform output grid: 0.015 s (66.67 Hz) at N=20 and 0.0075 s "
+        "(133.33 Hz) at N=40; the per-run catalogue carries the true sample_period_s",
+    ),
+)
 _SINGLE: Final = SamplingSemantics(kind=SamplingKind.SINGLE_SAMPLE)
 _START: Final = TimeBasis(kind=TimeBasisKind.RELATIVE_TO_START)
 _NUMERICAL: Final = UncertaintyMetadata(
@@ -242,7 +252,7 @@ def _quantity(
     *,
     frame: ReferenceFrame = _SCALAR,
     sign: SignConvention = _MAGNITUDE_SIGN,
-    sampling: SamplingSemantics = _UNIFORM,
+    sampling: SamplingSemantics = _MESH_SAMPLED,
 ) -> QuantityDefinition:
     canonical = CanonicalUnit(expression=unit)
     exponents = canonical_unit_dimension(canonical.expression)
@@ -281,7 +291,9 @@ def _quantities() -> tuple[QuantityDefinition, ...]:
         _quantity(
             "q.opensim.oc-control-bound",
             "Normalized control bound",
-            "Configured symmetric normalized control bound in [0.05, 1.0].",
+            "Configured symmetric normalized control bound in the admitted range [0.05, 1.0]; "
+            "a low admitted bound may legitimately end unsuccessfully (for example 0.2 at "
+            "N=20 fails mesh convergence).",
             "1",
             sampling=_SINGLE,
         ),
@@ -448,17 +460,18 @@ def _quantities() -> tuple[QuantityDefinition, ...]:
             "q.opensim.oc-objective",
             "Optimal-control objective",
             "Moco objective value of the finest mesh solution under the declared task "
-            "objective; effort only for prediction and effort plus weight-20 angle "
-            "tracking for tracking.",
-            "J",
+            "objective; effort only for prediction and effort plus weight-20 (1/rad^2) "
+            "angle tracking for tracking; the time integral has unit s.",
+            "s",
             sign=_OBJECTIVE_SIGN,
             sampling=_SINGLE,
         ),
         _quantity(
             "q.opensim.oc-objective-effort",
             "Optimal-control effort term",
-            "Effort component of the finest-mesh Moco objective, integral of u_hip^2 + u_knee^2.",
-            "J",
+            "Effort component of the finest-mesh Moco objective, the time integral of "
+            "dimensionless u_hip^2 + u_knee^2, with unit s.",
+            "s",
             sign=_OBJECTIVE_SIGN,
             sampling=_SINGLE,
         ),
@@ -466,8 +479,9 @@ def _quantities() -> tuple[QuantityDefinition, ...]:
             "q.opensim.oc-objective-tracking",
             "Optimal-control tracking term",
             "Tracking component of the finest-mesh Moco objective; zero for prediction, "
-            "integral of 20 times squared hip and knee angle errors for tracking.",
-            "J",
+            "time integral of 20 (1/rad^2) times squared hip and knee angle errors for "
+            "tracking, with unit s.",
+            "s",
             sign=_OBJECTIVE_SIGN,
             sampling=_SINGLE,
         ),
@@ -530,7 +544,9 @@ def _quantities() -> tuple[QuantityDefinition, ...]:
         _quantity(
             "q.opensim.oc-mesh-relative-change-fine",
             "Finest mesh objective relative change",
-            "|J(N) - J(N/2)| / J(N) at the finest mesh.",
+            "|J(N) - J(N/2)| / J(N) at the finest mesh; mesh convergence uses "
+            "worker-reported coarse-level objectives because coarse trajectories are not "
+            "sealed, and only the finest trajectory/objective is independently verified.",
             "1",
             sampling=_SINGLE,
         ),
@@ -828,9 +844,12 @@ def benchmark_release() -> BenchmarkRelease:
         applicability_domain=(
             "One authored synthetic planar two-link swing leg; 0.6 s rest-to-rest "
             "problem; task choice factor in {0, 1} with task 0 prediction and task 1 "
-            "tracking; normalized control bound factor in [0.05, 1.0] nominal 1.0; finest "
-            "mesh interval choice in {20, 40} nominal 40 with ladder N/4, N/2, N; integer "
-            "max-iterations factor in [3, 1000] nominal 1000; fixed tracking weight 20.",
+            "tracking; admitted normalized control bound factor in [0.05, 1.0] nominal "
+            "1.0 (admitted range, not a solver-success guarantee; low bounds may "
+            "legitimately end unsuccessfully, e.g., 0.2 at N=20 fails mesh convergence); "
+            "finest mesh interval choice in {20, 40} nominal 40 with ladder N/4, N/2, N; "
+            "integer max-iterations factor in [3, 1000] nominal 1000; fixed tracking "
+            "weight 20 (1/rad^2).",
         ),
         known_discrepancies=(
             "Synthetic fixture only; no human motion, measured data or empirical "
@@ -1026,9 +1045,12 @@ def study_definition() -> StudyDefinition:
             factor_id=FactorId(domain.factor_id),
             label=domain.label,
             description=(
-                f"{domain.label}: {domain.parameter} qualified over "
+                f"{domain.label}: {domain.parameter} admitted over "
                 f"[{domain.lower:g}, {domain.upper:g}] {domain.unit}; the input artifact "
-                "bytes remain pinned and the applied configuration is recorded."
+                "bytes remain pinned and the applied configuration is recorded. The "
+                "control-bound range is admitted, not a guarantee of solver success: low "
+                "bounds may legitimately end unsuccessfully (e.g., 0.2 at N=20 fails mesh "
+                "convergence)."
             ),
             role=FactorRole.FACTOR,
             quantity=QuantityId(domain.quantity_id),
@@ -1182,7 +1204,7 @@ def configuration_from_values(
         value = float(raw)
         if not (math.isfinite(value) and domain.lower <= value <= domain.upper):
             raise pins.OpenSimAuthorityError(
-                f"{domain.label} {value!r} lies outside the qualified range "
+                f"{domain.label} {value!r} lies outside the admitted range "
                 f"[{domain.lower:g}, {domain.upper:g}]"
             )
         fields[_PARAMETER_FIELDS[domain.parameter]] = value

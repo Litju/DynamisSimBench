@@ -9,6 +9,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Final, Literal
 
+from dynamisbench.adapters.opensim.optimal_control import fixture as opensim_oc_fixture
+from dynamisbench.adapters.opensim.optimal_control import pins as opensim_oc_pins
 from dynamisbench.evidence import (
     DefectKind,
     RunOutcome,
@@ -57,6 +59,7 @@ class RunRead:
     series: CanonicalSeries | None = None
     failure: str | None = None
     claim: str | None = None
+    realization_id: str | None = None
 
 
 def list_run_ids(workspace: Workspace) -> list[str]:
@@ -139,6 +142,18 @@ def _execution_json(read: RunRead, relative: str) -> dict[str, Any]:
     return value
 
 
+def _sealed_realization_id(read: RunRead) -> str | None:
+    """Read the realization identifier from the verified sealed input manifest, if any."""
+    try:
+        manifest_bytes = execution_bytes(read, "inputs/manifest.json")
+        from dynamisbench.materialization import parse_input_manifest
+
+        manifest = parse_input_manifest(manifest_bytes)
+    except Exception:  # noqa: BLE001 - optional sealed identity is left null when absent
+        return None
+    return str(manifest.execution_refs.realization.identifier)
+
+
 def _execution_failure_reason(read: RunRead) -> str:
     try:
         diagnostic = json.loads(execution_bytes(read, "diagnostics.json"))
@@ -174,6 +189,7 @@ def read_run(workspace: Workspace, run_id: str, *, with_series: bool = True) -> 
         read.reasons = ["execution bundle: " + reason for reason in _defects(execution)]
         return read
     assert execution.bundle is not None
+    read.realization_id = _sealed_realization_id(read)
     if execution.bundle.manifest.outcome is not RunOutcome.SUCCEEDED:
         read.status = "failed"
         reason = _execution_failure_reason(read)
@@ -233,6 +249,15 @@ def read_run(workspace: Workspace, run_id: str, *, with_series: bool = True) -> 
             read.claim = (
                 run_record.get("claim") if isinstance(run_record.get("claim"), str) else None
             )
+            if any(
+                entry.relative_path == "verification.json"
+                for entry in derived.bundle.manifest.files
+            ):
+                verification_document = _read_json(derived, "verification.json")
+                checks = verification_document.get("checks")
+                if not isinstance(checks, list):
+                    raise NormalizationError("verification.json has no checks list")
+                read.verification = [item for item in checks if isinstance(item, dict)]
             return read
 
         verification_document = _read_json(derived, "verification.json")
@@ -240,6 +265,32 @@ def read_run(workspace: Workspace, run_id: str, *, with_series: bool = True) -> 
         if not isinstance(checks, list):
             raise NormalizationError("verification.json has no checks list")
         read.verification = [item for item in checks if isinstance(item, dict)]
+        adapter_link = provenance.get("adapter")
+        adapter_id = adapter_link.get("adapter_id") if isinstance(adapter_link, Mapping) else None
+        if adapter_id == opensim_oc_pins.ADAPTER_ID:
+            expected_ids = frozenset(opensim_oc_fixture.VERIFICATION_CHECK_IDS)
+            if not all(isinstance(item, dict) for item in checks):
+                read.status = "rejected"
+                read.reasons = ["the derived verification has non-object checks"]
+                return read
+            check_ids = [str(item.get("check_id", "")) for item in read.verification]
+            if len(check_ids) != len(expected_ids) or set(check_ids) != set(expected_ids):
+                read.status = "rejected"
+                read.reasons = [
+                    "the derived verification check ids do not match the declared check set"
+                ]
+                return read
+            non_pass = [
+                str(item.get("check_id", "unknown"))
+                for item in read.verification
+                if item.get("status") != "pass"
+            ]
+            if non_pass:
+                read.status = "rejected"
+                read.reasons = [
+                    "the derived verification has non-pass checks: " + ", ".join(non_pass)
+                ]
+                return read
         read.assessment = _read_json(derived, "assessment.json")
         read.catalogue = _read_json(derived, "canonical/catalogue.json")
         read.record = _execution_json(read, "native/record.json")

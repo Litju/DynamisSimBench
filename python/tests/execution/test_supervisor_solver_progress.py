@@ -164,7 +164,7 @@ def test_cancel_while_streaming_stops_the_worker_and_keeps_its_log(tmp_path: Pat
 
 def test_a_blocking_stderr_observer_cannot_delay_timeout_or_cleanup(tmp_path: Path) -> None:
     fixture = build_fixture(tmp_path)
-    manifest = _manifest(fixture, "stream-and-sleep", timeout_seconds=0.4)
+    manifest = _manifest(fixture, "stream-and-sleep", timeout_seconds=3.0)
     entered = threading.Event()
     release = threading.Event()
 

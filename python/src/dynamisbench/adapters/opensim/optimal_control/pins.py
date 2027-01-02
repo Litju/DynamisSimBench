@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Final
 
 from dynamisbench.adapters.mujoco.platform_identity import host_machine
-from dynamisbench.adapters.opensim.optimal_control import contract
+from dynamisbench.adapters.opensim.optimal_control import contract, fixture
 from dynamisbench.domain.spec.capability import Capability
 from dynamisbench.identity import SemanticDigest
 
@@ -29,6 +29,8 @@ __all__ = [
     "ENVIRONMENT_VERSION",
     "FACTOR_DOMAINS",
     "IMPLEMENTATION_IDENTITY_SCHEMA",
+    "IPOPT_VERSION",
+    "MUMPS_VERSION",
     "MODEL_SOURCE_PATH",
     "PROBLEM_SOURCE_PATH",
     "REFERENCE_SOURCE_PATH",
@@ -74,6 +76,8 @@ STUDY_VERSION: Final = "1.0.0"
 OUTCOME: Final = "optimal-control-trajectory-record"
 SEED: Final = 0
 PYTHON_SERIES: Final = ("3.12.0", "3.13.0")
+IPOPT_VERSION: Final = fixture.IPOPT_VERSION
+MUMPS_VERSION: Final = fixture.MUMPS_VERSION
 
 MODEL_SOURCE_PATH: Final = "models/opensim/swing_leg.osim"
 REFERENCE_SOURCE_PATH: Final = "data/opensim/oc_reference.sto"
@@ -114,7 +118,7 @@ are part of the optimal-control implementation identity."""
 
 @dataclass(frozen=True, slots=True)
 class FactorDomain:
-    """One configurable parameter: factor, canonical quantity, unit and qualified range."""
+    """One configurable parameter: factor, canonical quantity, unit and admitted range."""
 
     factor_id: str
     quantity_id: str
@@ -168,18 +172,22 @@ FACTOR_DOMAINS: Final = (
         1000.0,
     ),
 )
-"""Qualified configuration domains: task choice, control bound, mesh choice and iteration cap."""
+"""Admitted configuration domains: task choice, control bound, mesh choice and iteration cap.
+
+The control-bound range is admitted, not a guarantee of solver success: low bounds may
+legitimately end unsuccessfully (for example 0.2 at N=20 fails mesh convergence).
+"""
 
 # --- pinned semantic digests (regenerate with python/tools/opensim_oc_authority.py) -----
 
 BENCHMARK_SEMANTIC_DIGEST: Final = SemanticDigest(
-    hex="1da6a61c02a0daad9d8a20bf005252db74c068f570762cbf5045f32a6160e551"
+    hex="e3fc1f83e4f3f526d3bad8a855b972fff56a11b61a3c20c6655aaa25c1218e03"
 )
 SCENARIO_SEMANTIC_DIGEST: Final = SemanticDigest(
     hex="a51947506f6132b7881532a06afc3f4afb12bd1362868a022f451c1d2dd045db"
 )
 REALIZATION_SEMANTIC_DIGEST: Final = SemanticDigest(
-    hex="f2cb1a8f51c0a96bb081f19f29a231606f4263bda35ff38baf751e4eee4402a2"
+    hex="d8c0dee126c81e9bca381ce36a223f841114cee2870bf03e5a5bd7a26f9da402"
 )
 SUT_SEMANTIC_DIGEST: Final = SemanticDigest(
     hex="d6666e81da1d74802049514a898b686bd8f38333172da2e5cdd2fdc582d4bcc4"

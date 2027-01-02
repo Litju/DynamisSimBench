@@ -427,6 +427,105 @@ def derive_run(
         realization_version = squat_pins.REALIZATION_VERSION
         environment = str(squat_pins.environment_id_for(squat_pins.platform_tag()))
     derived_id = derived_run_id(str(execution.bundle.run_id))
+    if adapter is opensim_optimal_control:
+        failed_checks = [check.check_id for check in checks if check.status != "pass"]
+        if failed_checks:
+            reason = "independent verification checks did not pass: " + ", ".join(failed_checks)
+            staging = create_staging_bundle(workspace, parse_run_id(derived_id))
+            for path, content in input_files.items():
+                staging.write_payload(path, content)
+            staging.write_payload(
+                "verification.json",
+                _json_bytes(
+                    {
+                        "schema": VERIFICATION_SCHEMA,
+                        "checks": checks_view,
+                        "claim": adapter.CANONICAL_SLICE_CLAIM,
+                        "limitations": list(adapter.LIMITATIONS),
+                    }
+                ),
+            )
+            staging.write_payload(
+                "failure.json",
+                _json_bytes(
+                    {
+                        "schema": "dynamisbench.derived-failure/1",
+                        "reason": reason,
+                        "failed_checks": failed_checks,
+                    }
+                ),
+            )
+            staging.write_payload(
+                "run.json",
+                _json_bytes(
+                    {
+                        "schema": RUN_RECORD_SCHEMA,
+                        "run_id": str(execution.bundle.run_id),
+                        "derived_run_id": derived_id,
+                        "execution_outcome": "succeeded",
+                        "canonical": False,
+                        "failure": reason,
+                        "completed": False,
+                        "timestep_s": float(
+                            record.get(
+                                "timestep_s",
+                                record.get("sample_period_s", record.get("sample_spacing_s")),
+                            )
+                        ),
+                        "duration_s": float(record["duration_s"]),
+                        "sample_period_s": float(
+                            record.get("sample_period_s", record.get("sample_spacing_s"))
+                        ),
+                        "frame_count": len(series.t),
+                        "factor_case": {
+                            "case_id": case_id,
+                            "values": factor_values,
+                        },
+                        "environment": environment,
+                        "realization": {
+                            "identifier": realization_identifier,
+                            "version": realization_version,
+                        },
+                        **({"study": dict(study)} if study is not None else {}),
+                        **({"experiment": dict(experiment)} if experiment is not None else {}),
+                        "claim": adapter.CANONICAL_SLICE_CLAIM,
+                    }
+                ),
+            )
+            staging.write_payload(
+                "provenance.json",
+                _json_bytes(
+                    {
+                        "schema": PROVENANCE_SCHEMA,
+                        "run_id": str(execution.bundle.run_id),
+                        "execution": {
+                            "run_id": str(execution.bundle.run_id),
+                            "evidence_digest": execution.bundle.evidence_digest.hex,
+                            "outcome": execution.bundle.manifest.outcome.value,
+                            "native": native,
+                        },
+                        "source_documents": binding_view["source_documents"],
+                        "definitions": binding_view["definitions"],
+                        "execution_fingerprint": str(record.get("execution_fingerprint")),
+                        "input_manifest_digest": binding_view["input_manifest_digest"],
+                        "preflight_request_digest": binding_view["preflight_request_digest"],
+                        "adapter": {
+                            "adapter_id": adapter_id,
+                            "adapter_version": adapter_version,
+                            "engine": str(record.get("engine")),
+                            "engine_version": str(record.get("engine_version")),
+                            "implementation_digest": str(record.get("implementation_digest")),
+                        },
+                        "trajectory_sha256": str(record.get("trajectory_sha256")),
+                        "canonical": {},
+                        "derivation_implementation": implementation_digests(),
+                        "claim": adapter.CANONICAL_SLICE_CLAIM,
+                        "limitations": list(adapter.LIMITATIONS),
+                    }
+                ),
+            )
+            return finalize_bundle(staging, RunOutcome.FAILED)
+
     staging = create_staging_bundle(workspace, parse_run_id(derived_id))
     for path, content in input_files.items():
         staging.write_payload(path, content)

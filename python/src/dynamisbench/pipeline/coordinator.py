@@ -99,6 +99,7 @@ class RunProgress:
     study_id: str
     case_id: str
     configuration: dict[str, float]
+    realization_id: str | None = None
     state: str = "planning"
     lifecycle: list[str] = field(default_factory=list)
     refusals: list[dict[str, str]] = field(default_factory=list)
@@ -122,6 +123,7 @@ class RunProgress:
             "study_id": self.study_id,
             "case_id": self.case_id,
             "configuration": dict(self.configuration),
+            "realization_id": self.realization_id,
             "state": state,
             "active": state in _ACTIVE,
             "lifecycle": list(self.lifecycle),
@@ -617,6 +619,7 @@ class RunCoordinator:
                             study_id=str(prepared.study.study_id),
                             case_id=prepared.case_id,
                             configuration=dict(prepared.configuration),
+                            realization_id=str(prepared.realization.realization_id),
                         )
                     return candidate
         raise PipelineError("this configuration has been run 999 times in this workspace")
@@ -827,9 +830,19 @@ class RunCoordinator:
             read = read_run(workspace, progress.run_id, with_series=False)
             if read.status != "verified":
                 progress.state = "failed"
-                progress.message = (
-                    "the derived bundle did not verify: " + "; ".join(read.reasons[:2])[:180]
-                )
+                failed_checks = [
+                    str(item.get("check_id", "unknown"))
+                    for item in read.verification
+                    if item.get("status") != "pass"
+                ]
+                if failed_checks:
+                    progress.message = (
+                        "derived verification failed checks: " + ", ".join(failed_checks)
+                    )[:180]
+                else:
+                    progress.message = (
+                        "the derived bundle did not verify: " + "; ".join(read.reasons[:2])[:180]
+                    )
                 return
             progress.state = "completed"
             progress.message = "executed, sealed, normalized, verified and assessed"

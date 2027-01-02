@@ -13,6 +13,8 @@ import time
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -26,7 +28,7 @@ from dynamisbench.evidence import (
     discover_staging,
     verify_sealed_bundle,
 )
-from dynamisbench.evidence.bundle import BundleOperationError
+from dynamisbench.evidence.bundle import BundleOperationError, EvidenceError
 from dynamisbench.evidence.staging import StagingBundle
 from dynamisbench.execution import (
     ExecutionDiagnostic,
@@ -1410,3 +1412,217 @@ def test_tampered_native_verification_cannot_seal_success(tmp_path: Path) -> Non
 
     with pytest.raises(ExecutionSealError, match="does not agree"):
         supervised.finalize()
+
+
+class _FakeProtectedTree:
+    def request_termination(self) -> None:
+        pass
+
+    def wait_empty(self, timeout: float) -> bool:
+        return True
+
+    def close(self) -> None:
+        pass
+
+
+class _FakeProtectedAttempt:
+    def __init__(
+        self,
+        *,
+        attempt: Path,
+        state: str,
+        view_after: object | None,
+        persist_input_view: Callable[[StagingBundle], None],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        self.attempt = attempt
+        self.state = state
+        self.view_after = view_after
+        self._persist_input_view = persist_input_view
+        self._monkeypatch = monkeypatch
+        self.record = None
+        self.route = SimpleNamespace(
+            profile=SimpleNamespace(
+                max_wall_seconds=10.0,
+                max_stdout_bytes=256 * 1024,
+                max_stderr_bytes=256 * 1024,
+            )
+        )
+        self._process: subprocess.Popen[bytes] | None = None
+
+    def start(self) -> tuple[subprocess.Popen[bytes], _FakeProtectedTree]:
+        mode = "crash" if self.state == "failed" else "sleep"
+        self._process = subprocess.Popen(
+            [sys.executable, str(MISBEHAVING_WORKER), mode],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            cwd=self.attempt,
+            bufsize=0,
+        )
+        return self._process, _FakeProtectedTree()
+
+    def observe(self, **kwargs: Any) -> list[object]:
+        return []
+
+    def persist_input_view(self, bundle: StagingBundle) -> None:
+        self._persist_input_view(bundle)
+
+    def persist(self, bundle: StagingBundle, **kwargs: Any) -> str:
+        raise AssertionError("fake attempt without a record must not persist a record")
+
+    def cleanup(self) -> None:
+        del self._monkeypatch
+
+
+def _protected_launch_error() -> Exception:
+    from dynamisbench.execution.protected_launch import ProtectedLaunchError
+
+    return ProtectedLaunchError(RefusalCode.FORBIDDEN_PATH, "protected launch failed")
+
+
+@pytest.mark.parametrize(
+    ("scenario", "expected_inputs", "expected_extra_refusal"),
+    [
+        ("written", True, False),
+        ("no-verified-view", False, False),
+        ("partial-write", False, True),
+        ("protected-launch-error", False, True),
+        ("probe-policy-error", False, True),
+        ("evidence-error", False, True),
+        ("bundle-operation-error", False, True),
+        ("os-error", False, True),
+    ],
+)
+@pytest.mark.parametrize("observed_state", ["failed", "canceled", "timed_out"])
+def test_protected_input_view_failures_keep_observed_state_and_seal(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    scenario: str,
+    expected_inputs: bool,
+    expected_extra_refusal: bool,
+    observed_state: str,
+) -> None:
+    from dynamisbench.adapters.mujoco.protected_contracts import ProbePolicyError
+    from dynamisbench.execution import protected_launch
+    from dynamisbench.execution import supervisor as supervisor_module
+    from dynamisbench.execution.protected_launch import ProtectedRun
+
+    fixture_root = tmp_path / "fixture"
+    fixture_root.mkdir()
+    fixture = build_fixture(fixture_root)
+    manifest = worker_manifest(
+        fixture,
+        script=MISBEHAVING_WORKER,
+        arguments=("crash" if observed_state == "failed" else "sleep",),
+        timeout_seconds=0.15 if observed_state == "timed_out" else 5.0,
+    )
+    admission = preflight(fixture, manifest)
+    assert admission.ready
+    attempt_dir = tmp_path / "attempt"
+    attempt_dir.mkdir()
+
+    def write_manifest(bundle: StagingBundle) -> None:
+        bundle.write_payload("inputs/manifest.json", b"{}")
+
+    def partial_write(bundle: StagingBundle) -> None:
+        bundle.write_payload("inputs/binding.json", b"partial")
+        raise BundleOperationError("partial input view")
+
+    persist: Callable[[StagingBundle], None]
+    view_after: object | None = object()
+    if scenario == "written":
+        persist = write_manifest
+    elif scenario == "no-verified-view":
+        view_after = None
+
+        def unexpected_persist(bundle: StagingBundle) -> None:
+            raise AssertionError("must not persist without a verified post-exit view")
+
+        persist = unexpected_persist
+    elif scenario == "partial-write":
+        persist = partial_write
+    elif scenario == "protected-launch-error":
+
+        def persist_protected_launch_error(bundle: StagingBundle) -> None:
+            raise _protected_launch_error()
+
+        persist = persist_protected_launch_error
+    elif scenario == "probe-policy-error":
+
+        def persist_probe_policy_error(bundle: StagingBundle) -> None:
+            raise ProbePolicyError("probe policy refused")
+
+        persist = persist_probe_policy_error
+    elif scenario == "evidence-error":
+
+        def persist_evidence_error(bundle: StagingBundle) -> None:
+            raise EvidenceError("evidence refused")
+
+        persist = persist_evidence_error
+    elif scenario == "bundle-operation-error":
+
+        def persist_bundle_operation_error(bundle: StagingBundle) -> None:
+            raise BundleOperationError("bundle operation failed")
+
+        persist = persist_bundle_operation_error
+    else:
+
+        def persist_os_error(bundle: StagingBundle) -> None:
+            raise OSError("staging write failed")
+
+        persist = persist_os_error
+
+    fake = _FakeProtectedAttempt(
+        attempt=attempt_dir,
+        state=observed_state,
+        view_after=view_after,
+        persist_input_view=persist,
+        monkeypatch=monkeypatch,
+    )
+    monkeypatch.setattr(protected_launch, "begin_protected_attempt", lambda *args, **kwargs: fake)
+    monkeypatch.setattr(supervisor_module, "_TERMINATION_GRACE_SECONDS", 0.1)
+    cancel_event = threading.Event() if observed_state == "canceled" else None
+    observer = None
+    if cancel_event is not None:
+
+        def cancel_when_running(state: RunLifecycleState) -> None:
+            if state is RunLifecycleState.RUNNING:
+                cancel_event.set()
+
+        observer = cancel_when_running
+    supervised = execute_preflighted(
+        admission,
+        protected=ProtectedRun(
+            route=SimpleNamespace(workspace=fixture.workspace),  # type: ignore[arg-type]
+            prepared=object(),  # type: ignore[arg-type]
+        ),
+        cancel_event=cancel_event,
+        observer=observer,
+    )
+    result = supervised.result
+    expected_state = {
+        "failed": RunLifecycleState.FAILED,
+        "canceled": RunLifecycleState.CANCELED,
+        "timed_out": RunLifecycleState.TIMED_OUT,
+    }[observed_state]
+    assert result.state is expected_state, result.refusals
+    assert result.seal_outcome is RunOutcome.FAILED
+    assert len(result.refusals) == (2 if expected_extra_refusal else 1), [
+        item.code for item in result.refusals
+    ]
+    if expected_extra_refusal:
+        assert result.refusals[-1].code in {
+            RefusalCode.EVIDENCE_WRITE_FAILED,
+            RefusalCode.FORBIDDEN_PATH,
+        }
+    sealed = supervised.finalize()
+    assert sealed.manifest.outcome is RunOutcome.FAILED
+    paths = {entry.relative_path for entry in sealed.manifest.files}
+    assert ("inputs/manifest.json" in paths) is expected_inputs
+    assert not any(path.startswith("inputs/") for path in paths) or expected_inputs
+    verified = verify_sealed_bundle(fixture.workspace, fixture.run_id)
+    assert verified.is_valid, verified.defects
+    assert verified.bundle is not None
+    diagnostic = json.loads((verified.bundle.path / "diagnostics.json").read_bytes())
+    assert diagnostic["state"] == observed_state

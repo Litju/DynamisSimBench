@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any, Final
 
 from dynamisbench.adapters.opensim.optimal_control import (
@@ -134,6 +134,46 @@ _FIELD_BY_PARAMETER: Final = {
     "mesh-intervals": "mesh_intervals",
     "max-iterations": "max_iterations",
 }
+_SUMMARY_ALGEBRAIC_TOLERANCE: Final = 1e-9
+_ORACLE_DERIVED_TOLERANCE: Final = 1e-6
+_ORACLE_NONNEGATIVE_METADATA: Final = (
+    "shooting_residual_max",
+    "step_halving_relative_change",
+    "discretization_error",
+)
+_ORACLE_NONNEGATIVE_TOLERANCE: Final = 1e-9
+_ORACLE_NONNEGATIVE_SUMMARY_FIELDS: Final = (
+    "oracle_shooting_residual_max",
+    "oracle_step_halving_relative_change",
+    "oracle_discretization_error",
+)
+_QUADRATURE_TERM_RELATIVE_TOLERANCE: Final = 1e-6
+_QUADRATURE_TERM_ABSOLUTE_TOLERANCE: Final = 1e-9
+_GATE_VALUE_ABSOLUTE_TOLERANCE: Final = 1e-9
+_GATE_VALUE_RELATIVE_TOLERANCE: Final = 1e-9
+_DERIVED_NATIVE_COLUMNS: Final = tuple(
+    column
+    for column in native_descriptors.OPENSIM_OC_SAMPLE_COLUMNS
+    if column
+    not in {
+        "t",
+        "state.hip_angle",
+        "state.knee_angle",
+        "state.hip_speed",
+        "state.knee_speed",
+        "control.tau_hip",
+        "control.tau_knee",
+        "oracle.hip_angle",
+        "oracle.knee_angle",
+        "oracle.hip_speed",
+        "oracle.knee_speed",
+        "oracle.control.tau_hip",
+        "oracle.control.tau_knee",
+        "dynamics_defect.value_max",
+        "dynamics_defect.speed_max",
+    }
+)
+_WORKER_REPORTED_SUMMARY_FIELDS: Final = ("final_constraint_violation",)
 
 
 def supports_realization(identifier: str, version: str) -> bool:
@@ -201,7 +241,7 @@ def factor_choices(factor_id: str) -> tuple[float, ...]:
 
 
 def catalogue_factors() -> list[dict[str, Any]]:
-    """The qualified factor domains as the study catalogue presents them."""
+    """The admitted factor domains as the study catalogue presents them."""
     return [
         {
             "factor_id": domain.factor_id,
@@ -663,7 +703,72 @@ def _failed_oracle_checks(detail: str) -> tuple[VerificationCheck, ...]:
             "Mesh objective convergence gate",
             1e-3,
             _UNIT_ONE,
-            "independent sealed-data verification",
+            "finest objective sealed; coarse-level objectives are worker-reported because "
+            "coarse trajectories are not sealed",
+        ),
+        (
+            "summary-fields",
+            "summary",
+            "Sealed summary fields against independent recomputation",
+            1.0,
+            _UNIT_ONE,
+            "independent recomputation of every summary field from sealed data and the oracle",
+        ),
+        (
+            "derived-native-columns",
+            "columns",
+            "Derived native columns against independent recomputation",
+            1.0,
+            _UNIT_ONE,
+            "independent recomputation of every derived native column from sealed data",
+        ),
+        (
+            "levels-status",
+            "solver",
+            "Level ladder meshes and Solve_Succeeded statuses",
+            0.0,
+            _UNIT_ONE,
+            "verify all three levels, their declared meshes and Solve_Succeeded status",
+        ),
+        (
+            "solver-settings",
+            "solver",
+            "Recorded solver settings match the pinned settings",
+            0.0,
+            _UNIT_ONE,
+            "compare recorded solver settings and parsed banner versions with the pins",
+        ),
+        (
+            "worker-gates",
+            "solver",
+            "Every worker gate is present and has status pass",
+            0.0,
+            _UNIT_ONE,
+            "verify the complete worker gate set is present and every gate passed",
+        ),
+        (
+            "oracle-record",
+            "oracle",
+            "Record oracle metadata against the independently re-run oracle",
+            0.0,
+            _UNIT_ONE,
+            "compare recorded oracle metadata with the independently re-run oracle",
+        ),
+        (
+            "control-comparison",
+            "oracle",
+            "Record control comparison against independent oracle masks",
+            0.0,
+            _UNIT_ONE,
+            "compare recorded control comparison counts and errors with independent recomputation",
+        ),
+        (
+            "worker-reported-fields",
+            "provenance",
+            "Worker-reported fields explicitly listed and validated",
+            0.0,
+            _UNIT_ONE,
+            "validate and explicitly list values that cannot be independently recomputed",
         ),
     )
     return tuple(
@@ -689,7 +794,9 @@ def verify_oracles(
     del series
     try:
         constants, configured = _normalization_constants(record)
-        native = read_native_columns(samples_bytes, columns=_ORACLE_COLUMNS)
+        native = read_native_columns(
+            samples_bytes, columns=native_descriptors.OPENSIM_OC_SAMPLE_COLUMNS
+        )
     except NormalizationError as error:
         return _failed_oracle_checks(str(error))
     try:
@@ -777,12 +884,80 @@ def verify_oracles(
     )
     levels = record.get("levels")
     objectives: list[float] = []
-    if isinstance(levels, list) and len(levels) == 3:
-        for level in levels:
-            if isinstance(level, Mapping):
-                value = level.get("objective")
-                if isinstance(value, (int, float)) and not isinstance(value, bool):
-                    objectives.append(float(value))
+    expected_meshes = tuple(
+        int(configured.mesh_intervals // divisor) for divisor in fixture.LEVEL_DIVISORS
+    )
+    level_failures: list[str] = []
+    worker_reported_failures: list[str] = []
+    if not isinstance(levels, list) or len(levels) != 3:
+        level_failures.append("record.levels must contain exactly three level entries")
+    else:
+        for index, level in enumerate(levels, start=1):
+            if not isinstance(level, Mapping):
+                level_failures.append(f"level {index} is not an object")
+                continue
+            value = level.get("objective")
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                objectives.append(float(value))
+            else:
+                level_failures.append(f"level {index} objective is missing or non-numeric")
+            if index < len(levels):
+                terms = level.get("objective_terms")
+                expected_names = fixture.objective_term_names(configured.task)
+                if (
+                    not isinstance(terms, Mapping)
+                    or set(terms) != set(expected_names)
+                    or any(
+                        isinstance(item, bool)
+                        or not isinstance(item, (int, float))
+                        or not math.isfinite(float(item))
+                        for item in terms.values()
+                    )
+                ):
+                    worker_reported_failures.append(f"levels[{index}].objective_terms")
+            if level.get("mesh_intervals") != expected_meshes[index - 1]:
+                level_failures.append(
+                    f"level {index} mesh_intervals={level.get('mesh_intervals')!r} "
+                    f"!= {expected_meshes[index - 1]}"
+                )
+            if level.get("status") != fixture.GATES["solver_status"]:
+                level_failures.append(
+                    f"level {index} status={level.get('status')!r} "
+                    f"!= {fixture.GATES['solver_status']!r}"
+                )
+            iterations = level.get("iterations")
+            if isinstance(iterations, bool) or not isinstance(iterations, int) or iterations < 0:
+                worker_reported_failures.append(f"levels[{index}].iterations")
+            wall_time = level.get("wall_time_s")
+            if (
+                isinstance(wall_time, bool)
+                or not isinstance(wall_time, (int, float))
+                or not math.isfinite(float(wall_time))
+                or float(wall_time) < 0.0
+            ):
+                worker_reported_failures.append(f"levels[{index}].wall_time_s")
+            infeasibilities = level.get("final_infeasibilities")
+            if not isinstance(infeasibilities, Mapping):
+                worker_reported_failures.append(f"levels[{index}].final_infeasibilities")
+            else:
+                for key in (
+                    "inf_pr_last",
+                    "inf_du_last",
+                    "dual_infeasibility",
+                    "constraint_violation",
+                    "variable_bound_violation",
+                    "complementarity",
+                    "overall_nlp_error",
+                ):
+                    item = infeasibilities.get(key)
+                    if item is not None and (
+                        isinstance(item, bool)
+                        or not isinstance(item, (int, float))
+                        or not math.isfinite(float(item))
+                    ):
+                        worker_reported_failures.append(
+                            f"levels[{index}].final_infeasibilities.{key}"
+                        )
     if len(objectives) != 3 or any(not math.isfinite(value) for value in objectives):
         return _failed_oracle_checks("the sealed level objectives are missing or malformed")
     finest_objective = objectives[-1]
@@ -791,6 +966,41 @@ def verify_oracles(
     )
     quadrature = analytic.quadrature_objective(times, states, controls, configured.task)
     quadrature_error = abs(quadrature.total - finest_objective) / max(abs(finest_objective), 1e-12)
+    quadrature_failures: list[str] = []
+    expected_term_values = {"effort": quadrature.effort, "tracking": quadrature.tracking}
+    expected_term_names = fixture.objective_term_names(configured.task)
+    finest_level = levels[-1] if isinstance(levels, list) and len(levels) == 3 else None
+    if not isinstance(finest_level, Mapping):
+        quadrature_failures.append("finest level is missing for objective_terms comparison")
+    else:
+        finest_terms = finest_level.get("objective_terms")
+        if not isinstance(finest_terms, Mapping):
+            quadrature_failures.append("levels[3].objective_terms is not an object")
+        else:
+            if set(finest_terms) != set(expected_term_names):
+                quadrature_failures.append(
+                    f"levels[3].objective_terms keys {sorted(map(str, finest_terms))} != "
+                    f"{sorted(expected_term_names)}"
+                )
+            for term_name in expected_term_names:
+                actual_term = finest_terms.get(term_name)
+                expected_term = expected_term_values[term_name]
+                allowed_term = _QUADRATURE_TERM_ABSOLUTE_TOLERANCE + (
+                    _QUADRATURE_TERM_RELATIVE_TOLERANCE * abs(expected_term)
+                )
+                if (
+                    isinstance(actual_term, bool)
+                    or not isinstance(actual_term, (int, float))
+                    or not math.isfinite(float(actual_term))
+                ):
+                    quadrature_failures.append(
+                        f"levels[3].objective_terms.{term_name} is missing or not finite"
+                    )
+                elif abs(float(actual_term) - expected_term) > allowed_term:
+                    quadrature_failures.append(
+                        f"levels[3].objective_terms.{term_name}={float(actual_term):.6g} "
+                        f"differs from quadrature {expected_term:.6g}"
+                    )
     value_defects, speed_defects = analytic.local_dynamics_defect(times, states, controls)
     defect_error = max(
         max(
@@ -823,6 +1033,510 @@ def verify_oracles(
     quadrature_limit = float(fixture.GATES["quadrature_objective_relative_max"])
     objective_limit = float(fixture.GATES["objective_error_relative_max"])
     mesh_limit = float(fixture.GATES["mesh_objective_change_relative_max"])
+
+    summary_raw = record.get("summary")
+    summary_mapping: Mapping[str, Any] = summary_raw if isinstance(summary_raw, Mapping) else {}
+    peak_control = max((abs(value) for control in controls for value in control), default=0.0)
+    summary_peak_torque = max(
+        max(
+            abs(control[0]) * fixture.ACTUATOR_SPECS[0].optimal_force_nm,
+            abs(control[1]) * fixture.ACTUATOR_SPECS[1].optimal_force_nm,
+        )
+        for control in controls
+    )
+    quadrature_relative_tolerance = _QUADRATURE_TERM_RELATIVE_TOLERANCE
+    summary_expected: dict[str, tuple[float, float, float]] = {
+        "objective": (
+            quadrature.total,
+            quadrature_relative_tolerance,
+            _QUADRATURE_TERM_ABSOLUTE_TOLERANCE,
+        ),
+        "objective_effort": (
+            quadrature.effort,
+            quadrature_relative_tolerance,
+            _QUADRATURE_TERM_ABSOLUTE_TOLERANCE,
+        ),
+        "objective_tracking": (
+            quadrature.tracking,
+            quadrature_relative_tolerance,
+            _QUADRATURE_TERM_ABSOLUTE_TOLERANCE,
+        ),
+        "relative_objective_error": (
+            relative_objective_error,
+            0.0,
+            _ORACLE_DERIVED_TOLERANCE,
+        ),
+        "state_value_error_max_rad": (value_error, 0.0, _ORACLE_DERIVED_TOLERANCE),
+        "state_speed_error_max_rad_s": (speed_error, 0.0, _ORACLE_DERIVED_TOLERANCE),
+        "control_error_max": (
+            float(control_gate["max_abs_error"]),
+            0.0,
+            _ORACLE_DERIVED_TOLERANCE,
+        ),
+        "bound_violation_max": (
+            bound_violation,
+            0.0,
+            _SUMMARY_ALGEBRAIC_TOLERANCE,
+        ),
+        "rk4_endpoint_value_error_rad": (
+            rk4_value,
+            0.0,
+            _SUMMARY_ALGEBRAIC_TOLERANCE,
+        ),
+        "rk4_endpoint_speed_error_rad_s": (
+            rk4_speed,
+            0.0,
+            _SUMMARY_ALGEBRAIC_TOLERANCE,
+        ),
+        "mesh_relative_change_fine": (d_fine, 0.0, _SUMMARY_ALGEBRAIC_TOLERANCE),
+        "mesh_relative_change_coarse": (d_coarse, 0.0, _SUMMARY_ALGEBRAIC_TOLERANCE),
+        "quadrature_relative_error": (
+            quadrature_error,
+            0.0,
+            _SUMMARY_ALGEBRAIC_TOLERANCE,
+        ),
+        "oracle_shooting_residual_max": (
+            oracle.shooting_residual_max,
+            0.0,
+            _SUMMARY_ALGEBRAIC_TOLERANCE,
+        ),
+        "oracle_step_halving_relative_change": (
+            oracle.step_halving_relative_change,
+            0.0,
+            _SUMMARY_ALGEBRAIC_TOLERANCE,
+        ),
+        "oracle_discretization_error": (
+            oracle.discretization_error,
+            0.0,
+            _SUMMARY_ALGEBRAIC_TOLERANCE,
+        ),
+        "dynamics_defect_value_max": (
+            value_defect_max,
+            0.0,
+            _SUMMARY_ALGEBRAIC_TOLERANCE,
+        ),
+        "dynamics_defect_speed_max": (
+            speed_defect_max,
+            0.0,
+            _SUMMARY_ALGEBRAIC_TOLERANCE,
+        ),
+        "peak_control_abs": (peak_control, 0.0, _SUMMARY_ALGEBRAIC_TOLERANCE),
+        "peak_torque_nm": (
+            summary_peak_torque,
+            0.0,
+            _SUMMARY_ALGEBRAIC_TOLERANCE,
+        ),
+    }
+    summary_failures: list[str] = []
+    summary_ratios: list[float] = []
+    if not isinstance(summary_raw, Mapping):
+        summary_failures.append("record.summary is not an object")
+    if set(fixture.SUMMARY_FIELDS) != set(summary_expected) | set(_WORKER_REPORTED_SUMMARY_FIELDS):
+        summary_failures.append("summary recomputation does not cover fixture.SUMMARY_FIELDS")
+    for field in fixture.SUMMARY_FIELDS:
+        if field in _WORKER_REPORTED_SUMMARY_FIELDS:
+            continue
+        expected, relative_tolerance, absolute_tolerance = summary_expected.get(
+            field, (float("nan"), 0.0, 0.0)
+        )
+        actual = summary_mapping.get(field)
+        if (
+            isinstance(actual, bool)
+            or not isinstance(actual, (int, float))
+            or not math.isfinite(float(actual))
+        ):
+            summary_failures.append(f"summary.{field} is missing or not finite")
+            continue
+        if field in _ORACLE_NONNEGATIVE_SUMMARY_FIELDS and float(actual) < 0.0:
+            summary_failures.append(f"summary.{field} is negative")
+        difference = abs(float(actual) - expected)
+        allowed = absolute_tolerance + relative_tolerance * abs(expected)
+        if not math.isfinite(allowed) or allowed <= 0.0:
+            summary_failures.append(
+                f"summary.{field}: recomputed expectation {expected!r} is not finite"
+            )
+            continue
+        summary_ratios.append(difference / allowed)
+        if difference > allowed:
+            summary_failures.append(
+                f"summary.{field}={float(actual):.6g} differs from recomputed "
+                f"{expected:.6g} by {difference:.3g} > {allowed:.3g}"
+            )
+        if field == "objective" and abs(float(actual) - finest_objective) > (
+            _SUMMARY_ALGEBRAIC_TOLERANCE
+        ):
+            summary_failures.append(
+                f"summary.objective={float(actual):.6g} differs from finest level "
+                f"objective {finest_objective:.6g}"
+            )
+    summary_worst = max(summary_ratios, default=0.0)
+
+    derived_results: list[tuple[float, str, float, float]] = []
+
+    def _compare_column(name: str, expected: Sequence[float], tolerance: float) -> None:
+        values = native.columns[name]
+        error = max(
+            (abs(values[index] - expected[index]) for index in range(native.rows)),
+            default=0.0,
+        )
+        ratio = error / tolerance if tolerance > 0.0 else (math.inf if error > 0 else 0.0)
+        derived_results.append((ratio, name, error, tolerance))
+
+    reference_values = tuple(fixture.reference_angles(time_s) for time_s in times)
+    effort_rates, tracking_rates = analytic.oracle_integrand(
+        times, states, controls, configured.task
+    )
+    _compare_column(
+        "torque.tau_hip_nm",
+        tuple(control[0] * fixture.ACTUATOR_SPECS[0].optimal_force_nm for control in controls),
+        _SUMMARY_ALGEBRAIC_TOLERANCE,
+    )
+    _compare_column(
+        "torque.tau_knee_nm",
+        tuple(control[1] * fixture.ACTUATOR_SPECS[1].optimal_force_nm for control in controls),
+        _SUMMARY_ALGEBRAIC_TOLERANCE,
+    )
+    _compare_column(
+        "reference.hip_angle",
+        tuple(value[0] for value in reference_values),
+        _SUMMARY_ALGEBRAIC_TOLERANCE,
+    )
+    _compare_column(
+        "reference.knee_angle",
+        tuple(value[1] for value in reference_values),
+        _SUMMARY_ALGEBRAIC_TOLERANCE,
+    )
+    _compare_column("objective.effort_rate", effort_rates, _SUMMARY_ALGEBRAIC_TOLERANCE)
+    _compare_column("objective.tracking_rate", tracking_rates, _SUMMARY_ALGEBRAIC_TOLERANCE)
+    for axis, name in enumerate(
+        (
+            "state_error.hip_angle",
+            "state_error.knee_angle",
+            "state_error.hip_speed",
+            "state_error.knee_speed",
+        )
+    ):
+        _compare_column(
+            name,
+            tuple(states[index][axis] - oracle_states[index][axis] for index in range(native.rows)),
+            _ORACLE_DERIVED_TOLERANCE,
+        )
+    for axis, name in enumerate(("control_error.tau_hip", "control_error.tau_knee")):
+        _compare_column(
+            name,
+            tuple(
+                controls[index][axis] - oracle_controls[index][axis] for index in range(native.rows)
+            ),
+            _ORACLE_DERIVED_TOLERANCE,
+        )
+    position_rows = tuple(analytic.body_positions(state[0], state[1]) for state in states)
+    for point in (
+        "body.thigh.origin",
+        "body.thigh.com",
+        "body.shank.origin",
+        "body.shank.com",
+        "joint.hip.position",
+        "joint.knee.position",
+    ):
+        for axis, suffix in enumerate(("x", "y", "z")):
+            _compare_column(
+                f"{point}.{suffix}",
+                tuple(
+                    position_rows[index][point][0]
+                    if axis == 0
+                    else position_rows[index][point][1]
+                    if axis == 1
+                    else 0.0
+                    for index in range(native.rows)
+                ),
+                _SUMMARY_ALGEBRAIC_TOLERANCE,
+            )
+    derived_failures = [
+        (ratio, name, error, tolerance)
+        for ratio, name, error, tolerance in derived_results
+        if ratio > 1.0
+    ]
+    if {name for _ratio, name, _error, _tolerance in derived_results} != set(
+        _DERIVED_NATIVE_COLUMNS
+    ):
+        derived_failures.append((math.inf, "column-coverage", 0.0, 0.0))
+    derived_worst = max(derived_results, default=(0.0, "", 0.0, 0.0))
+    first_derived_failure = (
+        max(derived_failures, key=lambda item: item[0]) if derived_failures else None
+    )
+
+    expected_solver = {
+        "solver_class": "MocoCasADiSolver",
+        "optimizer": f"IPOPT {fixture.IPOPT_VERSION} + MUMPS {fixture.MUMPS_VERSION}",
+        "ipopt_version": fixture.IPOPT_VERSION,
+        "mumps_version": fixture.MUMPS_VERSION,
+        "transcription_scheme": fixture.TRANSCRIPTION_SCHEME,
+        "optim_convergence_tolerance": fixture.OPTIM_CONVERGENCE_TOLERANCE,
+        "optim_constraint_tolerance": fixture.OPTIM_CONSTRAINT_TOLERANCE,
+        "optim_hessian_approximation": fixture.HESSIAN_APPROXIMATION,
+        "multibody_dynamics_mode": fixture.DYNAMICS_MODE,
+        "parallel": 0,
+        "max_iterations": int(configured.max_iterations),
+    }
+    solver_record = record.get("solver")
+    solver_failures: list[str] = []
+    if not isinstance(solver_record, Mapping):
+        solver_failures.append("record.solver is not an object")
+    else:
+        for key, expected_value in expected_solver.items():
+            actual_value = solver_record.get(key)
+            if actual_value != expected_value:
+                solver_failures.append(
+                    f"solver.{key}={actual_value!r} != pinned {expected_value!r}"
+                )
+    expected_methods = fixture.methods_declaration(
+        task=configured.task,
+        segments=oracle.segments,
+        steps_per_segment=oracle.steps_per_segment,
+        coarse_steps_per_segment=oracle.coarse_steps_per_segment,
+        tracking_weight=oracle.tracking_weight,
+    )
+    if record.get("methods") != expected_methods:
+        solver_failures.append("record.methods does not match the declared methods")
+    if record.get("initial_guess") != fixture.initial_guess_declaration():
+        solver_failures.append("record.initial_guess does not match the declared initial guess")
+
+    gate_failures: list[str] = []
+    raw_gates = record.get("gates")
+    expected_gate_values: dict[str, float] = {
+        "opensim.oc.solver-status": float(len(fixture.LEVEL_DIVISORS)),
+        "opensim.oc.oracle-shooting-residual": oracle.shooting_residual_max,
+        "opensim.oc.oracle-step-halving": oracle.step_halving_relative_change,
+        "opensim.oc.objective-error-relative": relative_objective_error,
+        "opensim.oc.state-value-error": value_error,
+        "opensim.oc.state-speed-error": speed_error,
+        "opensim.oc.control-error": float(control_gate["max_abs_error"]),
+        "opensim.oc.bound-violation": bound_violation,
+        "opensim.oc.rk4-endpoint": rk4_normalized,
+        "opensim.oc.mesh-convergence": d_fine,
+        "opensim.oc.objective-quadrature": quadrature_error,
+    }
+    if not isinstance(raw_gates, list):
+        gate_failures.append("record.gates is not a list")
+    else:
+        gate_ids: list[str] = []
+        for entry in raw_gates:
+            if not isinstance(entry, Mapping):
+                gate_failures.append("a worker gate is not an object")
+                continue
+            criterion_id = str(entry.get("criterion_id", ""))
+            gate_ids.append(criterion_id)
+            if entry.get("status") != "pass":
+                gate_failures.append(f"gate {criterion_id} status={entry.get('status')!r}")
+            value = entry.get("value")
+            value_valid = (
+                not isinstance(value, bool)
+                and isinstance(value, (int, float))
+                and math.isfinite(float(value))
+            )
+            if not value_valid:
+                gate_failures.append(f"gate {criterion_id} value is not finite")
+            declaration = fixture.GATE_DECLARATIONS.get(criterion_id)
+            if declaration is None:
+                gate_failures.append(f"gate {criterion_id} has no declared gate")
+                continue
+            threshold = entry.get("threshold")
+            declared_threshold = float(declaration["threshold"])
+            if (
+                isinstance(threshold, bool)
+                or not isinstance(threshold, (int, float))
+                or not math.isfinite(float(threshold))
+                or float(threshold) != declared_threshold
+            ):
+                gate_failures.append(
+                    f"gate {criterion_id} threshold={threshold!r} != declared "
+                    f"{declared_threshold!r}"
+                )
+            if entry.get("unit") != declaration["unit"]:
+                gate_failures.append(
+                    f"gate {criterion_id} unit={entry.get('unit')!r} != declared "
+                    f"{declaration['unit']!r}"
+                )
+            expected_value = expected_gate_values.get(criterion_id)
+            if expected_value is not None and value_valid:
+                allowed = _GATE_VALUE_ABSOLUTE_TOLERANCE + (
+                    _GATE_VALUE_RELATIVE_TOLERANCE * abs(expected_value)
+                )
+                if abs(float(value) - expected_value) > allowed:
+                    gate_failures.append(
+                        f"gate {criterion_id} value={float(value):.9g} differs from recomputed "
+                        f"{expected_value:.9g} by {abs(float(value) - expected_value):.3g}"
+                    )
+        if len(gate_ids) != len(fixture.GATE_CRITERION_IDS) or set(gate_ids) != set(
+            fixture.GATE_CRITERION_IDS
+        ):
+            gate_failures.append("worker gate criterion ids do not match the declared set")
+
+    oracle_record = record.get("oracle")
+    oracle_record_failures: list[str] = []
+    if not isinstance(oracle_record, Mapping):
+        oracle_record_failures.append("record.oracle is not an object")
+    else:
+        oracle_expected: dict[str, Any] = {
+            "method": fixture.ORACLE_METHOD,
+            "segments": oracle.segments,
+            "steps_per_segment": oracle.steps_per_segment,
+            "coarse_steps_per_segment": oracle.coarse_steps_per_segment,
+            "objective": oracle.objective,
+            "coarse_objective": oracle.coarse_objective,
+            "discretization_error": oracle.discretization_error,
+            "step_halving_relative_change": oracle.step_halving_relative_change,
+            "shooting_residual_max": oracle.shooting_residual_max,
+            "iterations": oracle.iterations,
+            "control_bound": configured.control_bound,
+            "tracking_weight": oracle.tracking_weight,
+        }
+        for key, expected_value in oracle_expected.items():
+            actual_value = oracle_record.get(key)
+            numeric_actual = (
+                not isinstance(actual_value, bool)
+                and isinstance(actual_value, (int, float))
+                and math.isfinite(float(actual_value))
+            )
+            if isinstance(expected_value, str):
+                matches = actual_value == expected_value
+            elif isinstance(expected_value, int):
+                matches = (
+                    isinstance(actual_value, int)
+                    and not isinstance(actual_value, bool)
+                    and actual_value == expected_value
+                )
+            elif key in _ORACLE_NONNEGATIVE_METADATA:
+                matches = (
+                    numeric_actual
+                    and float(actual_value) >= 0.0
+                    and abs(float(actual_value) - float(expected_value))
+                    <= _ORACLE_NONNEGATIVE_TOLERANCE
+                )
+            else:
+                matches = (
+                    numeric_actual
+                    and abs(float(actual_value) - float(expected_value))
+                    <= _ORACLE_DERIVED_TOLERANCE
+                )
+            if not matches:
+                if (
+                    key in _ORACLE_NONNEGATIVE_METADATA
+                    and numeric_actual
+                    and float(actual_value) < 0.0
+                ):
+                    oracle_record_failures.append(f"oracle.{key}={actual_value!r} is negative")
+                else:
+                    oracle_record_failures.append(
+                        f"oracle.{key}={actual_value!r} != independently recomputed "
+                        f"{expected_value!r}"
+                    )
+
+    comparison_record = record.get("control_comparison")
+    comparison_failures: list[str] = []
+    expected_comparison = tuple(control_gate["actuators"])
+    if not isinstance(comparison_record, list) or len(comparison_record) != len(
+        expected_comparison
+    ):
+        comparison_failures.append("record.control_comparison length is not two actuators")
+    else:
+        for expected_item, actual_item in zip(expected_comparison, comparison_record, strict=True):
+            if not isinstance(actual_item, Mapping):
+                comparison_failures.append("a control_comparison entry is not an object")
+                continue
+            for key in ("actuator", "compared", "excluded", "total"):
+                if actual_item.get(key) != expected_item[key]:
+                    comparison_failures.append(
+                        f"control_comparison.{expected_item['actuator']}.{key}="
+                        f"{actual_item.get(key)!r} != {expected_item[key]!r}"
+                    )
+            fraction = actual_item.get("compared_fraction")
+            if (
+                isinstance(fraction, bool)
+                or not isinstance(fraction, (int, float))
+                or not math.isfinite(float(fraction))
+                or abs(float(fraction) - float(expected_item["compared_fraction"]))
+                > _SUMMARY_ALGEBRAIC_TOLERANCE
+            ):
+                comparison_failures.append(
+                    f"control_comparison.{expected_item['actuator']}.compared_fraction"
+                )
+            error_value = actual_item.get("max_abs_error")
+            if (
+                isinstance(error_value, bool)
+                or not isinstance(error_value, (int, float))
+                or not math.isfinite(float(error_value))
+                or abs(float(error_value) - float(expected_item["max_abs_error"]))
+                > _ORACLE_DERIVED_TOLERANCE
+            ):
+                comparison_failures.append(
+                    f"control_comparison.{expected_item['actuator']}.max_abs_error"
+                )
+
+    if isinstance(summary_mapping, Mapping):
+        final_constraint = summary_mapping.get("final_constraint_violation")
+        if (
+            isinstance(final_constraint, bool)
+            or not isinstance(final_constraint, (int, float))
+            or not math.isfinite(float(final_constraint))
+        ):
+            worker_reported_failures.append("summary.final_constraint_violation")
+        elif isinstance(levels, list) and len(levels) == 3 and isinstance(levels[-1], Mapping):
+            infeasibilities = levels[-1].get("final_infeasibilities")
+            if isinstance(infeasibilities, Mapping):
+                level_value = infeasibilities.get("constraint_violation")
+                if isinstance(level_value, (int, float)) and not isinstance(level_value, bool):
+                    if abs(float(final_constraint) - float(level_value)) > (
+                        _SUMMARY_ALGEBRAIC_TOLERANCE
+                    ):
+                        worker_reported_failures.append(
+                            "summary.final_constraint_violation does not match level 3"
+                        )
+    else:
+        worker_reported_failures.append("summary.final_constraint_violation")
+
+    worker_reported_fields = (
+        "levels[1..2].objective (coarse objectives used by mesh convergence), "
+        "levels[1..2].objective_terms (coarse objective term breakdowns), "
+        "levels[*].iterations, levels[*].wall_time_s, levels[*].final_infeasibilities, "
+        "summary.final_constraint_violation, record.solver parsed banner versions "
+        "(compared with pins, not independently recomputed)"
+    )
+    worker_reported_detail = (
+        f"{worker_reported_fields}"
+        if not worker_reported_failures
+        else f"invalid {worker_reported_failures[0]}; worker-reported: {worker_reported_fields}"
+    )
+
+    def _first_failure(failures: Sequence[str]) -> str:
+        return failures[0] if failures else ""
+
+    def _detail(failures: Sequence[str], fallback: str) -> str:
+        return "; ".join(failures)[:240] if failures else fallback
+
+    summary_value: float | None = summary_worst
+    if not math.isfinite(summary_worst):
+        summary_value = None
+    derived_value: float | None = derived_worst[0]
+    if not math.isfinite(derived_value):
+        derived_value = None
+    first_derived_text = (
+        f"column {first_derived_failure[1]} error {first_derived_failure[2]:.3e} "
+        f"> tolerance {first_derived_failure[3]:.3e}"
+        if first_derived_failure is not None
+        else f"{len(_DERIVED_NATIVE_COLUMNS)} derived columns checked"
+    )
+    derived_detail = (
+        "; ".join(
+            f"column {name} error {error:.3e} > tolerance {tolerance:.3e}"
+            for _ratio, name, error, tolerance in sorted(
+                derived_failures, key=lambda item: item[0], reverse=True
+            )
+        )[:240]
+        if derived_failures
+        else first_derived_text
+    )
+
     return (
         _make_check(
             "objective-oracle",
@@ -914,15 +1628,20 @@ def verify_oracles(
         _make_check(
             "objective-quadrature",
             "objective",
-            "Independent composite Simpson objective quadrature",
+            "Independent composite Simpson objective quadrature and finest objective terms",
             "recompute the declared task objective by composite Simpson quadrature from sealed "
-            "states, controls and reference and compare with the sealed finest objective",
+            "states, controls and reference, compare with the sealed finest objective, and "
+            "compare the finest level's objective_terms with the independent quadrature terms",
             quadrature_limit,
             _UNIT_ONE,
             quadrature_error,
-            quadrature_error <= quadrature_limit,
-            f"quadrature total {quadrature.total:.10g}; effort {quadrature.effort:.10g}; "
-            f"tracking {quadrature.tracking:.10g}",
+            quadrature_error <= quadrature_limit and not quadrature_failures,
+            "; ".join(quadrature_failures)[:240]
+            if quadrature_failures
+            else (
+                f"quadrature total {quadrature.total:.10g}; effort {quadrature.effort:.10g}; "
+                f"tracking {quadrature.tracking:.10g}"
+            ),
         ),
         _make_check(
             "dynamics-defect",
@@ -953,14 +1672,120 @@ def verify_oracles(
         _make_check(
             "mesh-convergence",
             "mesh",
-            "Mesh objective convergence gate from sealed level objectives",
+            "Mesh objective convergence gate from worker-reported coarse objectives",
             "recompute d_fine=|J(N)-J(N/2)|/J(N) and d_coarse=|J(N/2)-J(N/4)|/J(N) from the "
-            "sealed level objectives and verify the declared convergence ordering",
+            "sealed finest objective and the worker-reported coarse-level objectives because "
+            "coarse trajectories are not sealed; verify the declared convergence ordering",
             mesh_limit,
             _UNIT_ONE,
             d_fine,
             mesh_passed,
-            f"d_coarse={d_coarse:.6g}, noise floor={fixture.GATES['mesh_noise_floor_relative']:g}",
+            f"d_coarse={d_coarse:.6g} (coarse objectives worker-reported; coarse trajectories "
+            f"not sealed), noise floor={fixture.GATES['mesh_noise_floor_relative']:g}",
+        ),
+        _make_check(
+            "summary-fields",
+            "summary",
+            "Sealed summary fields against independent recomputation",
+            "recompute every non-worker-reported summary field from sealed samples, the "
+            "independent oracle and sealed level objectives with predeclared tolerances",
+            1.0,
+            _UNIT_ONE,
+            summary_value,
+            not summary_failures,
+            _detail(summary_failures, f"{len(summary_expected)} summary fields recomputed"),
+        ),
+        _make_check(
+            "derived-native-columns",
+            "columns",
+            "Derived native columns against independent recomputation",
+            "recompute every derived native column (torques, references, effort/tracking "
+            "rates, state/control errors, body and joint positions) from sealed states, "
+            "controls and independent definitions",
+            1.0,
+            _UNIT_ONE,
+            derived_value,
+            not derived_failures,
+            derived_detail,
+        ),
+        _make_check(
+            "levels-status",
+            "solver",
+            "Level ladder meshes and Solve_Succeeded statuses",
+            "verify all three level entries declare the expected ladder meshes and "
+            "Solve_Succeeded status",
+            0.0,
+            _UNIT_ONE,
+            float(len(level_failures)),
+            not level_failures,
+            _detail(level_failures, "all three levels Solve_Succeeded on expected meshes"),
+        ),
+        _make_check(
+            "solver-settings",
+            "solver",
+            "Recorded solver settings, methods and initial guess match the declarations",
+            "compare every recorded solver setting and parsed banner IPOPT/MUMPS versions with "
+            "the pinned fixture settings, and compare methods and initial_guess with the shared "
+            "declarations used by the worker",
+            0.0,
+            _UNIT_ONE,
+            float(len(solver_failures)),
+            not solver_failures,
+            _detail(
+                solver_failures,
+                "recorded solver settings, methods and initial guess match the declarations",
+            ),
+        ),
+        _make_check(
+            "worker-gates",
+            "solver",
+            "Every worker gate matches its recomputed value and declared threshold and unit",
+            "verify the complete declared worker gate set is present with status pass, finite "
+            "value matching recomputation, and the declared threshold and unit",
+            0.0,
+            _UNIT_ONE,
+            float(len(gate_failures)),
+            not gate_failures,
+            _detail(
+                gate_failures,
+                f"{len(fixture.GATE_CRITERION_IDS)} worker gates match recomputation",
+            ),
+        ),
+        _make_check(
+            "oracle-record",
+            "oracle",
+            "Record oracle metadata against the independently re-run oracle",
+            "compare every recorded oracle metadata field with the independently re-run "
+            "oracle using declared tolerances",
+            0.0,
+            _UNIT_ONE,
+            float(len(oracle_record_failures)),
+            not oracle_record_failures,
+            _detail(oracle_record_failures, "recorded oracle metadata matches the re-run oracle"),
+        ),
+        _make_check(
+            "control-comparison",
+            "oracle",
+            "Record control comparison against independent oracle masks",
+            "compare recorded control comparison counts, compared fractions and maximum "
+            "errors with independent recomputation from the re-run oracle",
+            0.0,
+            _UNIT_ONE,
+            float(len(comparison_failures)),
+            not comparison_failures,
+            _detail(comparison_failures, "control comparison matches independent masks"),
+        ),
+        _make_check(
+            "worker-reported-fields",
+            "provenance",
+            "Worker-reported fields explicitly listed and validated",
+            "validate shape and finiteness of fields that cannot be independently "
+            "recomputed and explicitly list them in the detail",
+            0.0,
+            _UNIT_ONE,
+            float(len(worker_reported_failures)),
+            not worker_reported_failures,
+            worker_reported_detail,
         ),
     )
 

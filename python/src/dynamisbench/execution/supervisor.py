@@ -1845,8 +1845,10 @@ def _execute_preflighted(
             # Correlate the finished attempt with the supervisor's own measurements. The
             # worker receipt is untrusted input; the checks and refusals are the supervisor's.
             # Any failure here is a terminal refusal, never an escaping exception.
+            from dynamisbench.adapters.mujoco.protected_contracts import ProbePolicyError
             from dynamisbench.execution.protected_launch import ProtectedLaunchError
 
+            input_view_attempted = False
             try:
                 correlation = protected_attempt.observe(
                     exit_code=exit_code,
@@ -1922,16 +1924,53 @@ def _execute_preflighted(
                             "the producer record is not this profile's authority: "
                             + ", ".join(mismatches)
                         )
+                    input_view_attempted = True
                     protected_attempt.persist_input_view(bundle)
                     protected_attempt.record_native_verification(native_verification)
-                except (NativeEvidenceError, ProtectedLaunchError) as error:
+                except (
+                    NativeEvidenceError,
+                    ProtectedLaunchError,
+                    ProbePolicyError,
+                    EvidenceError,
+                    OSError,
+                ) as error:
                     if isinstance(error, NativeEvidenceError):
                         refusals.append(error.as_refusal())
-                    else:
+                    elif isinstance(error, ProtectedLaunchError):
                         refusals.append(refusal(error.code, error.message))
+                    else:
+                        refusals.append(
+                            refusal(
+                                RefusalCode.EVIDENCE_WRITE_FAILED,
+                                "the protected input view or native verification could not be "
+                                "persisted into staging",
+                            )
+                        )
                     state = RunLifecycleState.FAILED
                     native_verification = None
                     shutil.rmtree(bundle.path / NATIVE_DIRECTORY, ignore_errors=True)
+                    shutil.rmtree(bundle.path / "inputs", ignore_errors=True)
+            if (
+                bundle is not None
+                and state is not RunLifecycleState.COMPLETED
+                and not input_view_attempted
+                and protected_attempt.view_after is not None
+                and not (bundle.path / "inputs" / "manifest.json").exists()
+            ):
+                input_view_attempted = True
+                try:
+                    protected_attempt.persist_input_view(bundle)
+                except (ProtectedLaunchError, ProbePolicyError, EvidenceError, OSError) as error:
+                    if isinstance(error, ProtectedLaunchError):
+                        refusals.append(refusal(error.code, error.message))
+                    else:
+                        refusals.append(
+                            refusal(
+                                RefusalCode.EVIDENCE_WRITE_FAILED,
+                                "the protected input view could not be persisted into staging",
+                            )
+                        )
+                    shutil.rmtree(bundle.path / "inputs", ignore_errors=True)
             if bundle is not None and protected_attempt.record is not None:
                 try:
                     protected_attempt.persist(

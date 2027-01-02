@@ -138,6 +138,8 @@ def _run_execute(
     adapter: object,
     emit_lines: tuple[bytes, ...],
     result_state: RunLifecycleState,
+    read_result: Any = None,
+    derived_outcome: str = "succeeded",
 ) -> tuple[RunProgress, dict[str, Any]]:
     captured: dict[str, Any] = {}
     request = SimpleNamespace(
@@ -188,13 +190,17 @@ def _run_execute(
         "derive_run",
         lambda *args, **kwargs: SimpleNamespace(
             evidence_digest=SimpleNamespace(hex="b" * 64),
-            manifest=SimpleNamespace(outcome=SimpleNamespace(value="succeeded")),
+            manifest=SimpleNamespace(outcome=SimpleNamespace(value=derived_outcome)),
         ),
     )
     monkeypatch.setattr(
         coordinator_module,
         "read_run",
-        lambda *args, **kwargs: SimpleNamespace(status="verified", reasons=()),
+        lambda *args, **kwargs: (
+            read_result
+            if read_result is not None
+            else SimpleNamespace(status="verified", reasons=(), verification=())
+        ),
     )
     coordinator = RunCoordinator()
     monkeypatch.setattr(coordinator, "_route_for", lambda prepared: object())
@@ -259,6 +265,35 @@ def test_a_solver_outcome_line_never_changes_a_completed_state(
     assert isinstance(progress.solver_outcome, SolverOutcome)
     assert progress.solver_outcome.outcome == "not_converged"
     assert progress.as_json_object()["state"] == "completed"
+
+
+def test_coordinator_ends_failed_with_message_naming_failed_checks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    progress, _captured = _run_execute(
+        monkeypatch,
+        adapter=SimpleNamespace(REPORTS_SOLVER_PROGRESS=True),
+        emit_lines=(),
+        result_state=RunLifecycleState.COMPLETED,
+        derived_outcome="failed",
+        read_result=SimpleNamespace(
+            status="failed",
+            reasons=(
+                "independent verification checks did not pass: "
+                "summary-fields, derived-native-columns",
+            ),
+            verification=(
+                {"check_id": "summary-fields", "status": "fail"},
+                {"check_id": "derived-native-columns", "status": "fail"},
+                {"check_id": "objective-oracle", "status": "pass"},
+            ),
+        ),
+    )
+    assert progress.state == "failed"
+    assert progress.derived_outcome == "failed"
+    assert "summary-fields" in progress.message
+    assert "derived-native-columns" in progress.message
+    assert progress.message.startswith("derived verification failed checks:")
 
 
 class _ProgressService:

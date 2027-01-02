@@ -224,6 +224,7 @@ class RunProgressResponse(ApiModel):
     study_id: str
     case_id: str
     configuration: dict[str, float]
+    realization_id: str | None = None
     state: str
     active: bool
     lifecycle: tuple[str, ...]
@@ -317,6 +318,7 @@ class RunEntry(ApiModel):
     run_id: str
     status: str
     reasons: tuple[str, ...]
+    study_id: str | None = None
     case_id: str | None
     configuration: dict[str, float]
     realization_id: str | None = None
@@ -449,6 +451,7 @@ class OpenSimOptimalControlRunResponse(ApiModel):
     summary: dict[str, float]
     channels: tuple[OpenSimChannel, ...]
     series: tuple[OpenSimSeries, ...]
+    verification: tuple[VerificationCheckView, ...]
 
 
 class SolverOutcomeResponse(ApiModel):

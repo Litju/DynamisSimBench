@@ -529,8 +529,10 @@ class LocalRunService:
                     "run_id": progress["run_id"],
                     "status": progress["state"],
                     "reasons": [progress["message"]] if progress["message"] else [],
+                    "study_id": progress.get("study_id"),
                     "case_id": progress["case_id"],
                     "configuration": progress["configuration"],
+                    "realization_id": progress.get("realization_id"),
                     "progress": progress,
                     "execution_evidence_digest": None,
                     "derived_evidence_digest": None,
@@ -602,10 +604,25 @@ class LocalRunService:
                     realization_def.get("identifier"), str
                 ):
                     realization_id = str(realization_def["identifier"])
+        if realization_id is None:
+            realization_id = read.realization_id
+        if realization_id is None and progress is not None:
+            raw_realization = progress.get("realization_id")
+            if isinstance(raw_realization, str) and raw_realization:
+                realization_id = raw_realization
+        study_id: str | None = None
+        run_study = read.run_record.get("study")
+        if isinstance(run_study, Mapping) and isinstance(run_study.get("identifier"), str):
+            study_id = str(run_study["identifier"])
+        if study_id is None and progress is not None:
+            raw_study = progress.get("study_id")
+            if isinstance(raw_study, str) and raw_study:
+                study_id = raw_study
         return {
             "run_id": read.run_id,
             "status": status,
             "reasons": list(read.reasons),
+            "study_id": study_id,
             "case_id": case_id,
             "configuration": configuration,
             "realization_id": realization_id,
@@ -1205,6 +1222,7 @@ class LocalRunService:
             "summary": summary,
             "channels": channels,
             "series": series,
+            "verification": _verification_views(read),
         }
 
     def solver_outcome(self, workspace: object, run_id: str) -> dict[str, Any]:
@@ -1219,6 +1237,28 @@ class LocalRunService:
             raise RunServiceError(
                 "not_found",
                 "the sealed run did not end as a failure and has no solver outcome",
+            )
+        try:
+            diagnostic_bytes = execution_bytes(read, "diagnostics.json")
+            diagnostic = json.loads(diagnostic_bytes)
+        except (NormalizationError, ValueError, UnicodeDecodeError) as error:
+            raise RunServiceError(
+                "rejected", "the sealed execution has no readable lifecycle diagnostic"
+            ) from error
+        if not isinstance(diagnostic, Mapping):
+            raise RunServiceError(
+                "rejected", "the sealed execution lifecycle diagnostic is not an object"
+            )
+        lifecycle_state = str(diagnostic.get("state", ""))
+        if lifecycle_state in {"canceled", "timed_out"}:
+            raise RunServiceError(
+                "not_found",
+                f"the sealed run ended as {lifecycle_state} and has no solver outcome",
+            )
+        if lifecycle_state != "failed":
+            raise RunServiceError(
+                "rejected",
+                f"the sealed run lifecycle state {lifecycle_state!r} is not a failed solve",
             )
         try:
             log_bytes = execution_bytes(read, "logs/worker.stderr.txt")

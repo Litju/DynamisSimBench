@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -40,6 +42,8 @@ from dynamisbench.execution.solver_progress import (
     parse_solver_line,
 )
 from dynamisbench.identity import canonical_semantic_bytes
+from dynamisbench.pipeline.reading import read_run
+from dynamisbench.pipeline.service import LocalRunService
 from dynamisbench.workspace import PersistenceClass
 from tests.execution.opensim_optimal_control import support
 
@@ -81,6 +85,50 @@ def protected_optimal_control_route() -> Iterator[ProtectedExecutionRoute]:
         yield route
     finally:
         route.close()
+
+
+def _prepared_execution(
+    fixture_case: object,
+    admission: object,
+) -> tuple[object, NativeHarvestRequest]:
+    assert admission.request is not None  # type: ignore[attr-defined]
+    prepared = prepare_execution_inputs(
+        admission.request.run_id,
+        fixture_case.run,  # type: ignore[attr-defined]
+        benchmark=fixture_case.benchmark,  # type: ignore[attr-defined]
+        scenario=fixture_case.benchmark.scenarios[0],  # type: ignore[attr-defined]
+        realization=fixture_case.realization,  # type: ignore[attr-defined]
+        system_under_test=fixture_case.system_under_test,  # type: ignore[attr-defined]
+        environment=fixture_case.environment,  # type: ignore[attr-defined]
+        manifest=admission.manifest,  # type: ignore[attr-defined]
+        workspace=fixture_case.workspace,  # type: ignore[attr-defined]
+    )
+    native = NativeHarvestRequest(
+        policy=native_descriptors.OPENSIM_OC_POLICY,
+        descriptor=native_descriptors.descriptor_for(40),
+        run_id=admission.request.run_id,
+        execution_fingerprint=admission.request.execution_fingerprint,
+        adapter=admission.request.adapter,
+    )
+    return prepared, native
+
+
+def _assert_failed_protected_identity(fixture_case: object, run_id: str) -> None:
+    sealed_root = (
+        fixture_case.workspace.location(PersistenceClass.SEALED_EVIDENCE).path  # type: ignore[attr-defined]
+        / run_id
+    )
+    assert (sealed_root / "inputs" / "manifest.json").is_file()
+    read = read_run(fixture_case.workspace, run_id, with_series=False)  # type: ignore[attr-defined]
+    assert read.status == "failed", read.reasons
+    assert read.realization_id == pins.REALIZATION_ID
+    service = LocalRunService()
+    try:
+        entries = service.runs(fixture_case.workspace)["runs"]  # type: ignore[attr-defined]
+        entry = next(item for item in entries if item["run_id"] == run_id)
+        assert entry["realization_id"] == pins.REALIZATION_ID
+    finally:
+        service.close()
 
 
 def _publish(
@@ -196,6 +244,7 @@ def test_the_protected_opensim_optimal_control_run_produces_verified_evidence(
         "assets/data/opensim/oc_reference.sto",
         "assets/data/opensim/oc_problem.json",
     } <= {entry["path"] for entry in protected["view_files"]}
+    assert (sealed_root / "inputs" / "manifest.json").is_file()
     assert (sealed_root / "inputs" / "assets" / "models" / "opensim" / "swing_leg.osim").is_file()
     assert (sealed_root / "inputs" / "definitions" / "realization.json").is_file()
 
@@ -244,3 +293,83 @@ def test_the_protected_opensim_optimal_control_run_produces_verified_evidence(
         protected,
         {str(key): float(value) for key, value in summary.items()},
     )
+
+
+def test_protected_failed_timed_out_and_canceled_runs_seal_inputs_and_identity(
+    tmp_path: Path, protected_optimal_control_route: ProtectedExecutionRoute
+) -> None:
+    nominal = {domain.factor_id: domain.nominal for domain in pins.FACTOR_DOMAINS}
+
+    # Failed solve (infeasible bound) with a pinned profile for its factors, reusing the
+    # already-opened runtime snapshot from the session route.
+    failed_values = {**nominal, "f.opensim.oc-control-bound": 0.05}
+    base_profile = protected_optimal_control_route.profile
+    failed_profile = build_protected_optimal_control_profile(
+        str(base_profile.platform),
+        adapter_implementation_digest=base_profile.adapter_implementation_digest,
+        engine_version=str(base_profile.engine_version),
+        python_version=str(base_profile.python_version),
+        factors=failed_values,
+    )
+    failed_route = replace(protected_optimal_control_route, profile=failed_profile)
+    failed_root = tmp_path / "failed"
+    failed_root.mkdir()
+    fixture_case, admission, _native, _identity = support.optimal_control_setup(
+        failed_root, values=failed_values
+    )
+    prepared, native = _prepared_execution(fixture_case, admission)
+    supervised = execute_preflighted(
+        admission,
+        protected=ProtectedRun(route=failed_route, prepared=prepared),  # type: ignore[arg-type]
+        native_output=native,
+    )
+    assert supervised.result.state is RunLifecycleState.FAILED
+    assert supervised.finalize().manifest.outcome is RunOutcome.FAILED
+    _assert_failed_protected_identity(fixture_case, fixture_case.run_id)
+
+    # Canceled run.
+    canceled_root = tmp_path / "canceled"
+    canceled_root.mkdir()
+    canceled_case, canceled_admission, _native, _identity = support.optimal_control_setup(
+        canceled_root
+    )
+    cancel_prepared, cancel_native = _prepared_execution(canceled_case, canceled_admission)
+    cancel = threading.Event()
+
+    def observe(line: bytes) -> None:
+        progress = parse_solver_line(line)
+        if isinstance(progress, SolverProgress) and progress.iteration >= 1:
+            cancel.set()
+
+    canceled = execute_preflighted(
+        canceled_admission,
+        protected=ProtectedRun(
+            route=protected_optimal_control_route,
+            prepared=cancel_prepared,  # type: ignore[arg-type]
+        ),
+        native_output=cancel_native,
+        cancel_event=cancel,
+        stderr_line_observer=observe,
+    )
+    assert canceled.result.state is RunLifecycleState.CANCELED
+    assert canceled.finalize().manifest.outcome is RunOutcome.FAILED
+    _assert_failed_protected_identity(canceled_case, canceled_case.run_id)
+
+    # Timed-out run.
+    timed_root = tmp_path / "timed_out"
+    timed_root.mkdir()
+    timed_case, timed_admission, _native, _identity = support.optimal_control_setup(
+        timed_root, timeout_seconds=0.2
+    )
+    timed_prepared, timed_native = _prepared_execution(timed_case, timed_admission)
+    timed = execute_preflighted(
+        timed_admission,
+        protected=ProtectedRun(
+            route=protected_optimal_control_route,
+            prepared=timed_prepared,  # type: ignore[arg-type]
+        ),
+        native_output=timed_native,
+    )
+    assert timed.result.state is RunLifecycleState.TIMED_OUT
+    assert timed.finalize().manifest.outcome is RunOutcome.FAILED
+    _assert_failed_protected_identity(timed_case, timed_case.run_id)
