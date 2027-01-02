@@ -11,7 +11,7 @@ import time
 from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
@@ -39,7 +39,7 @@ from dynamisbench.execution import (
 from dynamisbench.execution.input_binding import build_worker_input_binding
 from dynamisbench.identity import canonical_semantic_bytes
 from dynamisbench.pipeline import opensim_optimal_control as oc
-from dynamisbench.pipeline.coordinator import RunCoordinator
+from dynamisbench.pipeline.coordinator import PreparedRun, RunCoordinator
 from dynamisbench.pipeline.derivation import DerivationError, derive_run, derived_run_id
 from dynamisbench.pipeline.reading import read_run
 from dynamisbench.pipeline.service import LocalRunService, RunServiceError
@@ -760,8 +760,8 @@ def test_session_only_entry_lists_realization_id_from_prepared_run(tmp_path: Pat
     )
     run_id = coordinator._next_run_id(  # pyright: ignore[reportPrivateUsage]
         workspace,
-        prepared,
-        reserve=True,  # pyright: ignore[reportArgumentType]
+        cast(PreparedRun, prepared),
+        reserve=True,
     )
     payload = coordinator.progress(workspace, run_id)
     assert payload is not None

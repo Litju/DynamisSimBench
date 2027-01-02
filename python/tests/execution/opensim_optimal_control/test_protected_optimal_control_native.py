@@ -8,6 +8,7 @@ import threading
 from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -88,20 +89,20 @@ def protected_optimal_control_route() -> Iterator[ProtectedExecutionRoute]:
 
 
 def _prepared_execution(
-    fixture_case: object,
-    admission: object,
+    fixture_case: Any,
+    admission: Any,
 ) -> tuple[object, NativeHarvestRequest]:
-    assert admission.request is not None  # type: ignore[attr-defined]
+    assert admission.request is not None
     prepared = prepare_execution_inputs(
         admission.request.run_id,
-        fixture_case.run,  # type: ignore[attr-defined]
-        benchmark=fixture_case.benchmark,  # type: ignore[attr-defined]
-        scenario=fixture_case.benchmark.scenarios[0],  # type: ignore[attr-defined]
-        realization=fixture_case.realization,  # type: ignore[attr-defined]
-        system_under_test=fixture_case.system_under_test,  # type: ignore[attr-defined]
-        environment=fixture_case.environment,  # type: ignore[attr-defined]
-        manifest=admission.manifest,  # type: ignore[attr-defined]
-        workspace=fixture_case.workspace,  # type: ignore[attr-defined]
+        fixture_case.run,
+        benchmark=fixture_case.benchmark,
+        scenario=fixture_case.benchmark.scenarios[0],
+        realization=fixture_case.realization,
+        system_under_test=fixture_case.system_under_test,
+        environment=fixture_case.environment,
+        manifest=admission.manifest,
+        workspace=fixture_case.workspace,
     )
     native = NativeHarvestRequest(
         policy=native_descriptors.OPENSIM_OC_POLICY,
@@ -113,18 +114,15 @@ def _prepared_execution(
     return prepared, native
 
 
-def _assert_failed_protected_identity(fixture_case: object, run_id: str) -> None:
-    sealed_root = (
-        fixture_case.workspace.location(PersistenceClass.SEALED_EVIDENCE).path  # type: ignore[attr-defined]
-        / run_id
-    )
+def _assert_failed_protected_identity(fixture_case: Any, run_id: str) -> None:
+    sealed_root = fixture_case.workspace.location(PersistenceClass.SEALED_EVIDENCE).path / run_id
     assert (sealed_root / "inputs" / "manifest.json").is_file()
-    read = read_run(fixture_case.workspace, run_id, with_series=False)  # type: ignore[attr-defined]
+    read = read_run(fixture_case.workspace, run_id, with_series=False)
     assert read.status == "failed", read.reasons
     assert read.realization_id == pins.REALIZATION_ID
     service = LocalRunService()
     try:
-        entries = service.runs(fixture_case.workspace)["runs"]  # type: ignore[attr-defined]
+        entries = service.runs(fixture_case.workspace)["runs"]
         entry = next(item for item in entries if item["run_id"] == run_id)
         assert entry["realization_id"] == pins.REALIZATION_ID
     finally:
@@ -132,10 +130,10 @@ def _assert_failed_protected_identity(fixture_case: object, run_id: str) -> None
 
 
 def _publish(
-    fixture_case: object,
+    fixture_case: Any,
     verification: NativeVerification,
     record: dict[str, object],
-    sealed: object,
+    sealed: Any,
     protected: dict[str, object],
     summary: dict[str, float],
 ) -> None:
@@ -145,13 +143,13 @@ def _publish(
     payload = {
         "schema": "dynamisbench.res1010.protected-opensim-oc-qualification/1",
         "platform": pins.platform_tag(),
-        "run_id": fixture_case.run_id,  # type: ignore[attr-defined]
+        "run_id": fixture_case.run_id,
         "protected": protected,
         "verification": verification.model_dump(mode="json"),
         "producer_record": record,
         "summary": summary,
-        "sealed_evidence_digest": sealed.evidence_digest.hex,  # type: ignore[attr-defined]
-        "sealed_manifest_outcome": sealed.manifest.outcome.value,  # type: ignore[attr-defined]
+        "sealed_evidence_digest": sealed.evidence_digest.hex,
+        "sealed_manifest_outcome": sealed.manifest.outcome.value,
     }
     directory = Path(configured)
     directory.mkdir(parents=True, exist_ok=True)

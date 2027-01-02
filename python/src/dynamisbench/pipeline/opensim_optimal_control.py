@@ -787,6 +787,14 @@ def _failed_oracle_checks(detail: str) -> tuple[VerificationCheck, ...]:
     )
 
 
+def _finite_or_none(value: object) -> float | None:
+    """The value as a float when it is a finite, non-boolean number; otherwise nothing."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    number = float(value)
+    return number if math.isfinite(number) else None
+
+
 def verify_oracles(
     series: CanonicalSeries, record: Mapping[str, Any], samples_bytes: bytes
 ) -> tuple[VerificationCheck, ...]:
@@ -1328,13 +1336,8 @@ def verify_oracles(
             gate_ids.append(criterion_id)
             if entry.get("status") != "pass":
                 gate_failures.append(f"gate {criterion_id} status={entry.get('status')!r}")
-            value = entry.get("value")
-            value_valid = (
-                not isinstance(value, bool)
-                and isinstance(value, (int, float))
-                and math.isfinite(float(value))
-            )
-            if not value_valid:
+            value = _finite_or_none(entry.get("value"))
+            if value is None:
                 gate_failures.append(f"gate {criterion_id} value is not finite")
             declaration = fixture.GATE_DECLARATIONS.get(criterion_id)
             if declaration is None:
@@ -1358,14 +1361,14 @@ def verify_oracles(
                     f"{declaration['unit']!r}"
                 )
             expected_value = expected_gate_values.get(criterion_id)
-            if expected_value is not None and value_valid:
+            if expected_value is not None and value is not None:
                 allowed = _GATE_VALUE_ABSOLUTE_TOLERANCE + (
                     _GATE_VALUE_RELATIVE_TOLERANCE * abs(expected_value)
                 )
-                if abs(float(value) - expected_value) > allowed:
+                if abs(value - expected_value) > allowed:
                     gate_failures.append(
-                        f"gate {criterion_id} value={float(value):.9g} differs from recomputed "
-                        f"{expected_value:.9g} by {abs(float(value) - expected_value):.3g}"
+                        f"gate {criterion_id} value={value:.9g} differs from recomputed "
+                        f"{expected_value:.9g} by {abs(value - expected_value):.3g}"
                     )
         if len(gate_ids) != len(fixture.GATE_CRITERION_IDS) or set(gate_ids) != set(
             fixture.GATE_CRITERION_IDS
@@ -1393,11 +1396,7 @@ def verify_oracles(
         }
         for key, expected_value in oracle_expected.items():
             actual_value = oracle_record.get(key)
-            numeric_actual = (
-                not isinstance(actual_value, bool)
-                and isinstance(actual_value, (int, float))
-                and math.isfinite(float(actual_value))
-            )
+            numeric_actual = _finite_or_none(actual_value)
             if isinstance(expected_value, str):
                 matches = actual_value == expected_value
             elif isinstance(expected_value, int):
@@ -1408,22 +1407,20 @@ def verify_oracles(
                 )
             elif key in _ORACLE_NONNEGATIVE_METADATA:
                 matches = (
-                    numeric_actual
-                    and float(actual_value) >= 0.0
-                    and abs(float(actual_value) - float(expected_value))
-                    <= _ORACLE_NONNEGATIVE_TOLERANCE
+                    numeric_actual is not None
+                    and numeric_actual >= 0.0
+                    and abs(numeric_actual - float(expected_value)) <= _ORACLE_NONNEGATIVE_TOLERANCE
                 )
             else:
                 matches = (
-                    numeric_actual
-                    and abs(float(actual_value) - float(expected_value))
-                    <= _ORACLE_DERIVED_TOLERANCE
+                    numeric_actual is not None
+                    and abs(numeric_actual - float(expected_value)) <= _ORACLE_DERIVED_TOLERANCE
                 )
             if not matches:
                 if (
                     key in _ORACLE_NONNEGATIVE_METADATA
-                    and numeric_actual
-                    and float(actual_value) < 0.0
+                    and numeric_actual is not None
+                    and numeric_actual < 0.0
                 ):
                     oracle_record_failures.append(f"oracle.{key}={actual_value!r} is negative")
                 else:
